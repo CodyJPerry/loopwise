@@ -1,0 +1,305 @@
+import type {
+  CapturePayload,
+  Chunk,
+  ConceptMap,
+  GradingResult,
+  LearningPath,
+  Project,
+  Quiz,
+  StudyGuide,
+} from "../src/index.js";
+
+export const anchor = (n: number) => ({ chunk_id: `c${n}`, label: `#section-${n}` });
+
+export const conceptMap = (): ConceptMap => ({
+  topic: "JavaScript closures",
+  depth: "skim",
+  concepts: [
+    {
+      slug: "lexical-scope",
+      name: "Lexical scope",
+      summary: "A function sees the variables of the place it was written.",
+      difficulty: 2,
+      anchors: [anchor(1)],
+      misconceptions: [
+        {
+          statement: "Scope depends on where a function is called.",
+          correction: "It depends on where it is defined.",
+          anchor: anchor(2),
+        },
+      ],
+    },
+    {
+      slug: "closures",
+      name: "Closures",
+      summary: "A function bundled with the variables it captured.",
+      difficulty: 3,
+      anchors: [anchor(2), anchor(3)],
+      misconceptions: [],
+      beyond_source: false,
+    },
+    {
+      slug: "memory-leaks",
+      name: "Closure memory leaks",
+      summary: "Captured variables stay alive as long as the closure does.",
+      difficulty: 4,
+      anchors: [anchor(3)],
+      misconceptions: [],
+      beyond_source: true,
+    },
+  ],
+  edges: [
+    { from: "lexical-scope", to: "closures", kind: "prerequisite" },
+    { from: "closures", to: "memory-leaks", kind: "prerequisite" },
+  ],
+});
+
+export const learningPath = (): LearningPath => ({
+  topic: "JavaScript closures",
+  modules: [
+    {
+      position: 1,
+      title: "Scope",
+      goal: "Predict which variables a function can see.",
+      concepts: ["lexical-scope"],
+    },
+    {
+      position: 2,
+      title: "Closures",
+      goal: "Write a function that remembers state.",
+      concepts: ["closures", "memory-leaks"],
+    },
+  ],
+});
+
+export const quiz = (): Quiz => ({
+  module: 1,
+  items: [
+    {
+      id: "q1",
+      kind: "short_answer",
+      prompt: "What is lexical scope?",
+      concepts: ["lexical-scope"],
+      anchors: [anchor(1)],
+      answer: "Variable lookup follows where the function is written.",
+      rubric: {
+        full: "Mentions definition site.",
+        partial: "Mentions scope only.",
+        wrong: "Says call site.",
+      },
+      difficulty: 2,
+    },
+    {
+      id: "q2",
+      kind: "multiple_choice",
+      prompt: "Where does a function look up free variables?",
+      concepts: ["lexical-scope"],
+      anchors: [anchor(1)],
+      options: [
+        { text: "Where it was defined", correct: true },
+        {
+          text: "Where it is called",
+          correct: false,
+          misconception: "Scope depends on the call site.",
+        },
+      ],
+      answer: "Where it was defined",
+      rubric: { full: "Defined.", partial: "n/a", wrong: "Called." },
+      beyond_source: false,
+    },
+  ],
+});
+
+export const project = (): Project => ({
+  size: "drill",
+  title: "Counter factory",
+  brief: "Build a counter using a closure.",
+  concepts: ["closures"],
+  requirements: ["Each counter keeps private state"],
+  stretch: [],
+  proves: "You can use closures to hold private state.",
+  anchors: [anchor(2)],
+  beyond_source: false,
+});
+
+export const chunk = (): Chunk => ({
+  id: "6f1d1c5e-0000-4000-8000-000000000001",
+  source_id: "6f1d1c5e-0000-4000-8000-000000000002",
+  position: 0,
+  anchor: { kind: "heading", label: "#installation", value: "installation" },
+  text: "Install the package.",
+  token_count: 6,
+});
+
+export const capture = (): CapturePayload => ({
+  new_topic: { title: "Closures", depth: "learn" },
+  url: "https://example.com/post",
+  title: "A post",
+  mode: "article",
+  html: "<article><p>Hello</p></article>",
+  text: "Hello",
+  captured_at: "2026-12-19T10:00:00.000Z",
+});
+
+export const gradingResult = (): GradingResult => ({
+  score: 0.5,
+  feedback: "You named scope but not the definition site.",
+  concepts_shown: ["lexical-scope"],
+  concepts_missed: ["closures"],
+  reread: { chunk_id: "c1", label: "#scope" },
+});
+
+export const allowedChunks = Array.from({ length: 14 }, (_, i) => `c${i + 1}`);
+
+export const studyGuide = (): StudyGuide => ({
+  overview: "Closures let a function keep the variables it was defined with.",
+  concepts: [
+    {
+      slug: "closures",
+      can_explain: ["Explain why a closure keeps access to outer variables."],
+      can_do: ["Write a function that returns a counter."],
+    },
+    {
+      slug: "memory-leaks",
+      can_explain: ["Explain how a closure can keep memory alive."],
+      can_do: [],
+    },
+  ],
+  key_terms: [
+    {
+      term: "closure",
+      definition: "A function bundled with its lexical environment.",
+      concept: "closures",
+      anchors: [anchor(2)],
+    },
+    {
+      term: "garbage collection",
+      definition: "Automatic reclaiming of unreachable memory.",
+      concept: "memory-leaks",
+      anchors: [],
+      beyond_source: true,
+    },
+  ],
+  expect: [{ kind: "explain_why", description: "Explain why a closure sees a variable." }],
+  read: [{ anchor: anchor(2), why: "Defines closures with an example." }],
+});
+
+/** Assessment for the closures module: 7 items, 5 written, 1 multiple choice, 1 predict. */
+export const assessmentQuiz = (): Quiz => {
+  const base = (id: string, kind: Quiz["items"][number]["kind"], concepts: string[]) => ({
+    id,
+    kind,
+    prompt: `Question ${id}`,
+    concepts,
+    anchors: [anchor(2)],
+    answer: "a",
+    rubric: { full: "f", partial: "p", wrong: "w" },
+  });
+  return {
+    module: 2,
+    items: [
+      base("a1", "short_answer", ["closures"]),
+      base("a2", "explain_why", ["closures"]),
+      base("a3", "short_answer", ["memory-leaks"]),
+      base("a4", "explain_why", ["memory-leaks"]),
+      base("a5", "short_answer", ["closures", "memory-leaks"]),
+      base("a6", "predict", ["closures"]),
+      {
+        ...base("a7", "multiple_choice", ["memory-leaks"]),
+        options: [
+          { text: "x", correct: true },
+          { text: "y", correct: false },
+        ],
+      },
+    ],
+  };
+};
+
+const counterCases = (language: "javascript" | "typescript" | "python") => ({
+  examples: [
+    {
+      name: "counts up",
+      args: [],
+      calls: [[], [], []],
+      expected: [1, 2, 3],
+      explain: "Each call adds one.",
+    },
+  ],
+  tests: [
+    { name: "independent counters", args: [], calls: [[], []], expected: [1, 2] },
+    { name: "single call", args: [], calls: [[]], expected: [1] },
+    { name: "custom start", args: [10], calls: [[], []], expected: [11, 12] },
+  ],
+  language,
+});
+
+const SOLUTIONS = {
+  javascript: {
+    starter: "function makeCounter(start = 0) {\n  // your code\n}",
+    solution: "function makeCounter(start = 0) {\n  let n = start;\n  return () => ++n;\n}",
+  },
+  typescript: {
+    starter: "function makeCounter(start: number = 0): () => number {\n  // your code\n}",
+    solution:
+      "function makeCounter(start: number = 0): () => number {\n  let n = start;\n  return () => ++n;\n}",
+  },
+  python: {
+    starter: "def makeCounter(start=0):\n    # your code\n    pass",
+    solution:
+      "def makeCounter(start=0):\n    n = start\n    def counter():\n        nonlocal n\n        n += 1\n        return n\n    return counter",
+  },
+} as const;
+
+/** A valid function-mode code_challenge quiz item in the given language. */
+export const codeItem = (
+  language: "javascript" | "typescript" | "python" = "javascript",
+  id = "k1",
+): Quiz["items"][number] => {
+  const { examples, tests } = counterCases(language);
+  return {
+    id,
+    kind: "code_challenge",
+    prompt: "Write `makeCounter(start)` that returns a function counting up from `start`.",
+    concepts: ["closures"],
+    anchors: [anchor(2)],
+    answer: "The inner function keeps a reference to n, so the count survives between calls.",
+    rubric: {
+      full: "Explains that the inner function closes over n.",
+      partial: "Says it remembers the count without naming the captured variable.",
+      wrong: "Says the count is recomputed or stored globally.",
+    },
+    code: {
+      language,
+      task: "write",
+      mode: "function",
+      entry: "makeCounter",
+      ...SOLUTIONS[language],
+      examples,
+      tests,
+    },
+  };
+};
+
+/** A valid stdout-mode code_challenge item. */
+export const stdoutItem = (id = "k2"): Quiz["items"][number] => ({
+  ...codeItem("javascript", id),
+  prompt: "Print the numbers 1 to 3, one per line.",
+  code: {
+    language: "javascript",
+    task: "fix",
+    mode: "stdout",
+    entry: "",
+    starter: "for (let i = 0; i < 3; i++) {\n  console.log(i);\n}",
+    solution: "for (let i = 1; i <= 3; i++) {\n  console.log(i);\n}",
+    examples: [{ name: "one to three", args: [], expected: ["1", "2", "3"] }],
+    tests: [{ name: "full output", args: [], expected: ["1", "2", "3"] }],
+  },
+});
+
+/** Assessment for a code topic: 4 written (2 code) plus predict, mc... mix tuned in tests. */
+export const codeAssessmentQuiz = (): Quiz => {
+  const quiz = assessmentQuiz();
+  quiz.items[0] = { ...codeItem("javascript", "a1"), concepts: ["closures"] };
+  quiz.items[2] = { ...codeItem("javascript", "a3"), concepts: ["memory-leaks"] };
+  return quiz;
+};

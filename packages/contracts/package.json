@@ -1,0 +1,28 @@
+{
+  "name": "contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "schemas:types": "tsx scripts/generate-types.ts && prettier --write src/types.ts",
+    "schemas:capture": "node scripts/build-capture-validator.mjs",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@apidevtools/json-schema-ref-parser": "^16.1.7",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "json-schema-to-typescript": "^16.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./capture": "./src/capture.ts"
+  }
+}
