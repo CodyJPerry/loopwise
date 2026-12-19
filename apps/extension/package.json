@@ -1,0 +1,23 @@
+{
+  "name": "extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Loopwise Chrome capture extension (Manifest V3).",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "vitest": "^5.1.2"
+  }
+}

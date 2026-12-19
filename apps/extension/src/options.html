@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Loopwise capture options</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main class="options">
+      <header class="masthead">
+        <h1 class="brand"><img src="icons/icon-32.png" alt="" />Loopwise capture</h1>
+      </header>
+
+      <p>
+        The extension sends the page you are reading to Loopwise running on this computer. It reads
+        only the tab you capture, and only when you click Send.
+      </p>
+
+      <form id="options-form" novalidate>
+        <section class="stack">
+          <label>
+            <span class="field-label">App address</span>
+            <input
+              type="url"
+              id="app-url"
+              placeholder="http://127.0.0.1:3737"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="app-url-help"
+            />
+          </label>
+          <p class="muted" id="app-url-help">
+            Default <code>http://127.0.0.1:3737</code>. Another port on 127.0.0.1 or localhost will
+            ask Chrome for permission once.
+          </p>
+        </section>
+
+        <section class="stack">
+          <label>
+            <span class="field-label">Capture token</span>
+            <input
+              type="password"
+              id="token"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="token-help"
+            />
+          </label>
+          <label class="muted"><input type="checkbox" id="show-token" /> Show token</label>
+          <p class="muted" id="token-help">
+            Copy <code>LOOPWISE_CAPTURE_TOKEN</code> from the <code>.env</code> file at the root of
+            the Loopwise repo (created by <code>pnpm setup</code>).
+          </p>
+        </section>
+
+        <div class="actions">
+          <button type="submit" id="save">Save</button>
+          <button type="button" class="quiet" id="test">Test connection</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </form>
+    </main>
+  </body>
+</html>

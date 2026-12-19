@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Loopwise capture</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main class="popup">
+      <header class="masthead">
+        <h1 class="brand"><img src="icons/icon-32.png" alt="" />Loopwise</h1>
+        <button type="button" class="link" id="open-options">Options</button>
+      </header>
+
+      <section class="page-card" id="page-card" hidden aria-label="Current page">
+        <p class="page-title" id="page-title"></p>
+        <p class="page-url" id="page-url"></p>
+      </section>
+
+      <p class="note" id="youtube-note" hidden>YouTube: captions will be fetched by Loopwise</p>
+
+      <section class="panel" id="message" role="status" aria-live="polite">
+        <p id="message-text">Reading the page and loading your topics...</p>
+        <div class="actions" id="message-actions"></div>
+      </section>
+
+      <form id="capture-form" hidden novalidate>
+        <fieldset>
+          <legend>Topic</legend>
+          <div class="stack">
+            <label>
+              <span class="field-label">Add this page to</span>
+              <select id="topic"></select>
+            </label>
+            <div class="row" id="new-topic-fields" hidden>
+              <label>
+                <span class="field-label">New topic title</span>
+                <input type="text" id="new-topic-title" maxlength="200" autocomplete="off" />
+              </label>
+              <label>
+                <span class="field-label">Depth</span>
+                <select id="new-topic-depth">
+                  <option value="skim">Skim</option>
+                  <option value="learn" selected>Learn</option>
+                  <option value="master">Master</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Capture</legend>
+          <div class="modes" id="modes"></div>
+        </fieldset>
+
+        <ul class="errors" id="form-errors" role="alert" hidden></ul>
+
+        <button type="submit" class="wide" id="send">Send to Loopwise</button>
+      </form>
+    </main>
+  </body>
+</html>
