@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "concept-map.schema.json",
+  "title": "ConceptMap",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["topic", "depth", "concepts", "edges"],
+  "properties": {
+    "topic": { "type": "string" },
+    "depth": { "enum": ["skim", "learn", "master"] },
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "Concept",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slug", "name", "summary", "difficulty", "anchors", "misconceptions"],
+        "properties": {
+          "slug": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "name": { "type": "string" },
+          "summary": { "type": "string", "description": "One sentence" },
+          "difficulty": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "anchors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/anchor" } },
+          "misconceptions": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "title": "Misconception",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["statement", "correction"],
+              "properties": {
+                "statement": { "type": "string" },
+                "correction": { "type": "string" },
+                "anchor": { "$ref": "#/$defs/anchor" }
+              }
+            }
+          },
+          "beyond_source": {
+            "type": "boolean",
+            "default": false,
+            "description": "True when the concept is useful but not covered by the source. It still cites the nearest related chunk."
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "title": "ConceptEdge",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "kind"],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Concept slug. For kind 'prerequisite', the concept that must be learned first."
+          },
+          "to": {
+            "type": "string",
+            "description": "Concept slug. For kind 'prerequisite', the concept that depends on 'from'."
+          },
+          "kind": { "enum": ["prerequisite", "related", "contrasts"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "anchor": {
+      "title": "Anchor",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chunk_id", "label"],
+      "properties": {
+        "chunk_id": { "type": "string" },
+        "label": {
+          "type": "string",
+          "description": "Human-readable, e.g. 't=12:40', 'p. 34', '#installation', 'src/app.ts:120'"
+        }
+      }
+    }
+  }
+}

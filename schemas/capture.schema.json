@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "capture.schema.json",
+  "title": "CapturePayload",
+  "description": "Chrome extension to app: POST /api/capture. Exactly one of topic_id or new_topic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["url", "title", "mode", "text", "captured_at"],
+  "properties": {
+    "topic_id": { "type": "string", "minLength": 1 },
+    "new_topic": {
+      "title": "NewTopic",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "depth"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "depth": { "enum": ["skim", "learn", "master"] }
+      }
+    },
+    "url": { "type": "string", "format": "uri", "maxLength": 4096 },
+    "title": { "type": "string", "maxLength": 500 },
+    "site_name": { "type": "string", "maxLength": 200 },
+    "mode": {
+      "enum": ["article", "selection", "fulltext"],
+      "description": "article = Readability output, selection = highlighted text, fulltext = body innerText fallback"
+    },
+    "html": { "type": "string", "maxLength": 5000000, "description": "Present for article mode" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 5000000 },
+    "captured_at": { "type": "string", "format": "date-time" }
+  },
+  "oneOf": [{ "required": ["topic_id"] }, { "required": ["new_topic"] }],
+  "if": { "properties": { "mode": { "const": "article" } }, "required": ["mode"] },
+  "then": { "required": ["html"] }
+}

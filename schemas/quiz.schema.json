@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quiz.schema.json",
+  "title": "Quiz",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["module", "items"],
+  "properties": {
+    "module": {
+      "type": "integer",
+      "description": "Module position this quiz belongs to"
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "QuizItem",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "prompt", "concepts", "anchors", "answer", "rubric"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "short_answer",
+              "explain_why",
+              "multiple_choice",
+              "predict",
+              "apply",
+              "code_challenge"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "concepts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "description": "Concept slug"
+            }
+          },
+          "anchors": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "concept-map.schema.json#/$defs/anchor"
+            }
+          },
+          "options": {
+            "type": "array",
+            "description": "Required for multiple_choice (exactly one correct); wrong options should come from misconceptions",
+            "items": {
+              "title": "QuizOption",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "correct"],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "correct": {
+                  "type": "boolean"
+                },
+                "misconception": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "answer": {
+            "type": "string"
+          },
+          "rubric": {
+            "title": "Rubric",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["full", "partial", "wrong"],
+            "properties": {
+              "full": {
+                "type": "string"
+              },
+              "partial": {
+                "type": "string"
+              },
+              "wrong": {
+                "type": "string"
+              }
+            }
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "beyond_source": {
+            "type": "boolean",
+            "default": false,
+            "description": "True when the question goes beyond what the source covers"
+          },
+          "code": {
+            "$ref": "#/$defs/code_challenge",
+            "description": "Required when kind is code_challenge; omit for every other kind"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "multiple_choice"
+                }
+              },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["options"],
+              "properties": {
+                "options": {
+                  "type": "array",
+                  "minItems": 2
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "code_challenge"
+                }
+              },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["code"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "code_case": {
+      "title": "CodeCase",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "args", "expected"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short label. For hidden tests it is only used in generation errors, never shown to the learner."
+        },
+        "args": {
+          "type": "array",
+          "items": {},
+          "description": "Arguments passed to the entry function (function mode). Empty array in stdout mode."
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {}
+          },
+          "description": "Function mode only. When present, entry(...args) must return a function, which is then called once per element with those arguments, in order."
+        },
+        "expected": {
+          "description": "Function mode without calls: the expected result. With calls: an array with one expected result per call. stdout mode: an array of expected output lines (strings).",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array"
+            },
+            {
+              "type": "object"
+            }
+          ]
+        },
+        "explain": {
+          "type": "string",
+          "description": "Optional one-line walkthrough, shown to the learner for examples only"
+        }
+      }
+    },
+    "code_challenge": {
+      "title": "CodeChallenge",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "task", "mode", "entry", "starter", "solution", "examples", "tests"],
+      "properties": {
+        "language": {
+          "enum": ["javascript", "typescript", "python"]
+        },
+        "task": {
+          "enum": ["write", "fix"],
+          "description": "write: complete the starter. fix: the starter contains a planted bug."
+        },
+        "mode": {
+          "enum": ["function", "stdout"]
+        },
+        "entry": {
+          "type": "string",
+          "description": "Name of the top-level function to call (function mode). Empty string in stdout mode."
+        },
+        "starter": {
+          "type": "string",
+          "description": "Code the learner starts from"
+        },
+        "solution": {
+          "type": "string",
+          "description": "Reference solution. Must pass every example and test."
+        },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/code_case"
+          },
+          "description": "Visible to the learner. Function mode: 1 to 3. stdout mode: exactly 1."
+        },
+        "tests": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/code_case"
+          },
+          "description": "Hidden from the learner; cover edge cases the examples do not. Function mode: 3 to 8. stdout mode: exactly 1 (the program has no input, so its output is fixed)."
+        }
+      }
+    }
+  }
+}

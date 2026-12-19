@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "study-guide.schema.json",
+  "title": "StudyGuide",
+  "description": "What a module's assessment will cover: concepts, key terms, question types and passages to read.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["overview", "concepts", "key_terms", "expect", "read"],
+  "properties": {
+    "overview": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Two or three sentences on what this module is about"
+    },
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "title": "StudyGuideConcept",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slug", "can_explain", "can_do"],
+        "properties": {
+          "slug": { "type": "string", "description": "Concept slug from this module" },
+          "can_explain": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Statements like 'Explain why a closure keeps access to outer variables'"
+          },
+          "can_do": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Statements like 'Write a function that returns a counter'"
+          }
+        }
+      }
+    },
+    "key_terms": {
+      "type": "array",
+      "items": {
+        "title": "KeyTerm",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term", "definition", "concept", "anchors"],
+        "properties": {
+          "term": { "type": "string", "minLength": 1 },
+          "definition": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Definition as the source gives it"
+          },
+          "concept": { "type": "string", "description": "Concept slug from this module" },
+          "anchors": {
+            "type": "array",
+            "items": { "$ref": "concept-map.schema.json#/$defs/anchor" },
+            "description": "Where the source defines the term. May be empty only when beyond_source is true."
+          },
+          "beyond_source": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "expect": {
+      "type": "array",
+      "items": {
+        "title": "ExpectedQuestionType",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "description"],
+        "properties": {
+          "kind": {
+            "enum": [
+              "short_answer",
+              "explain_why",
+              "multiple_choice",
+              "predict",
+              "apply",
+              "code_challenge"
+            ]
+          },
+          "description": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "read": {
+      "type": "array",
+      "items": {
+        "title": "ReadingPointer",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["anchor", "why"],
+        "properties": {
+          "anchor": { "$ref": "concept-map.schema.json#/$defs/anchor" },
+          "why": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grading-result.schema.json",
+  "title": "GradingResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["score", "feedback", "concepts_shown", "concepts_missed"],
+  "properties": {
+    "score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "feedback": { "type": "string", "minLength": 1 },
+    "concepts_shown": {
+      "type": "array",
+      "items": { "type": "string", "description": "Concept slug" }
+    },
+    "concepts_missed": {
+      "type": "array",
+      "items": { "type": "string", "description": "Concept slug" }
+    },
+    "reread": {
+      "title": "Reread",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chunk_id", "label"],
+      "description": "Required when score is below 0.7",
+      "properties": {
+        "chunk_id": { "type": "string" },
+        "label": { "type": "string" }
+      }
+    }
+  },
+  "if": {
+    "properties": { "score": { "type": "number", "exclusiveMaximum": 0.7 } },
+    "required": ["score"]
+  },
+  "then": { "required": ["reread"] }
+}
