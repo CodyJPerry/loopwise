@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Understanding Closures | Example Docs</title>
+    <meta property="og:site_name" content="Example Docs" />
+  </head>
+  <body>
+    <header>
+      <nav><a href="/">Home</a> <a href="/docs">Docs</a> <a href="/login">Log in</a></nav>
+    </header>
+    <main>
+      <article>
+        <h1 id="understanding-closures">Understanding Closures</h1>
+        <p>
+          A closure is the combination of a function bundled together with references to its
+          surrounding state. In other words, a closure gives a function access to the scope of its
+          outer function, even after that outer function has returned.
+        </p>
+        <p>
+          Closures are created every time a function is created, at function creation time. They are
+          a core part of how JavaScript handles private state and callbacks.
+        </p>
+        <h2 id="lexical-scoping"><a href="#lexical-scoping">Lexical scoping</a></h2>
+        <p>
+          Consider the following example. The inner function can read the variable declared by the
+          outer function because functions are resolved using the scope in which they were written,
+          not the scope in which they are called.
+        </p>
+        <pre>
+function makeCounter() {
+  let count = 0;
+
+  return function increment() {
+    count += 1;
+    return count;
+  };
+}</pre>
+        <p>
+          Each call to <code>makeCounter</code> creates a fresh <code>count</code> variable, so two
+          counters never interfere with one another.
+        </p>
+        <h2 id="practical-closures">Practical closures</h2>
+        <p>
+          Closures are useful because they let you associate data with a function that operates on
+          that data. This has obvious parallels with object-oriented programming, where objects
+          associate data with methods.
+        </p>
+        <ul>
+          <li>Emulating private methods</li>
+          <li>Partial application</li>
+          <li>Event handlers that remember context</li>
+        </ul>
+        <h2>Common mistakes</h2>
+        <p>
+          A frequent bug is creating closures inside loops with <code>var</code>, where every
+          closure shares one binding. Using <code>let</code> gives each iteration its own binding
+          and fixes the problem.
+        </p>
+      </article>
+    </main>
+    <footer><p>Copyright 2026 Example Docs. All rights reserved. Terms Privacy</p></footer>
+  </body>
+</html>

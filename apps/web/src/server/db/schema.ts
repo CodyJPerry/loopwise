@@ -1,0 +1,448 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+export const depthEnum = pgEnum("depth", ["skim", "learn", "master"]);
+export const generationStatusEnum = pgEnum("generation_status", [
+  "idle",
+  "mapping",
+  "pathing",
+  "ready",
+  "failed",
+]);
+export const quizStatusEnum = pgEnum("quiz_status", ["none", "generating", "ready", "failed"]);
+export const sourceTypeEnum = pgEnum("source_type", [
+  "article",
+  "youtube",
+  "pdf",
+  "text",
+  "capture",
+]);
+export const sourceOriginEnum = pgEnum("source_origin", ["url", "upload", "paste", "extension"]);
+export const sourceStatusEnum = pgEnum("source_status", [
+  "pending",
+  "fetching",
+  "needs_transcript",
+  "chunking",
+  "ready",
+  "failed",
+]);
+export const anchorKindEnum = pgEnum("anchor_kind", [
+  "time",
+  "page",
+  "heading",
+  "paragraph",
+  "section",
+]);
+export const edgeKindEnum = pgEnum("edge_kind", ["prerequisite", "related", "contrasts"]);
+export const activityModeEnum = pgEnum("activity_mode", [
+  "quiz",
+  "project",
+  "teach_back",
+  "predict",
+  "find_bug",
+  "misconception",
+  "synthesis",
+  "assessment",
+]);
+/** Why a practice set was generated. */
+export const practiceSetReasonEnum = pgEnum("practice_set_reason", ["targeted", "prescription"]);
+/** Lifecycle of a generated artifact (practice set, study guide). */
+export const artifactStatusEnum = pgEnum("artifact_status", ["generating", "ready", "failed"]);
+export const assessmentStatusEnum = pgEnum("assessment_status", [
+  "generating",
+  "in_progress",
+  "passed",
+  "not_yet",
+  "failed",
+]);
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+// ─── Topics and sources ───────────────────────────────────────────────────────
+
+export const learningTopics = pgTable(
+  "learning_topics",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    depth: depthEnum("depth").notNull().default("learn"),
+    goal: text("goal"),
+    generationStatus: generationStatusEnum("generation_status").notNull().default("idle"),
+    generationError: text("generation_error"),
+    /**
+     * Language of the code the topic teaches; null means no code challenges. `detected` values are
+     * recomputed after ingestion, a `user` choice (including "none", stored as null) never is.
+     */
+    codeLanguage: text("code_language").$type<"javascript" | "typescript" | "python">(),
+    codeLanguageSource: text("code_language_source").$type<"detected" | "user">(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "learning_topics_code_language_check",
+      sql`${t.codeLanguage} is null or ${t.codeLanguage} in ('javascript', 'typescript', 'python')`,
+    ),
+    check(
+      "learning_topics_code_language_source_check",
+      sql`${t.codeLanguageSource} is null or ${t.codeLanguageSource} in ('detected', 'user')`,
+    ),
+  ],
+);
+
+export const sources = pgTable(
+  "sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => learningTopics.id, { onDelete: "cascade" }),
+    type: sourceTypeEnum("type").notNull(),
+    origin: sourceOriginEnum("origin").notNull(),
+    url: text("url"),
+    title: text("title"),
+    status: sourceStatusEnum("status").notNull().default("pending"),
+    error: text("error"),
+    /** Normalized markdown of the extracted text. */
+    content: text("content"),
+    meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    ingestedAt: timestamp("ingested_at", { withTimezone: true }),
+  },
+  (t) => [index("sources_topic_id_idx").on(t.topicId)],
+);
+
+export const sourceChunks = pgTable(
+  "source_chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    anchorKind: anchorKindEnum("anchor_kind").notNull(),
+    anchorLabel: text("anchor_label").notNull(),
+    anchorValue: text("anchor_value").notNull(),
+    text: text("text").notNull(),
+    tokenCount: integer("token_count").notNull(),
+  },
+  (t) => [unique("source_chunks_source_position_uq").on(t.sourceId, t.position)],
+);
+
+// ─── Concepts ─────────────────────────────────────────────────────────────────
+
+export const concepts = pgTable(
+  "concepts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => learningTopics.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    summary: text("summary").notNull(),
+    difficulty: integer("difficulty").notNull(),
+    beyondSource: boolean("beyond_source").notNull().default(false),
+  },
+  (t) => [unique("concepts_topic_slug_uq").on(t.topicId, t.slug)],
+);
+
+export const conceptSources = pgTable(
+  "concept_sources",
+  {
+    conceptId: uuid("concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    chunkId: uuid("chunk_id")
+      .notNull()
+      .references(() => sourceChunks.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conceptId, t.chunkId] }),
+    index("concept_sources_chunk_id_idx").on(t.chunkId),
+  ],
+);
+
+export const conceptEdges = pgTable(
+  "concept_edges",
+  {
+    fromConceptId: uuid("from_concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    toConceptId: uuid("to_concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    kind: edgeKindEnum("kind").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.fromConceptId, t.toConceptId, t.kind] }),
+    index("concept_edges_to_idx").on(t.toConceptId),
+  ],
+);
+
+export const misconceptions = pgTable(
+  "misconceptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conceptId: uuid("concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    statement: text("statement").notNull(),
+    correction: text("correction").notNull(),
+    chunkId: uuid("chunk_id").references(() => sourceChunks.id, { onDelete: "set null" }),
+  },
+  (t) => [index("misconceptions_concept_id_idx").on(t.conceptId)],
+);
+
+// ─── Learning paths ───────────────────────────────────────────────────────────
+
+export const learningPaths = pgTable(
+  "learning_paths",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => learningTopics.id, { onDelete: "cascade" }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("learning_paths_topic_version_uq").on(t.topicId, t.version)],
+);
+
+export const pathModules = pgTable(
+  "path_modules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pathId: uuid("path_id")
+      .notNull()
+      .references(() => learningPaths.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    goal: text("goal").notNull(),
+    /** Quizzes are generated lazily per module; this drives the "Start quiz" button state. */
+    quizStatus: quizStatusEnum("quiz_status").notNull().default("none"),
+    quizError: text("quiz_error"),
+    /** Set when a module assessment is passed. A recorded event, so unlocks stay sticky. */
+    masteredAt: timestamp("mastered_at", { withTimezone: true }),
+  },
+  (t) => [unique("path_modules_path_position_uq").on(t.pathId, t.position)],
+);
+
+export const moduleConcepts = pgTable(
+  "module_concepts",
+  {
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => pathModules.id, { onDelete: "cascade" }),
+    conceptId: uuid("concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.moduleId, t.conceptId] }),
+    index("module_concepts_concept_id_idx").on(t.conceptId),
+  ],
+);
+
+// ─── Assessments, practice sets, study guides ─────────────────────────────────
+
+export const assessments = pgTable(
+  "assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => pathModules.id, { onDelete: "cascade" }),
+    attemptNumber: integer("attempt_number").notNull(),
+    status: assessmentStatusEnum("status").notNull().default("generating"),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    /** Earliest time a retake may start after a Not Yet. */
+    retakeAvailableAt: timestamp("retake_available_at", { withTimezone: true }),
+    /** The decideAssessmentOutcome result. */
+    summary: jsonb("summary").$type<Record<string, unknown>>(),
+    /** Deterministic Not Yet prescription (weak concepts, re-reads, explain prompts). */
+    prescription: jsonb("prescription").$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("assessments_module_attempt_uq").on(t.moduleId, t.attemptNumber),
+    // At most one assessment per module can be generating or in progress.
+    uniqueIndex("assessments_one_active_per_module_idx")
+      .on(t.moduleId)
+      .where(sql`${t.status} in ('generating', 'in_progress')`),
+  ],
+);
+
+export const practiceSets = pgTable(
+  "practice_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => pathModules.id, { onDelete: "cascade" }),
+    reason: practiceSetReasonEnum("reason").notNull(),
+    /** Concepts the set targets. */
+    conceptIds: uuid("concept_ids").array().notNull(),
+    /** Set for prescription sets: the Not Yet assessment that produced them. */
+    assessmentId: uuid("assessment_id").references(() => assessments.id, { onDelete: "cascade" }),
+    status: artifactStatusEnum("status").notNull().default("generating"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("practice_sets_module_id_idx").on(t.moduleId)],
+);
+
+export const studyGuides = pgTable("study_guides", {
+  moduleId: uuid("module_id")
+    .primaryKey()
+    .references(() => pathModules.id, { onDelete: "cascade" }),
+  status: artifactStatusEnum("status").notNull().default("generating"),
+  error: text("error"),
+  /** Validated study-guide object with anchors translated to chunk uuids. */
+  guide: jsonb("guide").$type<Record<string, unknown>>(),
+  promptVersion: text("prompt_version"),
+  createdAt: createdAt(),
+});
+
+// ─── Activities, attempts, mastery ────────────────────────────────────────────
+
+export const activities = pgTable(
+  "activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => pathModules.id, { onDelete: "cascade" }),
+    mode: activityModeEnum("mode").notNull().default("quiz"),
+    /** Full quiz item including answer and rubric. Never send to the learner before an attempt. */
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    difficulty: integer("difficulty").notNull(),
+    position: integer("position").notNull(),
+    /** Null for the module's initial practice quiz; set for targeted and prescription sets. */
+    practiceSetId: uuid("practice_set_id").references(() => practiceSets.id, {
+      onDelete: "cascade",
+    }),
+    /** Set only for assessment items. */
+    assessmentId: uuid("assessment_id").references(() => assessments.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Positions are unique within a container: the initial practice quiz (both ids null), one
+    // practice set, or one assessment. A plain (module_id, position) key would collide as soon
+    // as a module has more than one container.
+    uniqueIndex("activities_container_position_uq").on(
+      t.moduleId,
+      sql`coalesce(${t.practiceSetId}, ${t.assessmentId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      t.position,
+    ),
+    // Compared as text: a new enum value cannot be used in the migration that adds it.
+    check(
+      "activities_assessment_mode_iff_assessment_id",
+      sql`(${t.mode}::text = 'assessment') = (${t.assessmentId} is not null)`,
+    ),
+    index("activities_practice_set_id_idx").on(t.practiceSetId),
+    index("activities_assessment_id_idx").on(t.assessmentId),
+  ],
+);
+
+export const activityConcepts = pgTable(
+  "activity_concepts",
+  {
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    conceptId: uuid("concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.activityId, t.conceptId] }),
+    index("activity_concepts_concept_id_idx").on(t.conceptId),
+  ],
+);
+
+export const attempts = pgTable(
+  "attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    response: jsonb("response").$type<Record<string, unknown>>().notNull(),
+    score: real("score").notNull(),
+    feedback: jsonb("feedback").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("attempts_activity_id_idx").on(t.activityId)],
+);
+
+export const conceptMastery = pgTable("concept_mastery", {
+  conceptId: uuid("concept_id")
+    .primaryKey()
+    .references(() => concepts.id, { onDelete: "cascade" }),
+  score: real("score").notNull().default(0),
+  attempts: integer("attempts").notNull().default(0),
+  // SM-2 / FSRS fields: present but unused until Milestone 4.
+  stability: real("stability"),
+  difficulty: real("difficulty"),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+  reps: integer("reps").notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
+// ─── Generation log ───────────────────────────────────────────────────────────
+
+export const generations = pgTable(
+  "generations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    topicId: uuid("topic_id")
+      .notNull()
+      .references(() => learningTopics.id, { onDelete: "cascade" }),
+    moduleId: uuid("module_id").references(() => pathModules.id, { onDelete: "set null" }),
+    stage: text("stage").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    estCostUsd: numeric("est_cost_usd", { precision: 12, scale: 6 }),
+    cliSessionId: text("cli_session_id"),
+    latencyMs: integer("latency_ms").notNull().default(0),
+    attempts: integer("attempts").notNull().default(1),
+    validationOk: boolean("validation_ok").notNull(),
+    validationErrors: jsonb("validation_errors")
+      .$type<unknown[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("generations_topic_id_idx").on(t.topicId)],
+);

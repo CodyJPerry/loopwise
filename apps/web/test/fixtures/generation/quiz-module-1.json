@@ -1,0 +1,46 @@
+{
+  "quiz": {
+    "module": 1,
+    "items": [
+      {
+        "id": "q1",
+        "kind": "short_answer",
+        "prompt": "What decides which variables a function can use?",
+        "concepts": ["lexical-scope"],
+        "anchors": [{ "chunk_id": "c1", "label": "#lexical-scoping" }],
+        "answer": "Where the function is written in the source code, not where it is called.",
+        "rubric": {
+          "full": "Says scope comes from where the function is defined in the code.",
+          "partial": "Mentions nesting but not definition site.",
+          "wrong": "Says it depends on where the function is called."
+        },
+        "difficulty": 1
+      },
+      {
+        "id": "q2",
+        "kind": "multiple_choice",
+        "prompt": "What does a closure keep from its surrounding scope?",
+        "concepts": ["closure"],
+        "anchors": [
+          { "chunk_id": "c2", "label": "#closure" },
+          { "chunk_id": "c3", "label": "#practical-closures" }
+        ],
+        "options": [
+          { "text": "Live references to the outer variables", "correct": true },
+          {
+            "text": "Copies of the outer values at creation time",
+            "correct": false,
+            "misconception": "A closure copies the values of outer variables when it is created."
+          },
+          { "text": "Nothing once the outer function returns", "correct": false }
+        ],
+        "answer": "Live references to the outer variables, so later changes are visible.",
+        "rubric": {
+          "full": "Picks live references.",
+          "partial": "Not applicable for multiple choice.",
+          "wrong": "Picks copies or nothing."
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "concept_map": {
+    "topic": "Closures fixture",
+    "depth": "skim",
+    "concepts": [
+      {
+        "slug": "lexical-scope",
+        "name": "Lexical scope",
+        "summary": "A variable's scope is decided by where it is written in the source code.",
+        "difficulty": 1,
+        "anchors": [{ "chunk_id": "c1", "label": "#lexical-scoping" }],
+        "misconceptions": [
+          {
+            "statement": "Scope depends on where a function is called.",
+            "correction": "Scope depends on where the function is defined.",
+            "anchor": { "chunk_id": "c1", "label": "#lexical-scoping" }
+          }
+        ]
+      },
+      {
+        "slug": "closure",
+        "name": "Closure",
+        "summary": "A function bundled with references to its surrounding lexical environment.",
+        "difficulty": 2,
+        "anchors": [
+          { "chunk_id": "c2", "label": "#closure" },
+          { "chunk_id": "c3", "label": "#practical-closures" }
+        ],
+        "misconceptions": [
+          {
+            "statement": "A closure copies the values of outer variables when it is created.",
+            "correction": "A closure keeps live references to the outer variables."
+          }
+        ]
+      },
+      {
+        "slug": "function-factory",
+        "name": "Function factory",
+        "summary": "A function that returns new functions configured by its arguments.",
+        "difficulty": 2,
+        "anchors": [{ "chunk_id": "c3", "label": "#practical-closures" }],
+        "misconceptions": []
+      },
+      {
+        "slug": "private-methods",
+        "name": "Emulating private methods",
+        "summary": "Closures can hide state so only returned functions can reach it.",
+        "difficulty": 3,
+        "anchors": [{ "chunk_id": "c4", "label": "#emulating-private-methods" }],
+        "misconceptions": []
+      },
+      {
+        "slug": "loop-closure-pitfall",
+        "name": "Closures in loops",
+        "summary": "Closures created in a var loop share one binding unless let is used.",
+        "difficulty": 4,
+        "anchors": [{ "chunk_id": "c4", "label": "#emulating-private-methods" }],
+        "misconceptions": [],
+        "beyond_source": true
+      }
+    ],
+    "edges": [
+      { "from": "lexical-scope", "to": "closure", "kind": "prerequisite" },
+      { "from": "closure", "to": "function-factory", "kind": "prerequisite" },
+      { "from": "closure", "to": "private-methods", "kind": "prerequisite" },
+      { "from": "closure", "to": "loop-closure-pitfall", "kind": "prerequisite" },
+      { "from": "function-factory", "to": "private-methods", "kind": "related" }
+    ]
+  }
+}

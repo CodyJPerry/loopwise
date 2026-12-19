@@ -1,0 +1,64 @@
+// Loads versioned prompt files from the repo's prompts/<stage>/v<N>.md and fills {{placeholders}}.
+// Versions are pinned here on purpose: bumping one is a deliberate change that shows up in the
+// `generations.prompt_version` column, so output quality can be compared across versions.
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+export const PROMPT_VERSIONS = {
+  // v2: fenced code blocks with a language tag in every text field (code challenges milestone).
+  system: 2,
+  "concept-map": 1,
+  "concept-map-merge": 1,
+  "learning-path": 1,
+  // v2: code_challenge items (shared rules in code-challenges/v1).
+  quiz: 2,
+  // v2: code challenges (the learner's code and test results next to the explanation).
+  grading: 2,
+  "study-guide": 1,
+  assessment: 2,
+  "practice-targeted": 2,
+  "code-challenges": 1,
+} as const;
+
+export type PromptStage = keyof typeof PROMPT_VERSIONS;
+
+export type LoadedPrompt = { text: string; version: string };
+
+let promptsRoot: string | undefined;
+
+/**
+ * Finds the repo's prompts/ directory by walking up from the working directory. The web app and
+ * worker run from apps/web, scripts run from the repo root, and Next bundles server code, so a
+ * path relative to this file is not reliable.
+ */
+function findPromptsRoot(): string {
+  if (promptsRoot) return promptsRoot;
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    const candidate = path.join(dir, "prompts");
+    if (existsSync(path.join(candidate, "system"))) return (promptsRoot = candidate);
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(`Could not find the prompts/ directory above ${process.cwd()}`);
+}
+
+export async function loadPrompt(
+  stage: PromptStage,
+  version: number = PROMPT_VERSIONS[stage],
+): Promise<LoadedPrompt> {
+  const file = path.join(findPromptsRoot(), stage, `v${version}.md`);
+  const text = await readFile(file, "utf8");
+  return { text: text.trimEnd(), version: `${stage}/v${version}` };
+}
+
+/** Replaces every {{name}} with vars[name]. A placeholder without a value is a bug: throw. */
+export function renderPrompt(template: string, vars: Record<string, string | number>): string {
+  return template.replaceAll(/\{\{\s*([a-z_]+)\s*\}\}/g, (_match, name: string) => {
+    const value = vars[name];
+    if (value === undefined) throw new Error(`Prompt placeholder {{${name}}} has no value`);
+    return String(value);
+  });
+}

@@ -1,0 +1,4 @@
+ALTER TABLE "learning_topics" ADD COLUMN "code_language" text;--> statement-breakpoint
+ALTER TABLE "learning_topics" ADD COLUMN "code_language_source" text;--> statement-breakpoint
+ALTER TABLE "learning_topics" ADD CONSTRAINT "learning_topics_code_language_check" CHECK ("learning_topics"."code_language" is null or "learning_topics"."code_language" in ('javascript', 'typescript', 'python'));--> statement-breakpoint
+ALTER TABLE "learning_topics" ADD CONSTRAINT "learning_topics_code_language_source_check" CHECK ("learning_topics"."code_language_source" is null or "learning_topics"."code_language_source" in ('detected', 'user'));

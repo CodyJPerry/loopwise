@@ -1,0 +1,30 @@
+Chapter 1   Memory and scope
+
+Paragraph 1 of page 1.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 2 of page 1.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 3 of page 1.   Values are      stored in   frames, and frames are linked by scope.
+Chapter 2   Memory and scope
+
+Paragraph 1 of page 2.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 2 of page 2.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 3 of page 2.   Values are      stored in   frames, and frames are linked by scope.
+
+Chapter 3   Memory and scope
+
+Paragraph 1 of page 3.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 2 of page 3.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 3 of page 3.   Values are      stored in   frames, and frames are linked by scope.
+Chapter 4   Memory and scope
+
+Paragraph 1 of page 4.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 2 of page 4.   Values are      stored in   frames, and frames are linked by scope.
+
+Paragraph 3 of page 4.   Values are      stored in   frames, and frames are linked by scope.
+

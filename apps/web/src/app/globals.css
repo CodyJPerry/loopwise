@@ -1,0 +1,367 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-display);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --color-margin: var(--margin);
+  --color-paper: var(--paper);
+  --color-status-idle: var(--status-idle);
+  --color-status-busy: var(--status-busy);
+  --color-status-action: var(--status-action);
+  --color-status-ready: var(--status-ready);
+  --color-status-failed: var(--status-failed);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+  Notebook palette: warm paper, blue-black ink, one red margin rule.
+  The red is decoration only (margin line, focus ring); actions use ink.
+*/
+:root {
+  --paper: oklch(0.972 0.013 84);
+  --background: var(--paper);
+  --foreground: oklch(0.25 0.025 262);
+  --card: oklch(0.986 0.009 84);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.28 0.035 262);
+  --primary-foreground: oklch(0.975 0.01 84);
+  --secondary: oklch(0.935 0.017 82);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.942 0.015 82);
+  --muted-foreground: oklch(0.5 0.022 66);
+  --accent: oklch(0.935 0.017 82);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.52 0.17 27);
+  --border: oklch(0.875 0.02 80);
+  --input: oklch(0.84 0.022 78);
+  --ring: oklch(0.6 0.14 27);
+  --margin: oklch(0.66 0.14 24);
+  --status-idle: oklch(0.55 0.015 70);
+  --status-busy: oklch(0.6 0.12 72);
+  --status-action: oklch(0.55 0.14 50);
+  --status-ready: oklch(0.5 0.09 150);
+  --status-failed: oklch(0.52 0.17 27);
+  /* Code: ink on the cream card, with terracotta, sage, slate and ochre as pencil accents. */
+  --shiki-foreground: oklch(0.27 0.025 262);
+  --shiki-background: var(--card);
+  --shiki-token-keyword: oklch(0.5 0.13 32);
+  --shiki-token-string: oklch(0.47 0.085 148);
+  --shiki-token-string-expression: oklch(0.47 0.085 148);
+  --shiki-token-constant: oklch(0.52 0.11 68);
+  --shiki-token-function: oklch(0.42 0.085 250);
+  --shiki-token-parameter: oklch(0.38 0.05 290);
+  --shiki-token-punctuation: oklch(0.5 0.02 262);
+  --shiki-token-comment: oklch(0.58 0.02 70);
+  --shiki-token-link: oklch(0.45 0.09 240);
+  --shiki-token-inserted: oklch(0.47 0.085 148);
+  --shiki-token-deleted: oklch(0.52 0.17 27);
+  --shiki-token-changed: oklch(0.52 0.11 68);
+  --chart-1: oklch(0.5 0.09 150);
+  --chart-2: oklch(0.6 0.12 72);
+  --chart-3: oklch(0.45 0.06 262);
+  --chart-4: oklch(0.55 0.14 50);
+  --chart-5: oklch(0.52 0.17 27);
+  --radius: 0.375rem;
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  --paper: oklch(0.2 0.015 262);
+  --background: var(--paper);
+  --foreground: oklch(0.92 0.015 84);
+  --card: oklch(0.235 0.017 262);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.92 0.015 84);
+  --primary-foreground: oklch(0.22 0.02 262);
+  --secondary: oklch(0.28 0.018 262);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.27 0.017 262);
+  --muted-foreground: oklch(0.7 0.02 80);
+  --accent: oklch(0.28 0.018 262);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.68 0.16 27);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.68 0.14 27);
+  --margin: oklch(0.6 0.13 24);
+  --status-idle: oklch(0.7 0.015 80);
+  --status-busy: oklch(0.78 0.12 80);
+  --status-action: oklch(0.74 0.13 55);
+  --status-ready: oklch(0.74 0.11 150);
+  --status-failed: oklch(0.7 0.16 27);
+  --shiki-foreground: oklch(0.9 0.015 84);
+  --shiki-background: var(--card);
+  --shiki-token-keyword: oklch(0.74 0.12 35);
+  --shiki-token-string: oklch(0.78 0.09 148);
+  --shiki-token-string-expression: oklch(0.78 0.09 148);
+  --shiki-token-constant: oklch(0.8 0.11 75);
+  --shiki-token-function: oklch(0.78 0.08 245);
+  --shiki-token-parameter: oklch(0.8 0.05 290);
+  --shiki-token-punctuation: oklch(0.72 0.02 80);
+  --shiki-token-comment: oklch(0.62 0.02 80);
+  --shiki-token-link: oklch(0.78 0.08 240);
+  --shiki-token-inserted: oklch(0.78 0.09 148);
+  --shiki-token-deleted: oklch(0.7 0.16 27);
+  --shiki-token-changed: oklch(0.8 0.11 75);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply min-h-dvh bg-background text-foreground;
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    font-feature-settings: "kern", "liga", "onum";
+  }
+  /* Faint paper grain so the page reads as paper, not a flat panel. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.35;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.3 0 0 0 0 0.2 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--margin) 22%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /*
+    The notebook page: a centered reading column with a red margin rule.
+    Children marked .marginalia hang to the left of the rule.
+  */
+  .notebook {
+    --gutter: 3.25rem;
+    position: relative;
+    margin-inline: auto;
+    width: 100%;
+    max-width: calc(44rem + var(--gutter));
+    padding-left: var(--gutter);
+    padding-right: 1.25rem;
+  }
+  .notebook::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--gutter) - 1.25rem);
+    width: 1px;
+    background: var(--margin);
+    opacity: 0.55;
+  }
+  .marginalia {
+    position: absolute;
+    left: calc(-1 * var(--gutter));
+    width: calc(var(--gutter) - 1.75rem);
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.02em;
+    color: var(--margin);
+    line-height: inherit;
+  }
+  @media (max-width: 40rem) {
+    .notebook {
+      --gutter: 2.25rem;
+    }
+  }
+
+  .kbd {
+    display: inline-flex;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 0.25rem;
+    padding-inline: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--muted-foreground);
+    background: var(--card);
+  }
+
+  .reveal {
+    animation: reveal 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 55ms);
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    animation: none;
+  }
+}
+
+/* Reader: the passage a citation points at gets a highlighter band and a stronger margin mark. */
+/*
+  Code challenge worksheet: a sheet taped into the notebook. Below lg it sits in the column and
+  stacks brief, editor, work. From lg it breaks out of the 44rem column to a wide split pane.
+*/
+.challenge-sheet {
+  position: relative;
+  padding-top: 0.6rem;
+}
+.challenge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "brief" "editor" "work";
+  row-gap: 1.5rem;
+}
+.challenge-brief {
+  grid-area: brief;
+}
+.challenge-editor {
+  grid-area: editor;
+  border-block: 1px solid var(--border);
+}
+.challenge-work {
+  grid-area: work;
+}
+.challenge-tape {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: 4.5rem;
+  height: 1.25rem;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--status-busy) 22%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+  pointer-events: none;
+}
+@media (min-width: 64rem) {
+  .challenge-sheet {
+    --sheet: min(78rem, calc(100vw - 6rem));
+    width: var(--sheet);
+    margin-left: calc((100% - var(--sheet)) / 2);
+  }
+  .challenge-grid {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "brief editor" "work editor";
+    row-gap: 0;
+  }
+  .challenge-brief {
+    padding-bottom: 1.5rem;
+  }
+  .challenge-editor {
+    border-block: 0;
+  }
+}
+
+.passage {
+  transition: background-color 600ms ease;
+}
+.passage:target,
+.passage[data-target] {
+  background: color-mix(in oklch, var(--status-busy) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--margin);
+}
+/* Anchor label: an inline caption on small screens, hung in the margin left of the rule on wide ones. */
+.passage-mark {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: var(--margin);
+}
+@media (min-width: 64rem) {
+  .passage-mark {
+    position: absolute;
+    top: 1.35rem;
+    /* li is offset 1rem left of the column; the rule sits 1.25rem left of the column. */
+    right: calc(100% + 0.75rem);
+    max-width: 15rem;
+    margin: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.passage:target .passage-mark,
+.passage[data-target] .passage-mark {
+  font-weight: 500;
+}

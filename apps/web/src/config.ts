@@ -1,0 +1,125 @@
+import { z } from "zod";
+
+const DEFAULT_DATABASE_URL = "postgres://loopwise:loopwise@127.0.0.1:5433/loopwise";
+
+const systemTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const isValidTimezone = (value: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** z.coerce.boolean treats the string "false" as true, so parse booleans explicitly. */
+const envBoolean = (fallback: boolean) =>
+  z
+    .enum(["true", "false", "1", "0"])
+    .default(fallback ? "true" : "false")
+    .transform((v) => v === "true" || v === "1");
+
+const unitInterval = () => z.coerce.number().min(0).max(1);
+
+const envSchema = z.object({
+  APP_NAME: z.string().min(1).default("Loopwise"),
+  DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
+  CLAUDE_MODEL_GENERATION: z.string().min(1).default("claude-opus-5-5"),
+  CLAUDE_MODEL_GRADING: z.string().min(1).default("claude-sonnet-5-5"),
+  CLAUDE_CLI_PATH: z.string().min(1).default("claude"),
+  CLAUDE_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
+  GENERATION_CONCURRENCY: z.coerce.number().int().min(1).default(1),
+  LOOPWISE_PORT: z.coerce.number().int().min(1).max(65535).default(3737),
+  LOOPWISE_CAPTURE_TOKEN: z.string().optional(),
+  LONG_SOURCE_TOKEN_THRESHOLD: z.coerce.number().int().positive().default(100_000),
+  // Mastery gates (see docs/DECISIONS.md and progress/rules.ts).
+  MASTERY_SCORE_THRESHOLD: unitInterval().default(0.8),
+  MASTERY_MIN_DAYS: z.coerce.number().int().min(1).default(2),
+  MASTERY_REQUIRE_WRITTEN: envBoolean(true),
+  ASSESSMENT_PASS_MEAN: unitInterval().default(0.8),
+  ASSESSMENT_PASS_CONCEPT_FLOOR: unitInterval().default(0.6),
+  ASSESSMENT_RETAKE_COOLDOWN_HOURS: z.coerce.number().min(0).default(24),
+  // Code challenges: shortest explanation (in words) a code submission may include.
+  CODE_EXPLANATION_MIN_WORDS: z.coerce.number().int().min(1).default(15),
+  LOOPWISE_TIMEZONE: z
+    .string()
+    .min(1)
+    .refine(isValidTimezone, "must be an IANA time zone such as America/New_York")
+    .default(systemTimezone),
+});
+
+export type MasteryRules = {
+  /** Concept score needed (concept_mastery.score >= threshold). */
+  scoreThreshold: number;
+  /** Distinct local calendar days with a graded attempt. */
+  minDays: number;
+  /** At least one graded written (non-multiple-choice) answer. */
+  requireWritten: boolean;
+};
+
+export type PassRules = {
+  /** Overall mean, and the per-concept mean below which a concept is listed as weak. */
+  passMean: number;
+  /** Every concept's mean must be at least this, even when the overall mean passes. */
+  conceptFloor: number;
+};
+
+export type AppConfig = {
+  appName: string;
+  databaseUrl: string;
+  models: { generation: string; grading: string };
+  claudeCliPath: string;
+  claudeTimeoutMs: number;
+  generationConcurrency: number;
+  port: number;
+  captureToken: string | undefined;
+  longSourceTokenThreshold: number;
+  mastery: MasteryRules;
+  assessment: PassRules & { retakeCooldownHours: number };
+  /** IANA zone that defines "a calendar day" for the distinct-days rule. */
+  timezone: string;
+  codeChallenges: { explanationMinWords: number };
+};
+
+let cached: AppConfig | undefined;
+
+/** Parses and validates process.env once. Throws a readable error on invalid values. */
+export function getConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  if (cached && env === process.env) return cached;
+
+  // Empty strings in .env mean "unset" so defaults apply.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ""));
+  const parsed = envSchema.safeParse(cleaned);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+    throw new Error(`Invalid environment configuration: ${problems}`);
+  }
+
+  const e = parsed.data;
+  const config: AppConfig = {
+    appName: e.APP_NAME,
+    databaseUrl: e.DATABASE_URL,
+    models: { generation: e.CLAUDE_MODEL_GENERATION, grading: e.CLAUDE_MODEL_GRADING },
+    claudeCliPath: e.CLAUDE_CLI_PATH,
+    claudeTimeoutMs: e.CLAUDE_TIMEOUT_MS,
+    generationConcurrency: e.GENERATION_CONCURRENCY,
+    port: e.LOOPWISE_PORT,
+    captureToken: e.LOOPWISE_CAPTURE_TOKEN,
+    longSourceTokenThreshold: e.LONG_SOURCE_TOKEN_THRESHOLD,
+    mastery: {
+      scoreThreshold: e.MASTERY_SCORE_THRESHOLD,
+      minDays: e.MASTERY_MIN_DAYS,
+      requireWritten: e.MASTERY_REQUIRE_WRITTEN,
+    },
+    assessment: {
+      passMean: e.ASSESSMENT_PASS_MEAN,
+      conceptFloor: e.ASSESSMENT_PASS_CONCEPT_FLOOR,
+      retakeCooldownHours: e.ASSESSMENT_RETAKE_COOLDOWN_HOURS,
+    },
+    timezone: e.LOOPWISE_TIMEZONE,
+    codeChallenges: { explanationMinWords: e.CODE_EXPLANATION_MIN_WORDS },
+  };
+  if (env === process.env) cached = config;
+  return config;
+}

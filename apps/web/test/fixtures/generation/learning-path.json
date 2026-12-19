@@ -1,0 +1,19 @@
+{
+  "learning_path": {
+    "topic": "Closures fixture",
+    "modules": [
+      {
+        "position": 1,
+        "title": "What a closure is",
+        "goal": "Explain how a function keeps access to variables from where it was defined.",
+        "concepts": ["lexical-scope", "closure"]
+      },
+      {
+        "position": 2,
+        "title": "Using closures",
+        "goal": "Use closures to build configured functions and hide state.",
+        "concepts": ["function-factory", "private-methods", "loop-closure-pitfall"]
+      }
+    ]
+  }
+}
