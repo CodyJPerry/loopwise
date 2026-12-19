@@ -1,0 +1,101 @@
+# Repository Primer
+
+## What This Repo Is
+
+Loopwise: a local, single-user web app that turns a learning source (link, upload, paste, or Chrome extension capture) into a cited concept map, a learning path and graded quizzes, with per-concept mastery. Claude runs through the logged-in Claude Code CLI on the owner's subscription (no API key).
+
+## Product / Feature Structure
+
+Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then learning path) -> per-module study guide and quiz (lazy, only for unlocked modules; code topics also get verified code challenges) -> graded attempts -> `concept_mastery` -> module assessment (Pass, or Not Yet with prescription and a 24 h cooldown) -> next module unlocks. Planning docs in `docs/` (PRODUCT, ARCHITECTURE, ROADMAP, PROMPTS, DECISIONS).
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 6, pnpm 11 workspace, Node 24
+- **Project structure:** `apps/web` (UI, routes, services, worker), `apps/extension` (MV3), `packages/contracts` (Ajv, types, semantic checks), `packages/runner` (code sandbox), `schemas/`, `prompts/`
+- **Database:** Postgres 17 in Docker on 127.0.0.1:5433, Drizzle ORM 0.45 (migrations in `apps/web/drizzle`), pg-boss 12 queue in the `pgboss` schema
+- **Auth:** none (local only). Capture routes need `X-Loopwise-Token`; other mutating `/api/*` routes reject foreign Origins (`apps/web/src/proxy.ts`)
+- **Payments / analytics:** none
+- **Styling:** Tailwind 4, shadcn/ui (base-nova, `@base-ui/react`)
+- **LLM:** `ClaudeCliClient` (`claude -p --output-format json --json-schema`) behind the `LlmClient` interface; no Anthropic SDK
+- **Validation:** Ajv 2020 against `schemas/` plus semantic validators; one retry on failure
+
+## Important Paths
+
+| Path                                       | Purpose                                                         |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| `apps/web/src/server/services/`            | All business logic; actions, routes and worker are thin callers |
+| `apps/web/src/server/db/schema.ts`         | Drizzle schema (source of truth for tables)                     |
+| `apps/web/src/server/jobs/`                | Queue names, pg-boss setup, job handlers                        |
+| `apps/web/worker/index.ts`                 | Worker process entry                                            |
+| `apps/web/src/server/ingest/`, `chunking/` | Extractors, chunker, VTT parser                                 |
+| `apps/web/src/server/llm/`                 | CLI client, generate/validate/retry loop, grading, prompts      |
+| `apps/web/src/server/generation/`          | Stage context, persistence of maps, paths and quizzes           |
+| `apps/web/src/server/mastery/compute.ts`   | `computeMastery`, written by the owner (do not rewrite)         |
+| `apps/web/src/server/progress/`            | Pure gate rules (`rules.ts`) and concept evidence queries       |
+| `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
+| `apps/web/src/proxy.ts`                    | Origin guard and capture token check                            |
+| `packages/contracts/src/`                  | Validators, semantic checks, generated types                    |
+| `packages/runner/`                         | Sandbox for learner code: `RunnerPool`, child, engines (README) |
+| `apps/web/src/server/code/pool.ts`         | Web process's lazy `RunnerPool` singleton                       |
+| `apps/web/src/server/services/code-*.ts`   | Code language, Run, Check, hidden-test runs                     |
+| `scripts/`                                 | `setup.ts`, `doctor.ts`, `smoke.ts`                             |
+| `.env` / `.env.example`                    | Config (read by `apps/web/src/config.ts`, zod-validated)        |
+
+## Build Commands
+
+```bash
+pnpm install
+pnpm setup                       # .env + capture token
+docker compose up -d             # Postgres
+pnpm db:migrate                  # apply migrations (db:generate after schema edits)
+pnpm dev                         # web (127.0.0.1:3737) + worker
+pnpm typecheck && pnpm lint && pnpm test
+pnpm build                       # Next.js production build
+pnpm run doctor [--probe]        # NOT `pnpm doctor` (pnpm built-in)
+pnpm smoke [--keep]              # real end-to-end run, uses Claude CLI
+pnpm --filter extension build    # apps/extension/dist
+pnpm --filter contracts schemas:types      # regenerate src/types.ts from schemas/
+pnpm --filter contracts schemas:capture    # regenerate precompiled capture validator
+```
+
+## Environment Variables
+
+**Required for build:** none (defaults apply).
+
+**Required for full functionality:** `DATABASE_URL`, `LOOPWISE_CAPTURE_TOKEN` (from `pnpm setup`), a logged-in `claude` CLI.
+
+**Optional:** `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000).
+
+## Common Gotchas
+
+- Next 16 renamed middleware to `proxy.ts` (Node runtime). It enforces a Host allow-list (`127.0.0.1:<port>`, `localhost:<port>`, else 421) on every request, plus Origin and capture-token checks; logic is in `server/request-guard.ts`. Reaching the app by any other hostname fails by design.
+- pg-boss 10+ needs `boss.createQueue` before use; `getBoss()` does it for every queue.
+- `pnpm doctor` is a pnpm built-in; use `pnpm run doctor`.
+- Never run a repo-wide Prettier. `pnpm format` is scoped to code dirs; running it over `.claude/`, `docs/` or `schemas/` reformats files you do not own.
+- Turbopack and `contracts`: workspace package is consumed as TypeScript source; keep `.js` extensions on Ajv deep imports (`ajv/dist/2020.js`).
+- CLI prompt caching needs a byte-identical `--json-schema` and system prompt across stages, so all stages use one envelope schema (`concept_map` / `learning_path` / `quiz`, exactly one filled). Changing either per stage drops cache reads to 0.
+- The Chrome MV3 CSP forbids `eval`, so Ajv cannot run in the extension. The extension imports `contracts/capture`, a precompiled validator; rerun `schemas:capture` after changing `capture.schema.json`.
+- Child `claude` processes run in an empty temp cwd with `ANTHROPIC_API_KEY` removed so the subscription login is used. Do not pass `--bare`.
+- `loading.tsx` on `topics/[id]` and `sources/[id]` streams the shell with status 200, so a missing id returns HTTP 200 with the not-found UI.
+- Generation jobs retry only on transient CLI errors (usage limit, overload, timeout); validation failures fail at once.
+- Regenerating a concept map is refused once any attempt exists.
+- `activities.payload` holds answers and rubrics. Only `toLearnerView` may feed the UI before an attempt.
+- Activities live in three containers sharing one table: the initial quiz (both ids null), a practice set (`practice_set_id`), an assessment (`assessment_id`, mode `assessment`). Always filter with the helpers in `db/scopes.ts`, or assessment questions leak into practice counts.
+- Module state is computed (locked, open, mastered); only `path_modules.mastered_at` is stored and it is sticky. Services take an injectable `clock` for tests; the gate rules count local days in `LOOPWISE_TIMEZONE`.
+- Run exactly one worker. Its startup sweep cancels every active generation job as orphaned.
+- Assessments say "Not Yet", never "fail". Answering an assessment item returns no grade until submit.
+- Code never runs in the Node server process. `packages/runner` runs it in QuickJS or Pyodide (WASM, from `node_modules`, works offline) inside a `node --permission` child with an empty env. Node 24 has no network permission flag, so isolation is the WASM layer plus neutered network builtins; do not weaken either. A Python child is replaced after every request.
+- `runner` files import siblings with `.ts` extensions (Turbopack cannot map `.js` to `.ts`; the child runs under Node type stripping). The web app bundles it via `transpilePackages`, and `server/code/pool.ts` passes `packageDir` because a bundled file cannot find its own folder.
+- Hidden test data (`code.tests`) and the reference solution live in `activities.payload`; only `toLearnerView` may feed the UI before an attempt. Hidden runs never return guest stdout or error text.
+- Postgres cannot use a new enum value in the migration that adds it; compare `mode::text` in checks.
+
+## Workflows
+
+- Add a table or column: edit `db/schema.ts`, `pnpm db:generate`, `pnpm db:migrate`.
+- Change a generated shape: edit `schemas/*.json`, `pnpm --filter contracts schemas:types`, update `prompts/` and `docs/PROMPTS.md`.
+- Verify end to end after pipeline or gate changes: `pnpm smoke` (about 28 CLI calls, 4-6 min, simulated clock, includes the code challenge path).
+- Change runner behaviour: edit `packages/runner`, run `pnpm --filter runner test` (real children, about 1.5 min); the README there holds the threat model and limits.
+
+## Notes
+
+Decisions are logged in `docs/DECISIONS.md`. The Phase 1 skill was skipped and is archived in `docs/archive/phase-1-skill/`.

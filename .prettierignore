@@ -1,0 +1,11 @@
+# Generated output. Formatting these makes their generator look stale and
+# breaks drift checks such as `just guide-check`.
+claude-guide/site/
+.claude/backups/
+.claude/tasks/views/
+
+# Vendored and build directories
+node_modules/
+dist/
+build/
+coverage/

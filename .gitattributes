@@ -1,0 +1,29 @@
+# Normalize line endings to LF for all text files (cross-platform safety)
+# Authored on Windows but used on Mac/Linux: force LF on checkout so merges,
+# diffs, and shell scripts behave identically everywhere.
+* text=auto eol=lf
+
+# Windows-only scripts must keep CRLF or they break in cmd.exe / PowerShell
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: no normalization, no diff noise
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.avif binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.tar binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.mov binary
