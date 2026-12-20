@@ -49,6 +49,9 @@ const envSchema = z.object({
   REVIEW_LAPSE_MISSES: z.coerce.number().int().min(1).default(2),
   FSRS_REQUEST_RETENTION: z.coerce.number().gt(0).lt(1).default(0.9),
   FSRS_MAXIMUM_INTERVAL_DAYS: z.coerce.number().int().min(1).default(365),
+  STUDY_WEEKLY_GOAL_HOURS: z.coerce.number().positive().max(100).default(3),
+  STUDY_GAP_MINUTES: z.coerce.number().positive().max(240).default(10),
+  STUDY_LEAD_IN_MINUTES: z.coerce.number().min(0).max(60).default(2),
   LOOPWISE_TIMEZONE: z
     .string()
     .min(1)
@@ -107,6 +110,8 @@ export type AppConfig = {
   codeChallenges: { explanationMinWords: number };
   review: ReviewConfig;
   fsrs: FsrsParams;
+  /** Study time is estimated from answer timestamps (lib/study-time.ts). */
+  study: { weeklyGoalHours: number; gapMinutes: number; leadInMinutes: number };
 };
 
 let cached: AppConfig | undefined;
@@ -155,6 +160,11 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     fsrs: {
       requestRetention: e.FSRS_REQUEST_RETENTION,
       maximumIntervalDays: e.FSRS_MAXIMUM_INTERVAL_DAYS,
+    },
+    study: {
+      weeklyGoalHours: e.STUDY_WEEKLY_GOAL_HOURS,
+      gapMinutes: e.STUDY_GAP_MINUTES,
+      leadInMinutes: e.STUDY_LEAD_IN_MINUTES,
     },
   };
   if (env === process.env) cached = config;

@@ -40,7 +40,7 @@ describe("practiceHint", () => {
   it("then the lowest score below the threshold", () => {
     expect(
       practiceHint([concept({ name: "X", score: 0.6 }), concept({ name: "Y", score: 0.3 })], rules),
-    ).toBe("practise Y (0.30 of 0.80)");
+    ).toBe("practise Y (30% of 80%)");
   });
   it("then a missing written answer", () => {
     expect(practiceHint([concept({ score: 0.9, writtenAttempts: 0 })], rules)).toBe(
@@ -136,7 +136,7 @@ describe("decideNextStep", () => {
   it("otherwise practises, with readiness and the next hint", () => {
     const step = decideNextStep(base);
     expect(step.kind).toBe("practise");
-    expect(step.status).toBe("1 of 2 concepts ready; next: practise B (0.50 of 0.80)");
+    expect(step.status).toBe("1 of 2 concepts ready; next: practise B (50% of 80%)");
     expect(step.href).toBe("/topics/t/modules/m#section-2");
   });
 

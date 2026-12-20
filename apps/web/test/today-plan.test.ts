@@ -1,0 +1,437 @@
+import { describe, expect, it } from "vitest";
+import {
+  dayLabel,
+  planToday,
+  type PlanTodayInput,
+  type PlanTopic,
+  type TodayStep,
+} from "@/lib/today-plan";
+
+// Saturday 13 December 2025, 19:30 UTC.
+const now = new Date("2025-12-13T19:30:00Z");
+const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+
+const topic = (over: Partial<PlanTopic> = {}): PlanTopic => ({
+  topicId: "t1",
+  title: "Closures",
+  lastActiveAt: hoursAgo(3),
+  moduleId: "m1",
+  modulePosition: 1,
+  moduleCount: 7,
+  moduleTitle: "Where variables live",
+  step: {
+    kind: "practise",
+    status: "1 of 3 concepts ready; next: practise Block scope",
+    action: "Continue practising",
+    href: "/topics/t1/modules/m1#section-2",
+  },
+  retakeAvailableAt: null,
+  ...over,
+});
+
+const review = (over: Partial<PlanTodayInput["review"]> = {}): PlanTodayInput["review"] => ({
+  dueCount: 0,
+  estimatedMinutes: 0,
+  openSessionId: null,
+  nextDueAt: null,
+  enrolledCount: 0,
+  ...over,
+});
+
+const input = (over: Partial<PlanTodayInput> = {}): PlanTodayInput => ({
+  now,
+  timezone: "UTC",
+  review: review(),
+  needsWork: [],
+  topics: [],
+  ...over,
+});
+
+const needsWork = (name: string, moduleId = "m1") => ({
+  conceptName: name,
+  topicId: "t1",
+  topicTitle: "Closures",
+  moduleId,
+  moduleTitle: moduleId === "m1" ? "Where variables live" : "Scope chains",
+});
+
+const kinds = (steps: TodayStep[]) => steps.map((s) => s.kind);
+
+describe("planToday: empty and caught up", () => {
+  it("offers only Add a topic when there is nothing at all", () => {
+    const plan = planToday(input());
+    expect(kinds(plan.steps)).toEqual(["add-topic"]);
+    expect(plan.headline).toBe("Start with a topic.");
+    expect(plan.totalMinutes).toBe(0);
+    expect(plan.caughtUp).toBe(true);
+    expect(plan.steps[0]).toMatchObject({ href: "/topics", actionLabel: "Add a topic" });
+  });
+
+  it("says all caught up, with the next review day, when topics exist but nothing is due", () => {
+    const plan = planToday(
+      input({
+        review: review({ enrolledCount: 6, nextDueAt: new Date("2025-12-14T10:00:00Z") }),
+      }),
+    );
+    expect(plan.headline).toBe("All caught up.");
+    expect(plan.subline).toBe("Nothing is due. Your next review is tomorrow.");
+    expect(kinds(plan.steps)).toEqual(["add-topic"]);
+  });
+
+  it("handles caught up with no scheduled review", () => {
+    const plan = planToday(input({ review: review({ enrolledCount: 3 }) }));
+    expect(plan.subline).toBe("Nothing is due. Add a topic to keep learning.");
+  });
+});
+
+describe("planToday: single sources", () => {
+  it("plans review only", () => {
+    const plan = planToday(input({ review: review({ dueCount: 6, estimatedMinutes: 9 }) }));
+    expect(kinds(plan.steps)).toEqual(["review"]);
+    expect(plan.headline).toBe("About 9 minutes today.");
+    expect(plan.subline).toBe("A short review keeps what you have learned from fading.");
+    expect(plan.steps[0]).toMatchObject({
+      title: "Review 6 concepts",
+      minutes: 9,
+      href: "/review",
+      actionLabel: "Start",
+    });
+    expect(plan.totalMinutes).toBe(9);
+  });
+
+  it("resumes an open review session even when nothing new is due", () => {
+    const plan = planToday(
+      input({ review: review({ openSessionId: "s1", estimatedMinutes: 4, dueCount: 0 }) }),
+    );
+    expect(plan.steps[0]).toMatchObject({
+      title: "Finish your review",
+      href: "/review?session=s1",
+      actionLabel: "Resume",
+      minutes: 4,
+    });
+  });
+
+  it("never shows zero minutes for a review", () => {
+    const plan = planToday(input({ review: review({ dueCount: 1, estimatedMinutes: 0 }) }));
+    expect(plan.steps[0]!.minutes).toBe(1);
+    expect(plan.headline).toBe("About 1 minute today.");
+  });
+
+  it("plans continue only, using the topic's next step", () => {
+    const plan = planToday(input({ topics: [topic()] }));
+    expect(kinds(plan.steps)).toEqual(["continue"]);
+    expect(plan.steps[0]).toMatchObject({
+      title: "Practise Where variables live",
+      minutes: 10,
+      href: "/topics/t1/modules/m1#section-2",
+      actionLabel: "Continue practising",
+    });
+    expect(plan.steps[0]!.detail).toContain("Closures, module 1 of 7");
+    expect(plan.subline).toBe("One step forward in Closures.");
+  });
+
+  it("plans a refresher only", () => {
+    const plan = planToday(input({ needsWork: [needsWork("Block scope")] }));
+    expect(kinds(plan.steps)).toEqual(["refresher"]);
+    expect(plan.steps[0]).toMatchObject({
+      title: "Refresh Where variables live",
+      href: "/topics/t1/modules/m1#refresher",
+      actionLabel: "Open refresher",
+      minutes: 5,
+    });
+    expect(plan.steps[0]!.detail).toContain("Block scope needs work in Closures");
+  });
+});
+
+describe("planToday: ordering and limits", () => {
+  const all = planToday(
+    input({
+      review: review({ dueCount: 6, estimatedMinutes: 9 }),
+      topics: [topic()],
+      needsWork: [needsWork("Block scope")],
+    }),
+  );
+
+  it("orders review, then continue, then refresher, at most three", () => {
+    expect(kinds(all.steps)).toEqual(["review", "continue", "refresher"]);
+    expect(all.steps.length).toBeLessThanOrEqual(3);
+    expect(all.totalMinutes).toBe(9 + 10 + 5);
+    expect(all.headline).toBe("About 24 minutes today.");
+    expect(all.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures, then a refresher.",
+    );
+  });
+
+  it("gives every actionable step exactly one button", () => {
+    for (const step of all.steps) {
+      expect(step.href).toBeTruthy();
+      expect(step.actionLabel).toBeTruthy();
+    }
+  });
+
+  it("combines review with continue and review with a refresher", () => {
+    const a = planToday(
+      input({ review: review({ dueCount: 2, estimatedMinutes: 3 }), topics: [topic()] }),
+    );
+    expect(a.subline).toBe("Review first while it is cheap, then one step forward in Closures.");
+    const b = planToday(
+      input({
+        review: review({ dueCount: 2, estimatedMinutes: 3 }),
+        needsWork: [needsWork("Block scope")],
+      }),
+    );
+    expect(b.subline).toBe("Review first while it is cheap, then a refresher for what slipped.");
+    const c = planToday(input({ topics: [topic()], needsWork: [needsWork("Block scope")] }));
+    expect(c.subline).toBe("One step forward in Closures, then a refresher.");
+  });
+
+  it("picks the most recently active topic", () => {
+    const plan = planToday(
+      input({
+        topics: [
+          topic({ topicId: "old", title: "Old topic", lastActiveAt: hoursAgo(72) }),
+          topic({ topicId: "new", title: "New topic", lastActiveAt: hoursAgo(1) }),
+          topic({ topicId: "mid", title: "Mid topic", lastActiveAt: hoursAgo(24) }),
+        ],
+      }),
+    );
+    expect(plan.steps[0]!.detail).toContain("New topic, module 1 of 7");
+    expect(plan.subline).toBe("One step forward in New topic.");
+  });
+
+  it("refreshes the module with the most needs-work concepts and names them", () => {
+    const plan = planToday(
+      input({
+        needsWork: [
+          needsWork("Hoisting", "m2"),
+          needsWork("Block scope", "m1"),
+          needsWork("Closure", "m1"),
+          needsWork("Scope chain", "m1"),
+        ],
+      }),
+    );
+    expect(plan.steps[0]!.title).toBe("Refresh Where variables live");
+    expect(plan.steps[0]!.detail).toContain("Block scope, Closure and 1 more need work");
+  });
+});
+
+describe("planToday: cooling down", () => {
+  const cooling = topic({
+    step: {
+      kind: "wait-retake",
+      status: "Not Yet: retake opens in 5 h, 0 of 2 prescription done",
+      action: "See what is left",
+      href: "/topics/t1/modules/m1#section-3",
+    },
+    retakeAvailableAt: new Date(now.getTime() + 5 * 3_600_000),
+  });
+
+  it("says when the retake opens and has no button", () => {
+    const plan = planToday(input({ topics: [cooling] }));
+    const step = plan.steps[0]!;
+    expect(step).toMatchObject({
+      kind: "continue",
+      title: "Retake opens in 5 h",
+      minutes: 0,
+      href: null,
+      actionLabel: null,
+    });
+    expect(plan.headline).toBe("All caught up for now.");
+    expect(plan.totalMinutes).toBe(0);
+    expect(kinds(plan.steps)).toEqual(["continue", "add-topic"]);
+  });
+
+  it("still plans a review that is due while a retake cools down", () => {
+    const plan = planToday(
+      input({ review: review({ dueCount: 3, estimatedMinutes: 5 }), topics: [cooling] }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue"]);
+    expect(plan.headline).toBe("About 5 minutes today.");
+    expect(plan.steps[1]!.href).toBeNull();
+  });
+
+  it("prefers another topic that has something to press over a cooling one", () => {
+    const plan = planToday(
+      input({
+        topics: [
+          { ...cooling, lastActiveAt: hoursAgo(1) },
+          topic({ topicId: "t2", title: "Python", lastActiveAt: hoursAgo(10) }),
+        ],
+      }),
+    );
+    expect(plan.steps[0]!.detail).toContain("Python");
+    expect(plan.steps[0]!.href).not.toBeNull();
+  });
+
+  it("offers the button once the cooldown is over", () => {
+    const open = { ...cooling, retakeAvailableAt: new Date(now.getTime() - 60_000) };
+    const plan = planToday(input({ topics: [open] }));
+    expect(plan.steps[0]).toMatchObject({ href: "/topics/t1/modules/m1#section-3" });
+  });
+});
+
+describe("planToday: a retake whose time is stale or missing", () => {
+  const waitRetake = (retakeAvailableAt: Date | null) =>
+    topic({
+      step: {
+        kind: "wait-retake",
+        status: "Not Yet: retake open, 0 of 2 prescription done",
+        action: "See what is left",
+        href: "/topics/t1/modules/m1#section-3",
+      },
+      retakeAvailableAt,
+    });
+
+  it("turns a retake whose time has passed into an actionable step with minutes", () => {
+    const plan = planToday(input({ topics: [waitRetake(new Date(now.getTime() - 60_000))] }));
+    expect(plan.steps[0]).toMatchObject({
+      kind: "continue",
+      title: "Get ready to retake the Where variables live assessment",
+      minutes: 10,
+      href: "/topics/t1/modules/m1#section-3",
+      actionLabel: "See what is left",
+    });
+    expect(plan.headline).toBe("About 10 minutes today.");
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("never shows a button for a wait-retake with no open time", () => {
+    const plan = planToday(input({ topics: [waitRetake(null)] }));
+    expect(plan.steps[0]).toMatchObject({
+      title: "Your retake is not open yet",
+      minutes: 0,
+      href: null,
+      actionLabel: null,
+    });
+    expect(plan.totalMinutes).toBe(0);
+  });
+});
+
+describe("planToday: topics with no current module", () => {
+  const pending = (status: "generating" | "needs-sources" | "needs-map" | "failed") => ({
+    topicId: "t9",
+    title: "Closures",
+    lastActiveAt: hoursAgo(2),
+    status,
+  });
+
+  it("says a generating topic is being prepared, with no button and no caught-up claim", () => {
+    const plan = planToday(input({ pending: [pending("generating")] }));
+    expect(plan.steps[0]).toMatchObject({
+      kind: "continue",
+      title: "Closures is being prepared",
+      minutes: 0,
+      href: null,
+      actionLabel: null,
+    });
+    expect(plan.headline).toBe("Getting things ready.");
+    expect(plan.headline).not.toMatch(/caught up/i);
+    expect(plan.subline).not.toMatch(/Nothing is due/);
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it.each([
+    ["needs-sources", "Add a source to Closures", 3],
+    ["needs-map", "Build the path for Closures", 2],
+    ["failed", "Try Closures again", 2],
+  ] as const)("gives a %s topic one button to open it", (status, title, minutes) => {
+    const plan = planToday(input({ pending: [pending(status)] }));
+    expect(plan.steps[0]).toMatchObject({
+      title,
+      minutes,
+      href: "/topics/t9",
+      actionLabel: "Open topic",
+    });
+    expect(plan.headline).toBe(`About ${minutes} minutes today.`);
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("lets a topic with a next step win, and a due review still comes first", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 2, estimatedMinutes: 3 }),
+        topics: [topic()],
+        pending: [pending("generating")],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue"]);
+    expect(plan.steps[1]!.title).toBe("Practise Where variables live");
+  });
+
+  it("shows the most recently active pending topic", () => {
+    const plan = planToday(
+      input({
+        pending: [
+          { ...pending("needs-map"), topicId: "old", title: "Old", lastActiveAt: hoursAgo(50) },
+          { ...pending("needs-map"), topicId: "new", title: "New", lastActiveAt: hoursAgo(1) },
+        ],
+      }),
+    );
+    expect(plan.steps[0]!.title).toBe("Build the path for New");
+  });
+
+  it("keeps copy free of dashes and the word fail", () => {
+    for (const status of ["generating", "needs-sources", "needs-map", "failed"] as const) {
+      const text = JSON.stringify(planToday(input({ pending: [pending(status)] })));
+      expect(text).not.toMatch(/[\u2013\u2014]/);
+      expect(text.toLowerCase()).not.toMatch(/\bfail/);
+    }
+  });
+});
+
+describe("planToday: step kinds", () => {
+  it.each([
+    ["study", "Study Where variables live", 12],
+    ["assess", "Take the Where variables live assessment", 20],
+    ["resume-assessment", "Finish the Where variables live assessment", 15],
+    ["retake", "Retake the Where variables live assessment", 20],
+    ["prescription", "Work through your Where variables live prescription", 10],
+  ] as const)("titles and times a %s step", (kind, title, minutes) => {
+    const plan = planToday(
+      input({ topics: [topic({ step: { kind, status: "s", action: "Go", href: "/go" } })] }),
+    );
+    expect(plan.steps[0]).toMatchObject({ title, minutes, href: "/go", actionLabel: "Go" });
+  });
+});
+
+describe("planToday: copy rules", () => {
+  it("never uses dashes as punctuation and never says fail", () => {
+    const plans = [
+      planToday(input()),
+      planToday(
+        input({ review: review({ enrolledCount: 2, nextDueAt: new Date("2025-12-20Z") }) }),
+      ),
+      planToday(
+        input({
+          review: review({ dueCount: 4, estimatedMinutes: 6 }),
+          topics: [
+            topic({
+              step: {
+                kind: "wait-retake",
+                status: "Not Yet: retake opens in 2 h, 1 of 2 prescription done",
+                action: "See what is left",
+                href: "/h",
+              },
+              retakeAvailableAt: new Date(now.getTime() + 2 * 3_600_000),
+            }),
+          ],
+          needsWork: [needsWork("Block scope"), needsWork("Closure")],
+        }),
+      ),
+    ];
+    for (const plan of plans) {
+      const text = JSON.stringify(plan);
+      expect(text).not.toMatch(/[–—]/);
+      expect(text.toLowerCase()).not.toMatch(/\bfail/);
+    }
+  });
+});
+
+describe("dayLabel", () => {
+  it("names the weekday and part of day in the learner's zone", () => {
+    expect(dayLabel(new Date("2025-12-13T19:30:00Z"), "UTC")).toBe("Saturday evening");
+    expect(dayLabel(new Date("2025-12-13T09:00:00Z"), "UTC")).toBe("Saturday morning");
+    expect(dayLabel(new Date("2025-12-13T13:00:00Z"), "UTC")).toBe("Saturday afternoon");
+    expect(dayLabel(new Date("2025-12-13T23:30:00Z"), "Asia/Tokyo")).toBe("Sunday morning");
+  });
+});

@@ -3,6 +3,9 @@
 // panel, the module page's next-step line and the home page rows.
 import { formatWait } from "@/server/progress/rules";
 
+/** A 0..1 score as learners read it: "8%". */
+const asPercent = (score: number): string => `${Math.round(score * 100)}%`;
+
 export type StepConcept = {
   name: string;
   mastered: boolean;
@@ -72,7 +75,7 @@ export function practiceHint(concepts: StepConcept[], rules: StepRules): string 
     .filter((c) => (c.score ?? 0) < rules.scoreThreshold - EPSILON)
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))[0];
   if (low) {
-    return `practise ${low.name} (${(low.score ?? 0).toFixed(2)} of ${rules.scoreThreshold.toFixed(2)})`;
+    return `practise ${low.name} (${asPercent(low.score ?? 0)} of ${asPercent(rules.scoreThreshold)})`;
   }
 
   if (rules.requireWritten) {

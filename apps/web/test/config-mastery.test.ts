@@ -74,3 +74,24 @@ describe("review configuration", () => {
     expect(() => getConfig(env({ REVIEW_SESSION_SIZE: "0" }))).toThrow(/REVIEW_SESSION_SIZE/);
   });
 });
+
+describe("study configuration", () => {
+  it("defaults to a 3 hour goal, a 10 minute gap and a 2 minute lead-in", () => {
+    expect(getConfig(env({})).study).toEqual({
+      weeklyGoalHours: 3,
+      gapMinutes: 10,
+      leadInMinutes: 2,
+    });
+  });
+
+  it("reads overrides and rejects nonsense", () => {
+    const c = getConfig(
+      env({ STUDY_WEEKLY_GOAL_HOURS: "4.5", STUDY_GAP_MINUTES: "15", STUDY_LEAD_IN_MINUTES: "0" }),
+    );
+    expect(c.study).toEqual({ weeklyGoalHours: 4.5, gapMinutes: 15, leadInMinutes: 0 });
+    expect(() => getConfig(env({ STUDY_WEEKLY_GOAL_HOURS: "0" }))).toThrow(
+      /STUDY_WEEKLY_GOAL_HOURS/,
+    );
+    expect(() => getConfig(env({ STUDY_GAP_MINUTES: "-5" }))).toThrow(/STUDY_GAP_MINUTES/);
+  });
+});
