@@ -26,29 +26,30 @@ export function MorePractice({
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={pending || busy || conceptIds.length === 0}
-          onClick={() =>
-            startTransition(async () =>
-              setState(await requestPracticeSetAction(topicId, moduleId, conceptIds)),
-            )
-          }
-        >
-          {pending
-            ? "Queuing..."
-            : busy
-              ? "Writing a practice set..."
-              : "More practice on these concepts"}
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          Fresh questions on {conceptNames.join(", ")}.
-        </span>
-      </div>
-      {state.status !== "idle" ? <FormMessage state={state} /> : null}
-    </div>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        disabled={pending || busy || conceptIds.length === 0}
+        onClick={() =>
+          startTransition(async () =>
+            setState(await requestPracticeSetAction(topicId, moduleId, conceptIds)),
+          )
+        }
+      >
+        {pending ? (
+          "Queuing..."
+        ) : busy ? (
+          "Writing a practice set..."
+        ) : (
+          <>
+            More practice
+            <span className="sr-only">: fresh questions on {conceptNames.join(", ")}</span>
+          </>
+        )}
+      </Button>
+      {state.status !== "idle" ? <FormMessage state={state} className="w-full" /> : null}
+    </>
   );
 }

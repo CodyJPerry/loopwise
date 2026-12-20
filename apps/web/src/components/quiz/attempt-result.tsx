@@ -2,7 +2,8 @@ import Link from "next/link";
 import { RichTextView } from "@/components/rich-text";
 import { PredictComparison } from "@/components/quiz/predict-output";
 import { formatValue } from "@/lib/challenge";
-import { PASSING_SCORE, TONE_TEXT, percent, scoreBand } from "@/lib/quiz";
+import { BAND_TEXT } from "@/components/quiz/focus";
+import { PASSING_SCORE, percent, scoreBand } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
 import type { QuestionItem, RichAttemptResult } from "@/lib/quiz";
 
@@ -25,9 +26,7 @@ function ConceptLine({
   if (slugs.length === 0) return null;
   return (
     <p className="text-sm">
-      <span className="font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase">
-        {label}{" "}
-      </span>
+      <span className="font-bold">{label}: </span>
       {slugs.map((slug) => names.get(slug) ?? slug).join(", ")}
     </p>
   );
@@ -45,15 +44,21 @@ function ChoiceReveal({ item, result }: { item: QuestionItem; result: RichAttemp
           <li
             key={option.index}
             className={cn(
-              "flex items-start gap-3 rounded-md border px-4 py-2.5",
+              "flex items-start gap-3 rounded-[0.875rem] border px-4 py-2.5 text-[0.9375rem]",
               isCorrect
-                ? "border-status-ready/50 bg-status-ready/8"
+                ? "border-[1.5px] border-primary bg-teal-soft"
                 : isChosen
-                  ? "border-status-failed/40 bg-status-failed/6"
+                  ? "border-[1.5px] border-status-action/50 bg-status-action/5"
                   : "border-transparent text-muted-foreground",
             )}
           >
-            <span aria-hidden className="w-4 shrink-0 font-mono">
+            <span
+              aria-hidden
+              className={cn(
+                "w-4 shrink-0 font-bold",
+                isCorrect ? "text-primary" : "text-status-action",
+              )}
+            >
               {isCorrect ? "✓" : isChosen ? "✗" : ""}
             </span>
             <span className="flex-1">
@@ -63,7 +68,7 @@ function ChoiceReveal({ item, result }: { item: QuestionItem; result: RichAttemp
                 option.text
               )}
               {isCorrect || isChosen ? (
-                <span className="ml-2 font-mono text-[0.65rem] tracking-wide uppercase opacity-80">
+                <span className="ml-2 text-xs font-semibold opacity-80">
                   {isCorrect && isChosen
                     ? "Your pick, correct"
                     : isCorrect
@@ -79,7 +84,7 @@ function ChoiceReveal({ item, result }: { item: QuestionItem; result: RichAttemp
   );
 }
 
-const label = "font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase";
+const label = "text-[0.8125rem] font-bold";
 
 /** A graded code challenge: how the hidden tests went and how the score was put together. */
 function CodeTests({ item, result }: { item: QuestionItem; result: RichAttemptResult }) {
@@ -90,13 +95,13 @@ function CodeTests({ item, result }: { item: QuestionItem; result: RichAttemptRe
   const allPass = tests.passed === tests.total && !tests.couldNotFinish;
   const failure = tests.firstFailure;
   return (
-    <div className="space-y-3 rounded-md border border-border bg-card/60 px-4 py-3.5">
+    <div className="space-y-3 rounded-[0.875rem] border border-border bg-background px-4 py-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className={label}>Hidden tests</p>
         <p
           className={cn(
-            "font-display text-lg italic",
-            allPass ? "text-status-ready" : "text-status-failed",
+            "text-[0.9375rem] font-bold",
+            allPass ? "text-status-ready" : "text-status-busy",
           )}
         >
           {tests.passed} of {tests.total} pass
@@ -104,13 +109,16 @@ function CodeTests({ item, result }: { item: QuestionItem; result: RichAttemptRe
       </div>
       <div
         aria-hidden
-        className="flex h-1.5 gap-0.5 overflow-hidden rounded-full"
+        className="flex h-2 gap-1 overflow-hidden"
         title={`${tests.passed} of ${tests.total} hidden tests pass`}
       >
         {Array.from({ length: tests.total }, (_, i) => (
           <span
             key={i}
-            className={cn("flex-1", i < tests.passed ? "bg-status-ready" : "bg-status-failed/35")}
+            className={cn(
+              "flex-1 rounded-full",
+              i < tests.passed ? "bg-primary" : "bg-status-busy/30",
+            )}
           />
         ))}
       </div>
@@ -149,21 +157,26 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className={cn("font-display text-5xl tracking-[-0.03em]", TONE_TEXT[band.tone])}>
+        <p
+          className={cn(
+            "text-[2.75rem] leading-none font-extrabold tracking-[-0.035em] tabular-nums",
+            BAND_TEXT[band.tone],
+          )}
+        >
           {percent(result.score)}
           <span className="text-2xl">%</span>
         </p>
-        <p className={cn("font-display text-xl italic", TONE_TEXT[band.tone])}>{band.label}</p>
-        <p className="ml-auto font-mono text-[0.7rem] tracking-wide text-muted-foreground">
+        <p className={cn("text-lg font-bold", BAND_TEXT[band.tone])}>{band.label}</p>
+        <p className="ml-auto text-[0.8125rem] text-muted-foreground">
           {result.gradedBy === "model" ? "Graded by Claude" : "Checked automatically"}
-          {tryNumber > 1 ? ` · try ${tryNumber}` : null}
+          {tryNumber > 1 ? `, try ${tryNumber}` : null}
         </p>
       </div>
 
       {result.code ? <CodeTests item={item} result={result} /> : null}
       {result.predict ? <PredictComparison result={result} /> : null}
 
-      <div className="max-w-prose text-lg">
+      <div className="max-w-prose text-base leading-relaxed">
         <RichTextView value={result.rich.feedback} />
       </div>
 
@@ -175,16 +188,16 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
       {result.reread ? (
         <p
           className={cn(
-            "rounded-md border px-4 py-3",
+            "rounded-[0.875rem] border px-4 py-3 text-sm",
             result.score < PASSING_SCORE
-              ? "border-margin/40 bg-margin/5"
-              : "border-border bg-card/60",
+              ? "border-status-busy/30 bg-status-busy/5"
+              : "border-border bg-background",
           )}
         >
-          <span className="italic">Worth re-reading: </span>
+          <span className="font-semibold">Worth re-reading: </span>
           <Link
             href={`/sources/${result.reread.sourceId}#chunk-${result.reread.position}`}
-            className="font-mono text-sm underline decoration-margin underline-offset-4 hover:decoration-2"
+            className="font-semibold text-primary hover:underline"
           >
             {result.reread.label}
           </Link>
@@ -194,13 +207,11 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
       {isChoice ? <ChoiceReveal item={item} result={result} /> : null}
 
       {misconception ? (
-        <div className="border-l-2 border-margin/50 pl-4">
-          <p className="font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase">
-            Why that pick is tempting
-          </p>
+        <div className="border-l-2 border-teal-soft pl-4">
+          <p className={label}>Why that pick is tempting</p>
           {result.rich.misconception ? (
             <>
-              <div className="mt-1 text-muted-foreground line-through decoration-margin/50">
+              <div className="mt-1 text-muted-foreground line-through decoration-ink-muted/60">
                 <RichTextView value={result.rich.misconception.statement} />
               </div>
               {result.rich.misconception.correction ? (
@@ -216,10 +227,10 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
       {/* predict_output: the grader already puts the explanation in the feedback above. */}
       {result.predict ? null : (
         <details className="group" open={!isChoice && result.score < PASSING_SCORE}>
-          <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+          <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:text-primary-hover [&::-webkit-details-marker]:hidden">
             <span
               aria-hidden
-              className="mr-1.5 inline-block transition-transform group-open:rotate-90"
+              className="mr-1.5 inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
             >
               ›
             </span>
@@ -229,13 +240,13 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
                 ? "A reference solution"
                 : "A strong answer"}
           </summary>
-          <div className="mt-3 space-y-4 rounded-md border border-border bg-card/60 px-4 py-4">
+          <div className="mt-3 space-y-4 rounded-[0.875rem] border border-border bg-background px-4 py-4">
             {result.rich.solution ? <RichTextView value={result.rich.solution} /> : null}
             {result.rich.solution ? <p className={label}>Why it works</p> : null}
             <RichTextView value={result.rich.answer} />
             {result.rich.rubricFull ? (
               <div className="text-sm text-muted-foreground">
-                <p className="font-mono text-[0.7rem] tracking-wide uppercase">Full marks</p>
+                <p className="font-bold">Full marks</p>
                 <RichTextView value={result.rich.rubricFull} className="mt-1 space-y-2" />
               </div>
             ) : null}
@@ -248,7 +259,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
           <summary className="cursor-pointer list-none text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
             <span
               aria-hidden
-              className="mr-1.5 inline-block transition-transform group-open:rotate-90"
+              className="mr-1.5 inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
             >
               ›
             </span>
@@ -258,11 +269,11 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
             {result.rich.code ? (
               <RichTextView value={result.rich.code} />
             ) : (
-              <pre className="overflow-x-auto rounded-md border border-border bg-card px-4 py-3 font-mono text-[0.82rem]">
+              <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.82rem]">
                 <code>{result.response.code}</code>
               </pre>
             )}
-            <p className="max-w-prose whitespace-pre-wrap text-muted-foreground italic">
+            <p className="max-w-prose whitespace-pre-wrap text-muted-foreground">
               {result.response.explanation}
             </p>
           </div>
@@ -274,13 +285,13 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
           <summary className="cursor-pointer list-none text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
             <span
               aria-hidden
-              className="mr-1.5 inline-block transition-transform group-open:rotate-90"
+              className="mr-1.5 inline-block transition-transform group-open:rotate-90 motion-reduce:transition-none"
             >
               ›
             </span>
             Your answer
           </summary>
-          <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground italic">
+          <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">
             {result.response.text}
           </p>
         </details>

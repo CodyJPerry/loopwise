@@ -11,8 +11,8 @@ import { IDLE, type ActionState } from "@/lib/action-state";
 import { addPasteSourceAction, addUrlSourceAction } from "@/server/actions/sources";
 import { UPLOAD_ACCEPT, UPLOAD_MAX_BYTES } from "@/lib/source-limits";
 
-const labelClass = "mb-2 block font-mono text-xs tracking-wide text-muted-foreground uppercase";
-const fieldClass = "bg-card/60 text-base md:text-base";
+const labelClass = "mb-2 block text-[0.8125rem] font-semibold text-muted-foreground";
+const fieldClass = "bg-card text-base md:text-base";
 
 /** Clears the form after a successful submit so the next source starts blank. */
 function useResetOnSuccess(state: ActionState) {
@@ -34,7 +34,7 @@ function LinkForm({ topicId }: { topicId: string }) {
       <label htmlFor={`${id}-url`} className={labelClass}>
         Web page or YouTube link
       </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 @md:flex-row">
         <Input
           id={`${id}-url`}
           name="url"
@@ -45,9 +45,9 @@ function LinkForm({ topicId }: { topicId: string }) {
           placeholder="https://"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-url-error` : undefined}
-          className={`${fieldClass} h-9`}
+          className={`${fieldClass} h-11`}
         />
-        <Button type="submit" size="lg" disabled={pending} className="px-4">
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Adding..." : "Add link"}
         </Button>
       </div>
@@ -82,7 +82,7 @@ function PasteForm({ topicId }: { topicId: string }) {
           placeholder="Lesson 3: Closures"
           aria-invalid={titleError ? true : undefined}
           aria-describedby={titleError ? `${id}-title-error` : undefined}
-          className={`${fieldClass} h-9`}
+          className={`${fieldClass} h-11`}
         />
         <FieldError id={`${id}-title-error`} message={titleError} />
       </div>
@@ -103,7 +103,7 @@ function PasteForm({ topicId }: { topicId: string }) {
         <FieldError id={`${id}-text-error`} message={textError} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={pending} className="px-4">
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Adding..." : "Add text"}
         </Button>
         <FormMessage state={state} className="flex-1" />
@@ -173,16 +173,16 @@ function UploadForm({ topicId }: { topicId: string }) {
       <label htmlFor={`${id}-file`} className={labelClass}>
         PDF, Markdown, text or HTML, up to {UPLOAD_LIMIT_MB} MB
       </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 @md:flex-row">
         <Input
           id={`${id}-file`}
           name="file"
           type="file"
           required
           accept={UPLOAD_ACCEPT.join(",")}
-          className={`${fieldClass} h-9 cursor-pointer py-1.5 file:mr-3 file:font-mono file:text-xs file:tracking-wide file:uppercase`}
+          className={`${fieldClass} h-11 cursor-pointer py-2.5 file:mr-3 file:text-xs file:font-semibold`}
         />
-        <Button type="submit" size="lg" disabled={pending} className="px-4">
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? "Uploading..." : "Upload"}
         </Button>
       </div>
@@ -193,13 +193,13 @@ function UploadForm({ topicId }: { topicId: string }) {
 
 export function SourcesPanel({ topicId }: { topicId: string }) {
   return (
-    <Tabs defaultValue="link" className="gap-5">
-      <TabsList variant="line" className="h-auto gap-5 p-0">
+    <Tabs defaultValue="link" className="@container gap-4">
+      <TabsList className="h-auto gap-1 rounded-full bg-muted p-1">
         {(["link", "upload", "paste"] as const).map((tab) => (
           <TabsTrigger
             key={tab}
             value={tab}
-            className="flex-none px-0 pb-1.5 font-display text-lg capitalize after:bg-margin"
+            className="h-8 flex-none rounded-full px-4 text-sm font-semibold capitalize data-active:bg-card data-active:shadow-sm"
           >
             {tab}
           </TabsTrigger>

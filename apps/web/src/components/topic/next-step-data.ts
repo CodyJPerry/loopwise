@@ -1,5 +1,5 @@
 // Server-side glue between the services and the pure decision in lib/next-step.ts.
-import { settled } from "@/components/notebook-section";
+import { settled } from "@/lib/settled";
 import { getConfig } from "@/config";
 import { decideNextStep, toNextStepInput, type NextStep } from "@/lib/next-step";
 import { getAssessment, type ModuleProgress } from "@/server/services/assessments";

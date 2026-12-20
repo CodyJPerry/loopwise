@@ -108,8 +108,8 @@ export function QuestionForm({
             <label
               key={option.index}
               className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-card/60 px-4 py-3 transition-colors",
-                "hover:border-foreground/40 has-checked:border-foreground has-checked:bg-card",
+                "flex cursor-pointer items-start gap-3 rounded-[0.875rem] border border-border bg-card px-4 py-3.5 text-[0.9375rem] transition-colors motion-reduce:transition-none",
+                "hover:border-primary/50 has-checked:border-[1.5px] has-checked:border-primary has-checked:bg-teal-soft",
                 "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
               )}
             >
@@ -147,10 +147,7 @@ export function QuestionForm({
         />
       ) : (
         <div>
-          <label
-            htmlFor={`${id}-answer`}
-            className="mb-2 block text-sm text-muted-foreground italic"
-          >
+          <label htmlFor={`${id}-answer`} className="mb-2 block text-sm font-semibold">
             {HINT[item.kind]}
           </label>
           <Textarea
@@ -163,12 +160,12 @@ export function QuestionForm({
             readOnly={pending}
             aria-invalid={tooLong ? true : undefined}
             aria-describedby={`${id}-count`}
-            className="max-h-[28rem] bg-card/60 text-base leading-relaxed md:text-base"
+            className="max-h-[28rem] rounded-[0.875rem] border-[1.5px] bg-card px-4 py-3 text-base leading-relaxed focus-visible:border-primary md:text-base"
           />
           <p
             id={`${id}-count`}
             className={cn(
-              "mt-1 text-right font-mono text-[0.7rem] tracking-wide",
+              "mt-1 text-right text-xs tabular-nums",
               tooLong ? "text-destructive" : "text-muted-foreground",
             )}
           >
@@ -178,20 +175,20 @@ export function QuestionForm({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={!canSubmit} className="px-4">
+        <Button type="submit" size="lg" disabled={!canSubmit}>
           {pending ? (
             <>
               <span
                 aria-hidden
-                className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+                className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
               />
               {labels?.pending ?? (instant ? "Checking..." : "Grading...")}
             </>
           ) : (
-            (labels?.submit ?? "Submit answer")
+            (labels?.submit ?? (instant ? "Check" : "Submit answer"))
           )}
         </Button>
-        <span className="text-sm text-muted-foreground">
+        <span className="text-[0.8125rem] text-muted-foreground">
           <span className="kbd">{isMac ? "⌘" : "Ctrl"}</span> <span className="kbd">Enter</span>
           {isChoice ? (
             <>
@@ -201,14 +198,19 @@ export function QuestionForm({
             </>
           ) : null}
         </span>
+        {instant && !labels ? (
+          <span className="text-[0.8125rem] text-muted-foreground sm:ml-auto">
+            Checked instantly, no waiting on Claude
+          </span>
+        ) : null}
       </div>
       {pending && !instant ? (
-        <p role="status" className="text-sm text-muted-foreground italic">
+        <p role="status" className="text-sm text-muted-foreground">
           Claude is reading your answer against the rubric. A few seconds.
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-destructive italic">
+        <p role="alert" className="text-sm text-destructive">
           {error}
           {isChoice ? null : " Your answer is still here."}
         </p>

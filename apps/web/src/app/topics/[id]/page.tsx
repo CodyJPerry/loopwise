@@ -5,9 +5,9 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConceptMapDisclosure } from "@/components/concepts/concept-map-disclosure";
 import { GeneratePanel } from "@/components/generation/generate-panel";
 import { LiveRefresh } from "@/components/live-refresh";
-import { Placeholder, Section, SectionError, settled } from "@/components/notebook-section";
+import { Placeholder, Section, SectionError } from "@/components/page-section";
 import { HashTarget } from "@/components/reader/hash-target";
-import { MasteryHeatmap } from "@/components/mastery/heatmap";
+import { ConceptGrid, masteredConceptCount } from "@/components/mastery/concept-grid";
 import { MasteryList } from "@/components/mastery/mastery-list";
 import { LearningPath } from "@/components/path/learning-path";
 import { SourceList } from "@/components/sources/source-list";
@@ -16,6 +16,8 @@ import { nextStepFor } from "@/components/topic/next-step-data";
 import { WhereYouAre, type WhereState } from "@/components/topic/where-you-are";
 import { TopicHeader } from "@/components/topics/topic-header";
 import { getConfig } from "@/config";
+import { plural } from "@/lib/format";
+import { settled } from "@/lib/settled";
 import { topicCodeLang } from "@/server/highlight";
 import { getModuleProgress } from "@/server/services/assessments";
 import {
@@ -125,6 +127,10 @@ async function whereState(
     total: modules.length,
     step: await nextStepFor(progress),
     modules: strip,
+    readiness: {
+      ready: progress.concepts.filter((c) => c.evaluation.mastered).length,
+      total: progress.concepts.length,
+    },
   };
 }
 
@@ -162,126 +168,175 @@ export default async function TopicPage(props: TopicPageProps) {
     hasMap,
   });
   const currentId = where?.kind === "module" ? where.module.id : undefined;
-  // Before there is a path the panel already carries the source form; don't show it twice.
-  const sourcesInPanel = sources.length === 0;
+  const currentProgress = where?.kind === "module" ? where.readiness : null;
+  // Before there is a path the Continue card already carries the source form; don't show it twice.
+  const sourcesInCard = sources.length === 0;
+  const modules = path?.modules ?? [];
+  const conceptCount = map?.concepts.length ?? 0;
+  const masteredModules = modules.filter((m) => m.state === "mastered").length;
 
   return (
-    <div className="space-y-14">
+    <div className="space-y-8">
       <LiveRefresh initial={status} />
       <HashTarget />
-      <Breadcrumbs items={[{ label: "All topics", href: "/" }, { label: topic.title }]} />
-
-      <div className="space-y-8">
-        <TopicHeader topic={topic} />
-        {where ? (
-          <WhereYouAre
-            state={where}
-            review={
-              queue && where.kind !== "setup"
-                ? {
-                    topicId: topic.id,
-                    dueCount: queue.dueCount,
-                    estimatedMinutes: queue.estimatedMinutes,
-                  }
-                : null
-            }
-          />
-        ) : (
-          <SectionError what="current module" />
-        )}
+      <div className="space-y-3">
+        <Breadcrumbs items={[{ label: "Topics", href: "/topics" }, { label: topic.title }]} />
+        <TopicHeader
+          topic={topic}
+          summary={hasPath || hasMap ? topicSummary(sources, conceptCount, modules.length) : null}
+        />
       </div>
 
-      <Section
-        number={1}
-        anchor="path"
-        title="Learning path"
-        aside={
-          hasPath ? (
-            <span className="font-mono text-xs tracking-wide text-muted-foreground">
-              {path!.modules.filter((m) => m.state === "mastered").length} of {path!.modules.length}{" "}
-              mastered
-            </span>
-          ) : null
-        }
-      >
-        {path === null ? (
-          <SectionError what="learning path" />
-        ) : hasPath ? (
-          <LearningPath path={path} currentId={currentId} />
-        ) : (
-          <Placeholder>
-            {topic.generationStatus === "pathing"
-              ? "Arranging the concepts into modules..."
-              : "Modules ordered from foundations to advanced appear here. Each one opens when you pass the one before it."}
-          </Placeholder>
-        )}
-      </Section>
-
-      <Section number={2} anchor="concepts" title="Concept map">
-        <div className="space-y-6">
-          {hasPath ? (
-            <GeneratePanel
-              topicId={topic.id}
-              status={topic.generationStatus}
-              error={topic.generationError}
-              readySources={readySources}
-              busySources={busySources}
-              hasMap={hasMap}
-            />
-          ) : null}
-          {map === null ? (
-            <SectionError what="concept map" />
-          ) : hasMap ? (
-            <ConceptMapDisclosure
-              map={map}
-              legend={legend}
-              dimmed={running}
-              lang={topicCodeLang(topic)}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
+        <div className="min-w-0 space-y-8">
+          {where ? (
+            <WhereYouAre
+              state={where}
+              topicTitle={topic.title}
+              review={
+                queue && where.kind !== "setup"
+                  ? {
+                      topicId: topic.id,
+                      dueCount: queue.dueCount,
+                      estimatedMinutes: queue.estimatedMinutes,
+                    }
+                  : null
+              }
             />
           ) : (
-            <Placeholder>
-              The key ideas, their prerequisites and the usual misconceptions will be mapped here,
-              each one cited back to your sources.
-            </Placeholder>
+            <SectionError what="current module" />
           )}
-        </div>
-      </Section>
 
-      <Section number={3} anchor="mastery" title="Mastery">
-        {mastery === null ? (
-          <SectionError what="mastery list" />
-        ) : mastery.length === 0 ? (
-          <Placeholder>
-            Every answered question moves a score per concept. The weakest ones will be listed
-            first.
-          </Placeholder>
-        ) : (
-          <div className="space-y-10">
-            {heatmap ? (
-              <MasteryHeatmap modules={heatmap} now={now} timeZone={getConfig().timezone} />
+          <Section
+            plain
+            number={1}
+            anchor="path"
+            title="Path"
+            aside={hasPath ? `${masteredModules} of ${modules.length} mastered` : null}
+          >
+            {path === null ? (
+              <SectionError what="learning path" />
+            ) : hasPath ? (
+              <LearningPath path={path} currentId={currentId} currentReadiness={currentProgress} />
             ) : (
-              <SectionError what="mastery heatmap" />
+              <Placeholder>
+                {topic.generationStatus === "pathing"
+                  ? "Arranging the concepts into modules..."
+                  : "Modules ordered from foundations to advanced appear here. Each one opens when you pass the one before it."}
+              </Placeholder>
             )}
-            <MasteryList mastery={mastery} />
-          </div>
-        )}
-      </Section>
+          </Section>
 
-      <Section
-        number={4}
-        anchor="sources"
-        title="Sources"
-        aside={
-          <span className="font-mono text-xs tracking-wide text-muted-foreground">
-            {sources.length} {sources.length === 1 ? "source" : "sources"}
-          </span>
-        }
-      >
-        <div className="space-y-8">
-          {sourcesInPanel ? null : <SourcesPanel topicId={topic.id} />}
-          <SourceList sources={sources} />
+          <Section plain number={2} anchor="concepts" title="Concept map">
+            <div className="space-y-5">
+              {hasPath ? (
+                <GeneratePanel
+                  topicId={topic.id}
+                  status={topic.generationStatus}
+                  error={topic.generationError}
+                  readySources={readySources}
+                  busySources={busySources}
+                  hasMap={hasMap}
+                />
+              ) : null}
+              {map === null ? (
+                <SectionError what="concept map" />
+              ) : hasMap ? (
+                <ConceptMapDisclosure
+                  map={map}
+                  legend={legend}
+                  dimmed={running}
+                  lang={topicCodeLang(topic)}
+                />
+              ) : (
+                <Placeholder>
+                  The key ideas, their prerequisites and the usual misconceptions will be mapped
+                  here, each one cited back to your sources.
+                </Placeholder>
+              )}
+            </div>
+          </Section>
+
+          <Section number={3} anchor="mastery" title="Concept scores" aside="Weakest first">
+            {mastery === null ? (
+              <SectionError what="mastery list" />
+            ) : mastery.length === 0 ? (
+              <Placeholder>
+                Every answered question moves a score per concept. The weakest ones will be listed
+                first.
+              </Placeholder>
+            ) : (
+              <MasteryList mastery={mastery} threshold={getConfig().mastery.scoreThreshold} />
+            )}
+          </Section>
         </div>
-      </Section>
+
+        <aside aria-label="Topic overview" className="min-w-0 space-y-5">
+          {heatmap === null ? (
+            <SectionError what="concept mastery" />
+          ) : heatmap.some((m) => m.concepts.length > 0) ? (
+            <Section
+              number={4}
+              anchor="concept-grid"
+              title="Concepts"
+              className="rounded-2xl"
+              aside={`${masteredConceptCount(heatmap)} of ${heatmap.reduce((n, m) => n + m.concepts.length, 0)} mastered`}
+            >
+              <ConceptGrid modules={heatmap} now={now} timeZone={getConfig().timezone} />
+            </Section>
+          ) : null}
+
+          <Section
+            number={5}
+            anchor="sources"
+            title="Sources"
+            className="rounded-2xl"
+            aside={`${sources.length} ${sources.length === 1 ? "source" : "sources"}`}
+          >
+            <div className="space-y-4">
+              <SourceList sources={sources} />
+              {sourcesInCard ? null : (
+                <details className="group border-t border-border pt-3">
+                  <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:text-primary-hover [&::-webkit-details-marker]:hidden">
+                    <span className="group-open:hidden">Add a source</span>
+                    <span className="hidden group-open:inline">Close</span>
+                  </summary>
+                  <div className="mt-4">
+                    <SourcesPanel topicId={topic.id} />
+                  </div>
+                </details>
+              )}
+            </div>
+          </Section>
+
+          {hasMap ? (
+            <a
+              href="#concepts"
+              className="block px-1 text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
+            >
+              Show full concept map
+            </a>
+          ) : null}
+        </aside>
+      </div>
     </div>
   );
+}
+
+/** "From MDN, Closures. 22 concepts in 7 modules." */
+function topicSummary(
+  sources: { title: string | null; url: string | null; status: string }[],
+  concepts: number,
+  modules: number,
+): string {
+  const ready = sources.filter((s) => s.status === "ready");
+  const first = ready[0];
+  const from = first
+    ? `From ${first.title ?? first.url ?? "your source"}${ready.length > 1 ? ` and ${plural(ready.length - 1, "more source")}` : ""}. `
+    : "";
+  const shape =
+    modules > 0
+      ? `${plural(concepts, "concept")} in ${plural(modules, "module")}.`
+      : `${plural(concepts, "concept")}.`;
+  return from + shape;
 }

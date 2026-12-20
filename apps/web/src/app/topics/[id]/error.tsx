@@ -6,15 +6,17 @@ import { Button } from "@/components/ui/button";
 export default function TopicError({ reset }: { error: Error; reset: () => void }) {
   return (
     <div className="space-y-4" role="alert">
-      <h1 className="font-display text-4xl tracking-[-0.02em]">This page did not load</h1>
-      <p className="text-lg text-muted-foreground italic">
+      <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.035em]">
+        This page did not load
+      </h1>
+      <p className="text-lg text-muted-foreground">
         Something went wrong reading this topic. The server log has the details.
       </p>
       <div className="flex items-center gap-4">
         <Button type="button" onClick={reset}>
           Try again
         </Button>
-        <Link href="/" className="underline decoration-margin underline-offset-4">
+        <Link href="/topics" className="font-semibold text-primary hover:underline">
           Back to all topics
         </Link>
       </div>

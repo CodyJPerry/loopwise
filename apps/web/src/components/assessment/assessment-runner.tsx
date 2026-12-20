@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ChallengeWorkspace } from "@/components/challenge/workspace";
+import { FocusBar, type SegmentState } from "@/components/coach/focus-bar";
+import { StatusPill } from "@/components/coach/status-pill";
+import { FOCUS_COLUMN, PROMPT_TEXT, QuestionJump, QuestionMeta } from "@/components/quiz/focus";
 import { QuestionForm } from "@/components/quiz/question-form";
 import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
@@ -23,6 +26,10 @@ type AssessmentRunnerProps = {
   items: SealedItem[];
   /** Limits the code challenge workspace explains (server config). */
   rules?: ChallengeRules;
+  /** The page's h1, shown small under the focus bar. */
+  title?: string;
+  /** Where Exit goes. Defaults to the module page's assessment section. */
+  exit?: { href: string; label: string };
 };
 
 type View = { kind: "question"; index: number } | { kind: "hand-in" };
@@ -42,6 +49,11 @@ export function AssessmentRunner({
   assessmentId,
   items,
   rules = DEFAULT_RULES,
+  title,
+  exit = {
+    href: `/topics/${topicId}/modules/${moduleId}#section-3`,
+    label: "Exit assessment",
+  },
 }: AssessmentRunnerProps) {
   const router = useRouter();
   const [saved, setSaved] = useState(
@@ -132,78 +144,75 @@ export function AssessmentRunner({
     });
   }
 
-  const strip = (
-    <nav aria-label="Questions" className="flex flex-wrap items-center gap-1.5">
-      {items.map((it, i) => {
-        const done = saved.has(it.activityId);
-        const current = i === index;
-        return (
-          <button
-            key={it.activityId}
-            type="button"
-            onClick={() => goTo({ kind: "question", index: i })}
-            disabled={pending}
-            aria-current={current ? "step" : undefined}
-            aria-label={`Question ${i + 1}, ${done ? "saved" : "not answered"}`}
-            className={cn(
-              "h-1.5 w-7 rounded-full transition-all",
-              done ? "bg-foreground/70" : "bg-foreground/15 hover:bg-foreground/30",
-              current && "outline-2 outline-offset-2 outline-foreground/60",
-            )}
-          />
-        );
-      })}
-      <button
-        type="button"
-        onClick={() => goTo({ kind: "hand-in" })}
+  const states: SegmentState[] = items.map((it, i) =>
+    i === index ? "current" : saved.has(it.activityId) ? "done" : "todo",
+  );
+  const top = (
+    <>
+      <FocusBar
+        exit={exit}
+        segments={states}
+        position={view.kind === "hand-in" ? saved.size : undefined}
+      />
+      {title ? <h1 className="text-sm font-semibold text-muted-foreground">{title}</h1> : null}
+    </>
+  );
+  const jump = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-5">
+      <QuestionJump
+        states={states}
         disabled={pending}
-        aria-current={view.kind === "hand-in" ? "step" : undefined}
-        className={cn(
-          "ml-2 font-mono text-[0.68rem] tracking-wide text-muted-foreground uppercase hover:text-foreground",
-          view.kind === "hand-in" && "text-foreground",
-        )}
-      >
-        Hand in
-      </button>
-      <span className="ml-auto font-mono text-[0.7rem] text-muted-foreground" aria-live="polite">
+        onSelect={(i) => goTo({ kind: "question", index: i })}
+        labelFor={(i) =>
+          `Question ${i + 1}, ${saved.has(items[i]!.activityId) ? "saved" : "not answered"}`
+        }
+        end={{
+          label: "Hand in",
+          current: view.kind === "hand-in",
+          onSelect: () => goTo({ kind: "hand-in" }),
+        }}
+      />
+      <span className="ml-auto text-[0.8125rem] text-muted-foreground" aria-live="polite">
         {saved.size} of {items.length} saved
       </span>
-    </nav>
+    </div>
   );
 
   if (view.kind === "hand-in" || !item) {
     const missing = items.length - saved.size;
     return (
-      <div className="space-y-10">
-        {strip}
-        <section aria-labelledby="hand-in-heading" className="reveal space-y-6">
+      <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+        {top}
+        <section
+          aria-labelledby="hand-in-heading"
+          className="reveal space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
+        >
           <h2
             id="hand-in-heading"
             ref={headingRef}
             tabIndex={-1}
-            className="font-display text-3xl tracking-[-0.02em] outline-none"
+            className="text-[1.875rem] leading-tight font-extrabold tracking-[-0.03em] outline-none"
           >
             {allSaved ? "Ready to hand in" : "Not finished yet"}
           </h2>
           <ol className="divide-y divide-border border-y border-border">
             {items.map((it, i) => (
-              <li key={it.activityId} className="flex items-baseline gap-4 py-2.5">
-                <span className="w-8 font-mono text-xs text-muted-foreground">Q{i + 1}</span>
+              <li key={it.activityId} className="flex items-center gap-3 py-2.5 text-[0.9375rem]">
+                <span className="w-6 text-[0.8125rem] font-bold text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
                 <button
                   type="button"
                   onClick={() => goTo({ kind: "question", index: i })}
-                  className="min-w-0 flex-1 truncate text-left hover:underline"
+                  className="min-w-0 flex-1 truncate text-left hover:text-primary hover:underline"
                 >
                   {KIND_LABEL[it.kind]}: {it.conceptNames.map((c) => c.name).join(", ")}
                 </button>
-                <span
-                  className={cn(
-                    "font-mono text-[0.7rem] tracking-wide uppercase",
-                    saved.has(it.activityId) ? "text-foreground" : "text-margin",
-                  )}
-                >
-                  {saved.has(it.activityId) ? "Saved" : "To answer"}
-                </span>
+                {saved.has(it.activityId) ? (
+                  <StatusPill status="mastered" label="Saved" />
+                ) : (
+                  <StatusPill status="open" label="To answer" />
+                )}
               </li>
             ))}
           </ol>
@@ -216,9 +225,9 @@ export function AssessmentRunner({
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setConfirming(false);
                 }}
-                className="space-y-3 rounded-md border border-foreground/20 bg-card px-5 py-4"
+                className="space-y-3 rounded-[0.875rem] border-[1.5px] border-primary bg-teal-soft px-5 py-4"
               >
-                <p id="confirm-text" className="text-lg">
+                <p id="confirm-text" className="text-[0.9375rem] font-semibold">
                   Hand in now? Answers are final, and you will see every score and the model answers
                   straight after.
                 </p>
@@ -227,7 +236,6 @@ export function AssessmentRunner({
                     ref={confirmRef}
                     type="button"
                     size="lg"
-                    className="px-4"
                     onClick={handIn}
                     disabled={pending}
                   >
@@ -245,7 +253,7 @@ export function AssessmentRunner({
                 </div>
               </div>
             ) : (
-              <Button type="button" size="lg" className="px-4" onClick={() => setConfirming(true)}>
+              <Button type="button" size="lg" onClick={() => setConfirming(true)}>
                 Hand in the assessment
               </Button>
             )
@@ -255,17 +263,18 @@ export function AssessmentRunner({
                 {missing} {missing === 1 ? "question still needs" : "questions still need"} an
                 answer before you can hand in.
               </p>
-              <Button type="button" size="lg" className="px-4" onClick={goNext}>
+              <Button type="button" size="lg" onClick={goNext}>
                 Go to the next unanswered question
               </Button>
             </div>
           )}
           {submitError ? (
-            <p role="alert" className="text-destructive italic">
+            <p role="alert" className="text-sm text-destructive">
               {submitError}
             </p>
           ) : null}
         </section>
+        {jump}
       </div>
     );
   }
@@ -273,29 +282,23 @@ export function AssessmentRunner({
   const kept = keptAnswers.get(item.activityId);
   const inWorkspace = item.kind === "code_challenge" && item.code !== undefined && !isSaved;
   return (
-    <div className="space-y-10">
-      {strip}
+    <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+      {top}
       <article
         key={item.activityId}
         aria-labelledby="question-heading"
-        className="reveal relative space-y-6"
+        className="reveal space-y-6"
       >
-        <span className="marginalia top-1.5" aria-hidden>
-          Q{index + 1}
-        </span>
-        <header className="space-y-2">
-          <p className="font-mono text-xs tracking-wide text-margin uppercase">
-            {KIND_LABEL[item.kind]}
-            <span className="text-muted-foreground normal-case">
-              {" "}
-              · {index + 1} of {items.length} · {item.conceptNames.map((c) => c.name).join(", ")}
-            </span>
-          </p>
+        <header className="space-y-4">
+          <QuestionMeta
+            concepts={item.conceptNames.map((c) => c.name)}
+            detail={KIND_LABEL[item.kind]}
+          />
           <h2 id="question-heading" ref={headingRef} tabIndex={-1} className="sr-only">
             Question {index + 1} of {items.length}
           </h2>
           {inWorkspace ? null : (
-            <div className="font-display text-2xl leading-snug tracking-[-0.015em]">
+            <div className={PROMPT_TEXT}>
               <RichTextView value={item.rich.prompt} />
             </div>
           )}
@@ -303,36 +306,32 @@ export function AssessmentRunner({
         </header>
 
         {isSaved ? (
-          <div aria-live="polite" className="space-y-6 border-t border-border pt-6">
-            <p className="flex items-baseline gap-2 text-lg">
-              <span aria-hidden className="font-mono">
-                ✓
-              </span>
-              <span>
-                <span className="font-display">Saved.</span>{" "}
-                <span className="text-muted-foreground">Scores stay sealed until you hand in.</span>
-              </span>
+          <div
+            aria-live="polite"
+            className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
+          >
+            <p className="flex flex-wrap items-center gap-2.5 text-[0.9375rem]">
+              <StatusPill status="mastered" label="Saved" />
+              <span className="text-muted-foreground">Scores stay sealed until you hand in.</span>
             </p>
             {kept ? (
               <div>
-                <p className="mb-1 font-mono text-[0.68rem] tracking-wide text-muted-foreground uppercase">
-                  Your answer
-                </p>
+                <p className="mb-1.5 text-[0.8125rem] font-bold">Your answer</p>
                 {"code" in kept ? (
                   <div className="space-y-3">
-                    <pre className="overflow-x-auto rounded-md border border-border bg-card px-4 py-3 font-mono text-[0.8rem] leading-relaxed text-muted-foreground">
+                    <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.8rem] leading-relaxed text-muted-foreground">
                       <code>{kept.code}</code>
                     </pre>
-                    <p className="border-l-2 border-border pl-4 whitespace-pre-wrap text-muted-foreground">
+                    <p className="border-l-2 border-teal-soft pl-4 whitespace-pre-wrap text-muted-foreground">
                       {kept.explanation}
                     </p>
                   </div>
                 ) : "output" in kept ? (
-                  <pre className="overflow-x-auto rounded-md border border-border bg-card px-4 py-3 font-mono text-[0.82rem] leading-6 text-muted-foreground">
+                  <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.82rem] leading-6 text-muted-foreground">
                     {kept.output}
                   </pre>
                 ) : (
-                  <p className="border-l-2 border-border pl-4 whitespace-pre-wrap text-muted-foreground">
+                  <p className="border-l-2 border-teal-soft pl-4 whitespace-pre-wrap text-muted-foreground">
                     {"text" in kept
                       ? kept.text
                       : (item.options?.find((o) => o.index === kept.optionIndex)?.text ?? "")}
@@ -340,7 +339,7 @@ export function AssessmentRunner({
                 )}
               </div>
             ) : null}
-            <Button ref={nextRef} type="button" size="lg" onClick={goNext} className="px-4">
+            <Button ref={nextRef} type="button" size="lg" onClick={goNext}>
               {allSaved ? "Go to hand in" : "Next question"}
               <span className="kbd ml-1 border-primary-foreground/30 bg-transparent text-primary-foreground/80">
                 Enter
@@ -371,6 +370,7 @@ export function AssessmentRunner({
           />
         )}
       </article>
+      {jump}
     </div>
   );
 }

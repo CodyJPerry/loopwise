@@ -26,7 +26,6 @@ export function RefresherRequest({
           type="button"
           variant={again ? "outline" : "default"}
           size="lg"
-          className="px-5"
           disabled={pending || busy}
           onClick={() =>
             startTransition(async () => setState(await requestRefresherAction(moduleId)))

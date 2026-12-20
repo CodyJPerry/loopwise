@@ -25,12 +25,12 @@ export function StarvedOffer({ concepts, reuseDays }: StarvedOfferProps) {
   const queued = state.status === "success";
 
   return (
-    <div className="space-y-3 rounded-md border border-dashed border-foreground/25 px-4 py-4 sm:px-5">
-      <p className="font-display text-lg leading-snug">
+    <div className="space-y-3 rounded-xl border-[1.5px] border-dashed border-locked px-5 py-4 sm:px-6">
+      <p className="text-[1.0625rem] leading-snug font-bold">
         {plural(concepts.length, "concept")} {concepts.length === 1 ? "has" : "have"} no fresh
         questions left.
       </p>
-      <p className="max-w-prose text-muted-foreground">
+      <p className="max-w-prose text-sm text-muted-foreground">
         {concepts.map((c) => c.name).join(", ")}. Every saved question on{" "}
         {concepts.length === 1 ? "it" : "them"} was answered in the last {plural(reuseDays, "day")},
         and a review right after an answer measures nothing. New questions take{" "}

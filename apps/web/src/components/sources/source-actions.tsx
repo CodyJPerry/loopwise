@@ -32,7 +32,7 @@ export function TranscriptForm({ topicId, sourceId }: SourceRef) {
         placeholder="0:00 Welcome to..."
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-transcript-error` : undefined}
-        className="max-h-72 bg-card/60 text-base md:text-base"
+        className="max-h-72 bg-card text-base md:text-base"
       />
       <FieldError id={`${id}-transcript-error`} message={error} />
       <div className="flex flex-wrap items-center gap-3">

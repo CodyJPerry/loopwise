@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Fraunces, IBM_Plex_Mono, Newsreader } from "next/font/google";
+import { Suspense } from "react";
+import { IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { AppHeader } from "@/components/app-header";
 import { getConfig } from "@/config";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
-const display = Fraunces({
+// next/font self-hosts both families at build time: no runtime requests to Google.
+const sans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-display",
-  axes: ["SOFT", "opsz"],
+  variable: "--font-sans",
+  weight: ["400", "500", "600", "700", "800"],
 });
-const body = Newsreader({ subsets: ["latin"], variable: "--font-sans", axes: ["opsz"] });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500"] });
 
 export function generateMetadata(): Metadata {
@@ -20,25 +21,22 @@ export function generateMetadata(): Metadata {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const { appName } = getConfig();
   return (
-    <html lang="en" className={cn(display.variable, body.variable, mono.variable)}>
+    <html lang="en" className={cn(sans.variable, mono.variable)}>
       <body className="flex flex-col">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:rounded focus:bg-card focus:px-3 focus:py-1.5"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-card focus:px-4 focus:py-2"
         >
           Skip to content
         </a>
-        <header className="notebook pt-10 pb-12">
-          <Link href="/" className="group inline-flex items-baseline gap-3">
-            <span className="font-display text-2xl tracking-[-0.02em] italic [font-variation-settings:'SOFT'_100]">
-              {appName}
-            </span>
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              learn it once, keep it
-            </span>
-          </Link>
-        </header>
-        <main id="main" className="notebook flex-1 pb-32">
+        {/* The header reads the search params (focus mode), so it streams behind Suspense. */}
+        <Suspense fallback={null}>
+          <AppHeader appName={appName} />
+        </Suspense>
+        <main
+          id="main"
+          className="mx-auto w-full max-w-6xl flex-1 px-5 pt-8 pb-24 sm:px-8 lg:px-16 lg:pt-10"
+        >
           {children}
         </main>
       </body>

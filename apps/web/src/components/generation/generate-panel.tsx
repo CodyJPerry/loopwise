@@ -94,15 +94,15 @@ export function GeneratePanel(props: GeneratePanelProps) {
 
   if (status === "mapping" || status === "pathing") {
     return (
-      <div className="space-y-3 rounded-md border border-border bg-card/60 px-4 py-4" role="status">
-        <p className="font-display text-lg italic">
+      <div className="space-y-3 rounded-xl border border-border bg-card px-5 py-4" role="status">
+        <p className="text-[1.0625rem] font-bold">
           {status === "mapping"
             ? "Reading your sources for the key ideas..."
             : "Arranging the concepts into modules..."}
         </p>
         <Steps status={status} />
         {error ? (
-          <p className="text-sm text-muted-foreground italic">
+          <p className="text-sm text-muted-foreground">
             {isRetryNote(error) ? `Paused: ${error}` : error}
           </p>
         ) : (
@@ -128,7 +128,7 @@ export function GeneratePanel(props: GeneratePanelProps) {
   return (
     <div className="space-y-3">
       {status === "failed" ? (
-        <p role="alert" className="text-destructive italic">
+        <p role="alert" className="text-sm font-medium text-destructive">
           {error ?? "Generation failed."}
         </p>
       ) : null}
@@ -144,7 +144,7 @@ export function GeneratePanel(props: GeneratePanelProps) {
           {label}
         </Button>
         {blocked && !hasMap ? (
-          <span className="text-sm text-muted-foreground italic">{blocked}</span>
+          <span className="text-sm text-muted-foreground">{blocked}</span>
         ) : null}
         {result.status === "error" ? <FormMessage state={result} className="flex-1" /> : null}
       </div>

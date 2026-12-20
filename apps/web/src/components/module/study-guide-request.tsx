@@ -36,21 +36,24 @@ export function StudyGuideRequest({ topicId, moduleId, status, error }: StudyGui
   if (status === "failed") {
     return (
       <div role="alert" className="space-y-3">
-        <p className="text-destructive italic">
+        <p className="text-sm text-destructive">
           {error ?? "The study guide could not be written."}
         </p>
         <Button type="button" variant="outline" onClick={queue} disabled={pending}>
           {pending ? "Queuing..." : "Write the study guide again"}
         </Button>
-        {queueError ? <p className="text-destructive italic">{queueError}</p> : null}
+        {queueError ? <p className="text-sm text-destructive">{queueError}</p> : null}
       </div>
     );
   }
 
   return (
-    <div role="status" className="space-y-2 rounded-md border border-border bg-card/60 px-5 py-5">
-      <p className="flex items-center gap-3 font-display text-lg italic">
-        <span aria-hidden className="size-2 animate-pulse rounded-full bg-status-busy" />
+    <div role="status" className="space-y-1.5">
+      <p className="flex items-center gap-2.5 text-[0.9375rem] font-semibold">
+        <span
+          aria-hidden
+          className="size-2 animate-pulse rounded-full bg-status-busy motion-reduce:animate-none"
+        />
         Writing your study guide from the sources...
       </p>
       <p className="text-sm text-muted-foreground">
@@ -58,7 +61,7 @@ export function StudyGuideRequest({ topicId, moduleId, status, error }: StudyGui
           ? `Paused: ${error}`
           : "It lists what the assessment will cover and which passages to read. About a minute."}
       </p>
-      {queueError ? <p className="text-destructive italic">{queueError}</p> : null}
+      {queueError ? <p className="text-sm text-destructive">{queueError}</p> : null}
     </div>
   );
 }

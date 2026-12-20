@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Check } from "lucide-react";
+import { StatusPill } from "@/components/coach/status-pill";
+import { buttonVariants } from "@/components/ui/button";
 import { Countdown } from "@/components/module/countdown";
 import { RichMarkdown } from "@/components/rich-markdown";
 import { percentLabel } from "@/lib/quiz";
@@ -43,11 +46,11 @@ export function ReasonList({
     : reasons;
   return (
     <div>
-      <p className="text-sm text-muted-foreground italic">
+      <p className="text-sm font-semibold text-muted-foreground">
         {shown.length > 0 ? lead : "Only the cooldown is left. The retake opens when it ends."}
       </p>
       {shown.length > 0 ? (
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground marker:text-margin">
+        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground marker:text-locked">
           {shown.map((reason) => (
             <li key={reason}>{sentence(reason)}</li>
           ))}
@@ -57,7 +60,7 @@ export function ReasonList({
   );
 }
 
-const label = "font-mono text-[0.68rem] tracking-wide text-muted-foreground uppercase";
+const label = "text-[0.8125rem] font-bold";
 
 /**
  * What to do after a Not Yet, as a short to-do list: per weak concept, re-read the cited
@@ -79,37 +82,45 @@ export function PrescriptionPanel({
   return (
     <section
       aria-labelledby="prescription-heading"
-      className="relative space-y-6 rounded-md border border-status-action/30 bg-status-action/5 px-5 py-5 sm:px-6"
+      className="space-y-5 rounded-xl border border-border bg-card p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="prescription-heading" className="font-display text-2xl tracking-[-0.015em]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 id="prescription-heading" className="text-[1.3125rem] font-bold tracking-[-0.015em]">
           Your prescription
         </h2>
-        <p className="font-mono text-xs tracking-wide text-status-action">
-          {prescription.complete
-            ? "All done"
-            : `${doneCount} of ${prescription.weakConcepts.length} done`}
-        </p>
+        <StatusPill
+          status={prescription.complete ? "mastered" : "not-yet"}
+          label={
+            prescription.complete
+              ? "All done"
+              : `${doneCount} of ${prescription.weakConcepts.length} done`
+          }
+        />
       </div>
-      <p className="max-w-prose text-muted-foreground">{doneWhen(prescription.completedWhen)}</p>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {doneWhen(prescription.completedWhen)}
+      </p>
 
-      <ol className="space-y-6">
+      <ol className="space-y-5">
         {prescription.weakConcepts.map((weak, i) => (
           <li key={weak.conceptId} className="space-y-3">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 aria-hidden
-                className={cn("font-mono", weak.done ? "text-status-ready" : "text-margin")}
+                className={cn(
+                  "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                  weak.done ? "bg-primary text-primary-foreground" : "bg-teal-soft text-primary",
+                )}
               >
-                {weak.done ? "✓" : `${i + 1}.`}
+                {weak.done ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
               </span>
-              <span className="font-display text-xl">{weak.name}</span>
-              <span className="font-mono text-xs text-muted-foreground">
+              <span className="text-[1.0625rem] font-bold">{weak.name}</span>
+              <span className="text-[0.8125rem] text-muted-foreground">
                 scored {percentLabel(weak.mean)} this attempt
               </span>
               <span className="sr-only">{weak.done ? "(done)" : "(to do)"}</span>
             </div>
-            <div className="space-y-3 pl-6">
+            <div className="space-y-3 pl-10">
               {weak.reread.length > 0 ? (
                 <div>
                   <p className={label}>Re-read</p>
@@ -118,7 +129,7 @@ export function PrescriptionPanel({
                       <Link
                         key={`${r.sourceId}-${r.position}`}
                         href={`/sources/${r.sourceId}#chunk-${r.position}`}
-                        className="font-mono text-sm text-margin underline decoration-margin/50 underline-offset-4 hover:decoration-2"
+                        className="text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
                       >
                         {r.label}
                       </Link>
@@ -128,7 +139,7 @@ export function PrescriptionPanel({
               ) : null}
               <div>
                 <p className={label}>Then explain, in writing</p>
-                <div className="mt-1 max-w-prose border-l-2 border-margin/40 pl-3 italic">
+                <div className="mt-1 max-w-prose rounded-r-lg border-l-[3px] border-primary bg-teal-soft px-3 py-2 text-[0.9375rem]">
                   <RichMarkdown text={weak.explainPrompt} inline />
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -142,21 +153,27 @@ export function PrescriptionPanel({
         ))}
       </ol>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-status-action/20 pt-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-border pt-4">
         {set?.status === "ready" ? (
           <Link
             href={`${moduleHref}/practice/${set.id}`}
-            className="font-display text-lg underline decoration-margin underline-offset-4 hover:decoration-2"
+            className={buttonVariants({ size: "lg" })}
           >
-            Open the prescribed practice →
+            Open the prescribed practice
           </Link>
         ) : set?.status === "generating" ? (
-          <span role="status" className="flex items-center gap-2 text-status-busy italic">
-            <span aria-hidden className="size-2 animate-pulse rounded-full bg-status-busy" />
+          <span
+            role="status"
+            className="flex items-center gap-2 text-sm font-semibold text-status-busy"
+          >
+            <span
+              aria-hidden
+              className="size-2 animate-pulse rounded-full bg-status-busy motion-reduce:animate-none"
+            />
             Writing the prescribed practice...
           </span>
         ) : (
-          <span className="text-muted-foreground italic">
+          <span className="text-sm text-muted-foreground">
             {set?.error ?? "The prescribed practice could not be written."} Ask for more practice on
             the module page instead.
           </span>
@@ -164,13 +181,13 @@ export function PrescriptionPanel({
         {showAttemptLink ? (
           <Link
             href={`${moduleHref}/assessment/${assessmentId}`}
-            className="text-sm underline decoration-border underline-offset-4 hover:decoration-foreground"
+            className="text-sm font-semibold text-primary hover:underline"
           >
             Review the Not Yet attempt
           </Link>
         ) : null}
         {retake?.availableAt ? (
-          <span className="ml-auto font-mono text-xs tracking-wide text-status-action">
+          <span className="inline-flex h-7 items-center rounded-full bg-status-busy/10 px-3 text-[0.8125rem] font-semibold text-status-busy sm:ml-auto">
             <Countdown until={retake.availableAt} prefix="Retake opens in" />
           </span>
         ) : null}

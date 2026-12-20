@@ -33,9 +33,9 @@ export function ConsolePanel({
     >
       <h3
         id="console-heading"
-        className="flex items-center gap-2 px-4 pt-2.5 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase"
+        className="flex items-center gap-2 px-4 pt-2.5 text-xs font-bold text-muted-foreground"
       >
-        <span aria-hidden className="size-1.5 rounded-full bg-margin/70" />
+        <span aria-hidden className="size-1.5 rounded-full bg-primary" />
         Console
       </h3>
       <div className="max-h-48 overflow-auto px-4 pt-1.5 pb-3 font-mono text-[0.78rem] leading-relaxed">
@@ -52,7 +52,7 @@ export function ConsolePanel({
             {lines.length > MAX_LINES ? `\n… ${lines.length - MAX_LINES} more lines` : null}
           </pre>
         ) : !stopped && !error ? (
-          <p className="text-muted-foreground italic">
+          <p className="font-sans text-muted-foreground">
             {state
               ? "Nothing printed."
               : `Run your code to see what ${printFn} prints. Hidden tests stay quiet.`}

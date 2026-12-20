@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Breadcrumbs, type Crumb } from "@/components/breadcrumbs";
+import { LockedCard } from "@/components/coach/locked-card";
 import { ServiceError } from "@/server/errors";
 
 /**
@@ -18,17 +19,22 @@ export function LockedNotice({
   return (
     <div className="space-y-6">
       <Breadcrumbs items={crumbs} />
-      <div className="reveal space-y-3 rounded-md border border-border bg-card/60 px-5 py-6">
-        <p className="font-mono text-xs tracking-wide text-muted-foreground uppercase">○ Locked</p>
-        <h1 className="font-display text-3xl tracking-[-0.02em]">Not open yet</h1>
-        <p className="max-w-prose text-lg">{message}</p>
-        <Link
-          href={moduleHref}
-          className="inline-block underline decoration-margin underline-offset-4"
-        >
-          See the module and what opens it
-        </Link>
-      </div>
+      <h1 className="text-4xl leading-[1.05] font-extrabold tracking-[-0.035em]">Not open yet</h1>
+      <LockedCard
+        className="reveal px-6 py-6"
+        title="This module is locked"
+        reason={
+          <div className="space-y-3">
+            <p className="max-w-prose text-[0.9375rem]">{message}</p>
+            <Link
+              href={moduleHref}
+              className="inline-block font-semibold text-primary hover:underline"
+            >
+              See the module and what opens it
+            </Link>
+          </div>
+        }
+      />
     </div>
   );
 }

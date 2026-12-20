@@ -26,10 +26,7 @@ function CodeLanguageField({ id, value }: { id: string; value: TopicCodeLanguage
       : null;
   return (
     <div>
-      <label
-        htmlFor={`${id}-code`}
-        className="mb-2 block font-mono text-xs tracking-wide text-muted-foreground uppercase"
-      >
+      <label htmlFor={`${id}-code`} className="mb-2 block text-sm font-semibold">
         Code language
       </label>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -38,7 +35,7 @@ function CodeLanguageField({ id, value }: { id: string; value: TopicCodeLanguage
           name="codeLanguage"
           defaultValue={chosen}
           aria-describedby={`${id}-code-hint`}
-          className="h-9 rounded-md border border-input bg-card/60 px-3 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="h-10 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
         >
           <option value="auto">Detect from the sources</option>
           <option value="javascript">JavaScript</option>
@@ -46,7 +43,7 @@ function CodeLanguageField({ id, value }: { id: string; value: TopicCodeLanguage
           <option value="python">Python</option>
           <option value="none">None, no code challenges</option>
         </select>
-        {detected ? <span className="text-sm text-muted-foreground italic">{detected}</span> : null}
+        {detected ? <span className="text-sm text-muted-foreground">{detected}</span> : null}
       </div>
       <p id={`${id}-code-hint`} className="mt-1.5 text-sm text-muted-foreground">
         Quizzes and assessments include code challenges in this language. Your choice is kept when
@@ -91,7 +88,7 @@ export function TopicForm({
       }}
     >
       <div>
-        <label htmlFor={`${id}-title`} className="sr-only">
+        <label htmlFor={`${id}-title`} className="mb-2 block text-sm font-semibold">
           Title
         </label>
         <Input
@@ -105,22 +102,20 @@ export function TopicForm({
           placeholder="What do you want to understand?"
           aria-invalid={titleError ? true : undefined}
           aria-describedby={titleError ? `${id}-title-error` : undefined}
-          className="h-auto rounded-none border-0 border-b border-input bg-transparent px-0 py-2 font-display text-2xl tracking-[-0.01em] shadow-none placeholder:text-muted-foreground/70 placeholder:italic focus-visible:border-foreground focus-visible:ring-0 md:text-2xl"
+          className="h-12 rounded-lg bg-card px-4 text-lg font-semibold tracking-[-0.01em] placeholder:font-normal placeholder:text-ink-muted focus-visible:ring-ring/30 md:text-lg"
         />
         <FieldError id={`${id}-title-error`} message={titleError} />
       </div>
 
       <fieldset aria-describedby={depthError ? `${id}-depth-error` : undefined}>
-        <legend className="mb-2 font-mono text-xs tracking-wide text-muted-foreground uppercase">
-          Depth
-        </legend>
+        <legend className="mb-2 text-sm font-semibold">Depth</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {DEPTH_KEYS.map((depth) => (
             <label
               key={depth}
               className={cn(
-                "group relative cursor-pointer rounded-md border border-border bg-card/60 p-3 transition-colors",
-                "hover:border-foreground/40 has-checked:border-foreground has-checked:bg-card",
+                "group relative cursor-pointer rounded-lg border-[1.5px] border-border bg-card p-3.5 transition-colors",
+                "hover:border-primary/40 has-checked:border-primary has-checked:bg-teal-soft",
                 "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
               )}
             >
@@ -131,11 +126,11 @@ export function TopicForm({
                 defaultChecked={(defaults?.depth ?? "learn") === depth}
                 className="sr-only"
               />
-              <span className="flex items-baseline justify-between font-display text-lg">
+              <span className="flex items-center justify-between font-bold">
                 {DEPTH_COPY[depth].label}
                 <span
                   aria-hidden
-                  className="size-2 rounded-full border border-foreground/40 group-has-checked:border-margin group-has-checked:bg-margin"
+                  className="size-3.5 rounded-full border-[1.5px] border-locked group-has-checked:border-[4px] group-has-checked:border-primary"
                 />
               </span>
               <span className="mt-1 block text-sm leading-snug text-muted-foreground">
@@ -148,11 +143,8 @@ export function TopicForm({
       </fieldset>
 
       <div>
-        <label
-          htmlFor={`${id}-goal`}
-          className="mb-2 block font-mono text-xs tracking-wide text-muted-foreground uppercase"
-        >
-          Goal <span className="normal-case">(optional)</span>
+        <label htmlFor={`${id}-goal`} className="mb-2 block text-sm font-semibold">
+          Goal <span className="font-normal text-muted-foreground">(optional)</span>
         </label>
         <Textarea
           id={`${id}-goal`}
@@ -163,7 +155,7 @@ export function TopicForm({
           placeholder="What should you be able to do when you are done?"
           aria-invalid={goalError ? true : undefined}
           aria-describedby={goalError ? `${id}-goal-error` : undefined}
-          className="bg-card/60 text-base md:text-base"
+          className="rounded-lg bg-card text-base focus-visible:ring-ring/30 md:text-base"
         />
         <FieldError id={`${id}-goal-error`} message={goalError} />
       </div>
@@ -171,7 +163,7 @@ export function TopicForm({
       {codeLanguage ? <CodeLanguageField id={id} value={codeLanguage} /> : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={pending} className="px-4">
+        <Button type="submit" size="lg" disabled={pending}>
           {pending ? pendingLabel : submitLabel}
         </Button>
         {onCancel ? (

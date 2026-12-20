@@ -4,7 +4,11 @@ import { StartAssessment } from "@/components/module/start-assessment";
 import { AttemptResultView } from "@/components/quiz/attempt-result";
 import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
-import { KIND_LABEL, PASSING_SCORE, TONE_TEXT, percentLabel, scoreBand } from "@/lib/quiz";
+import { Meter } from "@/components/coach/meter";
+import { StatusPill } from "@/components/coach/status-pill";
+import { BAND_TEXT } from "@/components/quiz/focus";
+import { buttonVariants } from "@/components/ui/button";
+import { KIND_LABEL, PASSING_SCORE, percentLabel, scoreBand } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
 import type { PassRules } from "@/config";
 import type { ItemRich } from "@/lib/rich-text";
@@ -24,24 +28,32 @@ type OutcomeViewProps = {
   nextModule: { id: string; position: number; title: string } | null;
 };
 
-const subhead = "mb-3 font-mono text-xs tracking-wide text-muted-foreground uppercase";
+const subhead = "mb-3 text-[1.0625rem] font-bold tracking-[-0.01em]";
 
 function Verdict({ view, rules }: Pick<OutcomeViewProps, "view" | "rules">) {
   const passed = view.outcome.outcome === "passed";
   return (
-    <div className="reveal flex flex-wrap items-end gap-x-8 gap-y-3 border-y border-border py-6">
-      <p
-        className={cn(
-          "font-display text-6xl leading-none tracking-[-0.03em] italic",
-          passed ? "text-status-ready" : "text-status-action",
-        )}
-      >
-        {passed ? "Passed" : "Not Yet"}
-      </p>
+    <div
+      className={cn(
+        "reveal flex flex-wrap items-end gap-x-8 gap-y-3 rounded-xl p-6 sm:p-7",
+        passed ? "bg-teal-soft" : "border border-border bg-card",
+      )}
+    >
+      <div className="space-y-3">
+        <StatusPill status={passed ? "mastered" : "not-yet"} label={passed ? "Pass" : "Not Yet"} />
+        <p
+          className={cn(
+            "text-[3.25rem] leading-none font-extrabold tracking-[-0.04em]",
+            passed ? "text-teal-ink" : "text-status-busy",
+          )}
+        >
+          {passed ? "Passed." : "Not Yet."}
+        </p>
+      </div>
       <div className="space-y-1 pb-1">
-        <p className="font-mono text-sm">
+        <p className="text-[0.9375rem] font-bold">
           {percentLabel(view.outcome.overall)} overall
-          <span className="text-muted-foreground"> · attempt {view.attemptNumber}</span>
+          <span className="font-normal text-muted-foreground">, attempt {view.attemptNumber}</span>
         </p>
         <p className="text-sm text-muted-foreground">
           Passing takes {percentLabel(rules.passMean)} overall and at least{" "}
@@ -57,51 +69,36 @@ function ConceptBreakdown({ view, rules }: Pick<OutcomeViewProps, "view" | "rule
   return (
     <div>
       <h2 className={subhead}>By concept</h2>
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {view.outcome.perConcept.map((c) => {
           const isWeak = weak.has(c.slug);
           return (
-            <li
-              key={c.slug}
-              className="grid items-center gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr_11rem]"
-            >
-              <span className="font-display text-lg leading-snug">{c.name}</span>
-              <div
-                role="meter"
-                aria-label={`${c.name} score`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(c.mean * 100)}
-                className="relative h-2 rounded-full bg-foreground/10"
-              >
-                <div
-                  className={cn(
-                    "h-full rounded-full",
-                    isWeak ? "bg-status-action" : "bg-status-ready",
-                  )}
-                  style={{ width: `${Math.max(2, c.mean * 100)}%` }}
-                />
-                <span
-                  aria-hidden
-                  title={`Floor ${percentLabel(rules.conceptFloor)}`}
-                  className="absolute -top-1 h-4 w-px bg-margin"
-                  style={{ left: `${rules.conceptFloor * 100}%` }}
-                />
-              </div>
-              <span className="font-mono text-xs">
-                <span className={isWeak ? "text-status-action" : "text-foreground"}>
-                  {percentLabel(c.mean)}
-                </span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {c.items} {c.items === 1 ? "question" : "questions"}
-                  {isWeak ? " · Not Yet" : ""}
-                </span>
-              </span>
+            <li key={c.slug} className="space-y-2">
+              <p className="flex items-baseline justify-between gap-4 text-[0.9375rem]">
+                <span className="font-semibold">{c.name}</span>
+                <span className="shrink-0 font-bold tabular-nums">{percentLabel(c.mean)}</span>
+              </p>
+              <Meter
+                value={c.mean}
+                threshold={rules.conceptFloor}
+                label={`${c.name} score`}
+                valueText={`${percentLabel(c.mean)}, floor ${percentLabel(rules.conceptFloor)}${isWeak ? ", Not Yet" : ""}`}
+              />
+              <p className="text-[0.8125rem] text-muted-foreground">
+                {c.items} {c.items === 1 ? "question" : "questions"}
+                {isWeak ? (
+                  <>
+                    , <span className="font-semibold text-status-busy">Not Yet</span>
+                  </>
+                ) : null}
+              </p>
             </li>
           );
         })}
       </ul>
+      <p className="mt-3 text-xs text-muted-foreground">
+        The dark tick is the floor, {percentLabel(rules.conceptFloor)}, that every concept needs.
+      </p>
     </div>
   );
 }
@@ -110,7 +107,7 @@ function ItemReview({ items }: Pick<OutcomeViewProps, "items">) {
   return (
     <div>
       <h2 className={subhead}>Every question, with the answers</h2>
-      <ol className="divide-y divide-border border-y border-border">
+      <ol className="divide-y divide-border rounded-xl border border-border bg-card px-4 sm:px-5">
         {items.map((item, i) => {
           const result = item.result;
           const band = result ? scoreBand(result.score) : null;
@@ -118,34 +115,32 @@ function ItemReview({ items }: Pick<OutcomeViewProps, "items">) {
             <li key={item.activityId} id={`q-${i + 1}`}>
               <details className="group py-3" open={result ? result.score < PASSING_SCORE : false}>
                 <summary className="flex cursor-pointer list-none items-baseline gap-4 [&::-webkit-details-marker]:hidden">
-                  <span className="w-8 shrink-0 font-mono text-xs text-muted-foreground">
-                    Q{i + 1}
+                  <span className="w-6 shrink-0 text-[0.8125rem] font-bold text-muted-foreground tabular-nums">
+                    {i + 1}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="font-mono text-[0.68rem] tracking-wide text-margin uppercase">
-                      {KIND_LABEL[item.kind]}
-                    </span>{" "}
+                  <span className="min-w-0 flex-1 text-[0.9375rem]">
+                    <span className="font-semibold">{KIND_LABEL[item.kind]}</span>{" "}
                     <span className="text-muted-foreground">
                       {item.conceptNames.map((c) => c.name).join(", ")}
                     </span>
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 font-mono text-xs",
-                      band ? TONE_TEXT[band.tone] : "text-muted-foreground",
+                      "shrink-0 text-[0.8125rem] font-semibold",
+                      band ? BAND_TEXT[band.tone] : "text-muted-foreground",
                     )}
                   >
-                    {result ? `${percentLabel(result.score)} · ${band?.label}` : "No answer"}
+                    {result ? `${percentLabel(result.score)}, ${band?.label}` : "No answer"}
                   </span>
                   <span
                     aria-hidden
-                    className="text-muted-foreground transition-transform group-open:rotate-90"
+                    className="text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
                   >
                     ›
                   </span>
                 </summary>
-                <div className="space-y-6 pt-4 pb-3 pl-12">
-                  <div className="font-display text-xl leading-snug">
+                <div className="space-y-5 pt-4 pb-3 sm:pl-9">
+                  <div className="text-[1.1875rem] leading-snug font-bold tracking-[-0.01em]">
                     <RichTextView value={item.rich.prompt} />
                   </div>
                   <PredictProgram item={item} />
@@ -165,7 +160,7 @@ function RetakeGate({ view }: Pick<OutcomeViewProps, "view">) {
   if (!retake) return null;
   return retake.allowed ? (
     <div className="space-y-2">
-      <p className="text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         The prescription is done and every concept is ready. The retake uses new questions.
       </p>
       <StartAssessment topicId={view.topicId} moduleId={view.moduleId} retake />
@@ -184,31 +179,40 @@ export function OutcomeView({ view, items, rules, nextModule }: OutcomeViewProps
   const passed = view.outcome.outcome === "passed";
   const topicHref = `/topics/${view.topicId}`;
   return (
-    <div className="space-y-12">
+    <div className="space-y-10">
       <Verdict view={view} rules={rules} />
 
       {passed ? (
-        <div className="reveal space-y-2" style={{ "--i": 1 } as React.CSSProperties}>
-          <p className="text-lg">This module is mastered and stays that way.</p>
+        <div
+          className="reveal flex flex-col gap-4 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:p-6"
+          style={{ "--i": 1 } as React.CSSProperties}
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-[0.8125rem] font-bold text-primary">
+              This module is mastered and stays that way
+            </p>
+            <p className="mt-1 text-[1.1875rem] font-bold tracking-[-0.01em]">
+              {nextModule
+                ? `Module ${nextModule.position}, ${nextModule.title}, is open.`
+                : "That was the last module."}
+            </p>
+          </div>
           {nextModule ? (
             <Link
               href={`${topicHref}/modules/${nextModule.id}`}
-              className="inline-block font-display text-2xl underline decoration-margin underline-offset-4 hover:decoration-2"
+              className={buttonVariants({ size: "lg" })}
             >
-              Module {nextModule.position}, {nextModule.title}, is open →
+              Go to module {nextModule.position}
             </Link>
           ) : (
-            <Link
-              href={`${topicHref}#mastery`}
-              className="font-display text-xl underline decoration-margin underline-offset-4"
-            >
-              That was the last module. See your mastery for the topic →
+            <Link href={`${topicHref}#mastery`} className={buttonVariants({ size: "lg" })}>
+              See your concept scores
             </Link>
           )}
         </div>
       ) : (
         <div className="reveal space-y-6" style={{ "--i": 1 } as React.CSSProperties}>
-          <p className="max-w-prose text-lg">
+          <p className="max-w-prose text-base">
             Not Yet means the gaps are specific and fixable. Work through the prescription, then
             take the retake with fresh questions.
           </p>

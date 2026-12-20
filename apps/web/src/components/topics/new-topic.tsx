@@ -11,13 +11,22 @@ export function NewTopic({ autoFocus }: { autoFocus: boolean }) {
   useHotkey("n", focusTitle);
 
   return (
-    <section aria-labelledby="new-topic-heading" className="relative">
-      <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 id="new-topic-heading" className="font-display text-xl italic">
-          Begin a topic
-        </h2>
+    <section
+      id="add-topic"
+      aria-labelledby="new-topic-heading"
+      className="scroll-mt-24 rounded-2xl border border-border bg-card p-5 sm:p-7"
+    >
+      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <div>
+          <h2 id="new-topic-heading" className="text-xl font-extrabold tracking-[-0.02em]">
+            Add a topic
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Name it here, then add a link, an upload or pasted text on the topic page.
+          </p>
+        </div>
         <span className="hidden text-sm text-muted-foreground sm:inline">
-          Press <span className="kbd">N</span> to start writing
+          Press <span className="kbd">N</span> to start typing
         </span>
       </div>
       <TopicForm

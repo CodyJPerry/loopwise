@@ -22,7 +22,6 @@ export function StartAssessment({
       <Button
         type="button"
         size="lg"
-        className="px-4"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -38,7 +37,7 @@ export function StartAssessment({
             : "Start the assessment"}
       </Button>
       {error ? (
-        <p role="alert" className="text-destructive italic">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : null}

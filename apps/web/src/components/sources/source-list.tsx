@@ -27,12 +27,12 @@ function displayTitle(source: SourceSummary): string {
 function SourceTitle({ source }: { source: SourceSummary }) {
   const title = displayTitle(source);
   if (source.status !== "ready") {
-    return <p className="truncate font-display text-lg leading-snug">{title}</p>;
+    return <p className="truncate text-[0.9375rem] leading-snug font-semibold">{title}</p>;
   }
   return (
     <Link
       href={`/sources/${source.id}`}
-      className="block truncate font-display text-lg leading-snug decoration-margin/70 decoration-1 underline-offset-4 hover:underline"
+      className="block truncate text-[0.9375rem] leading-snug font-semibold text-foreground hover:text-primary hover:underline"
     >
       {title}
     </Link>
@@ -42,34 +42,31 @@ function SourceTitle({ source }: { source: SourceSummary }) {
 export function SourceList({ sources }: { sources: SourceSummary[] }) {
   if (sources.length === 0) {
     return (
-      <p className="text-muted-foreground italic">
-        No sources yet. Add a link, a file or some pasted text above.
+      <p className="text-sm text-muted-foreground">
+        No sources yet. Add a link, a file or some pasted text.
       </p>
     );
   }
 
   return (
-    <ul className="divide-y divide-border border-y border-border">
+    <ul className="divide-y divide-border">
       {sources.map((source) => {
         const host = source.url && source.title ? hostname(source.url) : null;
         return (
-          <li
-            key={source.id}
-            className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:gap-4"
-          >
+          <li key={source.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
               <SourceTitle source={source} />
-              <p className="font-mono text-[0.7rem] tracking-wide text-muted-foreground">
+              <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
                 {TYPE_LABEL[source.type]}
-                {source.status === "ready" ? ` · ${plural(source.chunkCount, "passage")}` : null}
+                {source.status === "ready" ? `, ${plural(source.chunkCount, "passage")}` : null}
                 {host && source.url ? (
                   <>
-                    {" · "}
+                    {", "}
                     <a
                       href={source.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="underline decoration-border underline-offset-2 hover:decoration-foreground"
+                      className="font-medium text-primary hover:text-primary-hover hover:underline"
                     >
                       {host}
                     </a>
@@ -78,7 +75,7 @@ export function SourceList({ sources }: { sources: SourceSummary[] }) {
               </p>
               {source.status === "failed" ? (
                 <>
-                  <p className="mt-1 text-sm text-destructive italic">
+                  <p className="mt-1 text-sm text-destructive">
                     {source.error ?? "This source could not be read."}
                   </p>
                   <RetryButton topicId={source.topicId} sourceId={source.id} />
@@ -88,7 +85,7 @@ export function SourceList({ sources }: { sources: SourceSummary[] }) {
                 <TranscriptForm topicId={source.topicId} sourceId={source.id} />
               ) : null}
             </div>
-            <StatusBadge status={source.status} />
+            {source.status === "ready" ? null : <StatusBadge status={source.status} />}
           </li>
         );
       })}

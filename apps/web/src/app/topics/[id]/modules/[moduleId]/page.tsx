@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs, topicCrumbs } from "@/components/breadcrumbs";
+import { Breadcrumbs } from "@/components/breadcrumbs";
+import { LockedCard } from "@/components/coach/locked-card";
 import { buildLegend } from "@/components/concepts/citation-chip";
 import { ModuleNeighbours, NextStepLine } from "@/components/module/module-wayfinding";
 import { nextStepFor } from "@/components/topic/next-step-data";
@@ -11,17 +13,20 @@ import { MorePractice } from "@/components/module/more-practice";
 import { PracticeSetList } from "@/components/module/practice-sets";
 import { ReadinessChecklist } from "@/components/module/readiness-checklist";
 import { RefresherBlock } from "@/components/module/refresher";
-import { StudyGuide } from "@/components/module/study-guide";
+import { StudyGuide, StudyGuideSummary } from "@/components/module/study-guide";
 import { StudyGuideRequest } from "@/components/module/study-guide-request";
-import { Placeholder, Section, SectionError, settled } from "@/components/notebook-section";
+import { Placeholder, Section, SectionError } from "@/components/page-section";
 import { StartQuiz } from "@/components/path/start-quiz";
 import { HashTarget } from "@/components/reader/hash-target";
 import { getConfig } from "@/config";
+import { settled } from "@/lib/settled";
+import { plural } from "@/lib/format";
 import { topicCodeLang } from "@/server/highlight";
 import { ServiceError } from "@/server/errors";
 import {
   getAssessment,
   getModuleProgress,
+  type AssessmentView,
   type ModuleProgress,
 } from "@/server/services/assessments";
 import { getLearningPath } from "@/server/services/generation";
@@ -52,66 +57,99 @@ export async function generateMetadata(props: ModulePageProps): Promise<Metadata
   return { title: progress ? progress.module.title : "Module not found" };
 }
 
-function ModuleHeader({ progress, topicTitle }: { progress: ModuleProgress; topicTitle: string }) {
+function ModuleHeader({
+  progress,
+  topicTitle,
+  total,
+}: {
+  progress: ModuleProgress;
+  topicTitle: string;
+  /** Modules in the path, for "Module 1 of 7"; null when the path did not load. */
+  total: number | null;
+}) {
   const { module } = progress;
   return (
-    <>
+    <header className="reveal space-y-3">
       <Breadcrumbs
         items={[
-          ...topicCrumbs({ id: module.topicId, title: topicTitle }),
-          { label: `Module ${module.position}` },
+          { label: "Topics", href: "/topics" },
+          { label: topicTitle, href: `/topics/${module.topicId}` },
+          { label: total ? `Module ${module.position} of ${total}` : `Module ${module.position}` },
         ]}
       />
-      <header className="reveal relative space-y-3">
-        <span className="marginalia top-1" aria-hidden>
-          M{module.position}
-        </span>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="font-mono text-xs tracking-wide text-margin uppercase">
-            Module {module.position}
-          </p>
-          <ModuleStateBadge state={progress.state} />
-        </div>
-        <h1 className="font-display text-4xl leading-[1.08] tracking-[-0.025em] text-balance sm:text-5xl">
-          {module.title}
-        </h1>
-        <p className="max-w-prose border-l-2 border-margin/50 pl-4 text-lg text-muted-foreground italic">
-          {module.goal}
-        </p>
-      </header>
-    </>
+      <h1 className="text-[2.25rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance sm:text-[2.75rem]">
+        {module.title}
+      </h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <ModuleStateBadge state={progress.state} />
+        <p className="max-w-prose text-base text-muted-foreground">{module.goal}</p>
+      </div>
+    </header>
   );
 }
 
 /** Locked: only what the module covers and what opens it. Nothing to practise or read yet. */
 function LockedModule({ progress }: { progress: ModuleProgress }) {
   return (
-    <div className="reveal space-y-8">
-      <div className="rounded-md border border-border bg-card/60 px-5 py-5">
-        <p className="font-display text-xl">This module is locked.</p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 marker:text-margin">
-          {progress.reasons.map((reason) => (
-            <li key={reason}>{reason}.</li>
-          ))}
-        </ul>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Modules open one at a time, so each one builds on ideas you have already shown you
-          understand.
-        </p>
-      </div>
-      <div>
-        <p className="mb-2 font-mono text-xs tracking-wide text-muted-foreground uppercase">
-          What it covers
-        </p>
-        <ul className="space-y-1">
+    <div className="reveal space-y-6">
+      <LockedCard
+        title="This module is locked"
+        reason={
+          <div className="space-y-2">
+            <ul className="list-disc space-y-0.5 pl-5 marker:text-locked">
+              {progress.reasons.map((reason) => (
+                <li key={reason}>{reason}.</li>
+              ))}
+            </ul>
+            <p>
+              Modules open one at a time, so each one builds on ideas you have already shown you
+              understand.
+            </p>
+          </div>
+        }
+      />
+      <Section title="What it covers" anchor="covers">
+        <ul className="flex flex-wrap gap-1.5">
           {progress.concepts.map((c) => (
-            <li key={c.conceptId} className="font-display text-lg text-muted-foreground">
+            <li
+              key={c.conceptId}
+              className="rounded-full border border-border px-3 py-1 text-sm font-medium text-muted-foreground"
+            >
               {c.name}
             </li>
           ))}
         </ul>
-      </div>
+      </Section>
     </div>
+  );
+}
+
+/**
+ * The dark side card: what the last Not Yet asked you to explain again, and the passage to
+ * re-read first. Only shown while a retake is pending.
+ */
+function LastNotYet({ notYet }: { notYet: AssessmentView | null }) {
+  const weak = notYet?.outcome?.prescription?.weakConcepts[0];
+  if (!weak) return null;
+  const reread = weak.reread[0];
+  return (
+    <section
+      aria-labelledby="last-not-yet"
+      className="space-y-2.5 rounded-2xl bg-ink-panel p-[1.375rem] text-ink-panel-foreground"
+    >
+      <h2 id="last-not-yet" className="text-[0.8125rem] font-medium text-ink-panel-muted">
+        From your last Not Yet: {weak.name}
+      </h2>
+      <p className="text-sm leading-relaxed">{weak.explainPrompt}</p>
+      {reread ? (
+        <Link
+          href={`/sources/${reread.sourceId}#chunk-${reread.position}`}
+          className="inline-block text-sm font-semibold text-teal-mid hover:underline"
+        >
+          Re-read {reread.label}
+        </Link>
+      ) : null}
+    </section>
   );
 }
 
@@ -123,10 +161,18 @@ export default async function ModulePage(props: ModulePageProps) {
   if (progress.state === "locked") {
     const lockedPath = await settled(getLearningPath(topic.id), "learning path");
     return (
-      <div className="space-y-12">
-        <ModuleHeader progress={progress} topicTitle={topic.title} />
-        <LockedModule progress={progress} />
-        <ModuleNeighbours path={lockedPath} moduleId={moduleId} />
+      <div className="space-y-8">
+        <ModuleHeader
+          progress={progress}
+          topicTitle={topic.title}
+          total={lockedPath?.modules.length ?? null}
+        />
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
+          <LockedModule progress={progress} />
+          <aside aria-label="Other modules" className="min-w-0">
+            <ModuleNeighbours path={lockedPath} moduleId={moduleId} />
+          </aside>
+        </div>
       </div>
     );
   }
@@ -148,89 +194,63 @@ export default async function ModulePage(props: ModulePageProps) {
   const rules = getConfig().mastery;
   const initialQuiz = path?.modules.find((m) => m.id === moduleId);
   const notReady = progress.concepts.filter((c) => !c.evaluation.mastered);
+  const readyCount = progress.concepts.length - notReady.length;
   const legend = buildLegend(sources, new Set(sources.map((s) => s.id)));
   const targetedBusy = progress.practiceSets.some((s) => s.status === "generating");
+  const lang = topicCodeLang(topic);
+  const moduleHref = `/topics/${topic.id}/modules/${moduleId}`;
+  // "Start with the study guide" points at this page; on this page, jump to the guide itself.
+  const pageStep =
+    step && step.href === moduleHref ? { ...step, href: `${moduleHref}#study-guide` } : step;
+  const guide = guideState?.status === "ready" ? guideState.guide : null;
 
   return (
-    <div className="space-y-16">
+    <div className="space-y-8">
       <LiveRefresh initial={status} />
       <HashTarget />
-      <div className="space-y-6">
-        <ModuleHeader progress={progress} topicTitle={topic.title} />
-        <NextStepLine
-          step={step}
-          mastered={progress.state === "mastered"}
-          next={nextModule}
-          topicId={topic.id}
-          needsWork={refresher?.concepts.length ?? 0}
-        />
-      </div>
+      <ModuleHeader
+        progress={progress}
+        topicTitle={topic.title}
+        total={path?.modules.length ?? null}
+      />
 
-      {refresher && refresher.concepts.length > 0 ? (
-        <RefresherBlock refresher={refresher} topicId={topic.id} clearAt={rules.scoreThreshold} />
-      ) : null}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
+        <div className="min-w-0 space-y-6">
+          {refresher && refresher.concepts.length > 0 ? (
+            <RefresherBlock
+              refresher={refresher}
+              topicId={topic.id}
+              clearAt={rules.scoreThreshold}
+            />
+          ) : null}
 
-      <Section number={1} title="Study guide">
-        {guideState === null ? (
-          <SectionError what="study guide" />
-        ) : guideState.status === "ready" && guideState.guide ? (
-          <StudyGuide guide={guideState.guide} legend={legend} lang={topicCodeLang(topic)} />
-        ) : (
-          <StudyGuideRequest
-            topicId={topic.id}
-            moduleId={moduleId}
-            status={guideState.status === "ready" ? "generating" : guideState.status}
-            error={guideState.error}
-          />
-        )}
-      </Section>
-
-      <Section
-        number={2}
-        title="Practice"
-        aside={
-          <span className="font-mono text-xs tracking-wide text-muted-foreground">
-            {progress.concepts.length - notReady.length} of {progress.concepts.length} concepts
-            ready
-          </span>
-        }
-      >
-        <div className="space-y-10">
-          <div className="space-y-3">
-            <p className="max-w-prose text-muted-foreground">
-              Practise from memory. A concept is ready when its score reaches{" "}
-              {rules.scoreThreshold.toFixed(2)}
-              {rules.requireWritten ? ", you have written at least one answer" : ""}, and you have
-              answered on {rules.minDays} different days.
-            </p>
-            {initialQuiz ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <StartQuiz
-                  topicId={topic.id}
-                  moduleId={moduleId}
-                  quizStatus={initialQuiz.quizStatus}
-                  itemCount={initialQuiz.itemCount}
-                />
-                <span className="text-sm text-muted-foreground">The module&apos;s first quiz</span>
-              </div>
-            ) : null}
-          </div>
-
-          {sets === null ? (
-            <SectionError what="practice sets" />
-          ) : (
-            <PracticeSetList topicId={topic.id} moduleId={moduleId} sets={sets} />
-          )}
-
-          <div className="space-y-4">
-            <h3 className="font-mono text-xs tracking-wide text-muted-foreground uppercase">
-              Ready for the assessment?
-            </h3>
+          <Section
+            number={1}
+            anchor="readiness"
+            title="Ready for the assessment?"
+            aside={`${readyCount} of ${plural(progress.concepts.length, "concept")} ready`}
+          >
             {progress.concepts.length === 0 ? (
               <Placeholder>This module has no concepts.</Placeholder>
             ) : (
-              <ReadinessChecklist concepts={progress.concepts} rules={rules} />
+              <div className="space-y-5">
+                <ReadinessChecklist concepts={progress.concepts} rules={rules} />
+                <p className="text-xs text-muted-foreground">
+                  The dark tick is {rules.scoreThreshold.toFixed(2)}. Each concept also needs
+                  {rules.requireWritten ? " a written answer and" : ""} answers on{" "}
+                  {plural(rules.minDays, "separate day")}.
+                </p>
+              </div>
             )}
+          </Section>
+
+          <NextStepLine
+            step={pageStep}
+            mastered={progress.state === "mastered"}
+            next={nextModule}
+            topicId={topic.id}
+            needsWork={refresher?.concepts.length ?? 0}
+          >
             {notReady.length > 0 ? (
               <MorePractice
                 topicId={topic.id}
@@ -240,14 +260,76 @@ export default async function ModulePage(props: ModulePageProps) {
                 busy={targetedBusy}
               />
             ) : null}
-          </div>
-        </div>
-      </Section>
+          </NextStepLine>
 
-      <Section number={3} title="Assessment">
-        <AssessmentSection progress={progress} notYet={notYet} />
-      </Section>
-      <ModuleNeighbours path={path} moduleId={moduleId} />
+          <Section plain number={2} anchor="section-2" title="Practice">
+            <div className="space-y-4">
+              <p className="max-w-prose text-sm text-muted-foreground">
+                Practise from memory. A concept is ready when its score reaches{" "}
+                {rules.scoreThreshold.toFixed(2)}
+                {rules.requireWritten ? ", you have written at least one answer" : ""}, and you have
+                answered on {rules.minDays} different days.
+              </p>
+              {initialQuiz ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-[0.875rem] border border-border bg-card px-4 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.9375rem] font-semibold">First quiz</span>
+                    <span className="block text-[0.8125rem] text-muted-foreground">
+                      The module&apos;s opening questions
+                    </span>
+                  </span>
+                  <StartQuiz
+                    topicId={topic.id}
+                    moduleId={moduleId}
+                    quizStatus={initialQuiz.quizStatus}
+                    itemCount={initialQuiz.itemCount}
+                  />
+                </div>
+              ) : null}
+              {sets === null ? (
+                <SectionError what="practice sets" />
+              ) : (
+                <PracticeSetList topicId={topic.id} moduleId={moduleId} sets={sets} />
+              )}
+            </div>
+          </Section>
+
+          <Section plain number={3} anchor="section-3" title="Assessment">
+            <AssessmentSection progress={progress} notYet={notYet} />
+          </Section>
+
+          <Section number={4} anchor="study-guide" title="Study guide">
+            {guideState === null ? (
+              <SectionError what="study guide" />
+            ) : guide ? (
+              <StudyGuide guide={guide} legend={legend} lang={lang} />
+            ) : (
+              <StudyGuideRequest
+                topicId={topic.id}
+                moduleId={moduleId}
+                status={guideState.status === "ready" ? "generating" : guideState.status}
+                error={guideState.error}
+              />
+            )}
+          </Section>
+        </div>
+
+        <aside aria-label="Module notes" className="min-w-0 space-y-5">
+          <Section number={5} anchor="guide-summary" title="Study guide" className="rounded-2xl">
+            {guide ? (
+              <StudyGuideSummary guide={guide} lang={lang} href="#study-guide" />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {guideState?.status === "failed"
+                  ? "The guide could not be written. Retry it below."
+                  : "Being written from your sources. It lists what the assessment covers and which passages to read."}
+              </p>
+            )}
+          </Section>
+          <LastNotYet notYet={notYet} />
+          <ModuleNeighbours path={path} moduleId={moduleId} />
+        </aside>
+      </div>
     </div>
   );
 }

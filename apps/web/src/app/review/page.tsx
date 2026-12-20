@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Breadcrumbs, type Crumb } from "@/components/breadcrumbs";
-import { settled } from "@/components/notebook-section";
+import { StatusPill } from "@/components/coach/status-pill";
+import { Section } from "@/components/page-section";
+import { settled } from "@/lib/settled";
 import { ReviewRunner, type ReviewRunnerItem } from "@/components/review/review-runner";
 import type { SummaryContext } from "@/components/review/review-summary";
 import { StarvedOffer } from "@/components/review/starved-offer";
@@ -114,39 +116,23 @@ export default async function ReviewPage(props: ReviewPageProps) {
       ),
       view.topicId ? getTopic(view.topicId) : Promise.resolve(null),
     ]);
-    const crumbs: Crumb[] = topic
-      ? [
-          { label: "All topics", href: "/" },
-          { label: topic.title, href: `/topics/${topic.id}` },
-          { label: "Review" },
-        ]
-      : [{ label: "All topics", href: "/" }, { label: "Review" }];
     return (
-      <div className="space-y-10">
-        <Breadcrumbs items={crumbs} />
-        <header className="reveal space-y-1">
-          <h1 className="font-display text-4xl tracking-[-0.025em] sm:text-5xl">
-            {topic ? `Review: ${topic.title}` : "Review"}
-          </h1>
-          <p className="text-muted-foreground italic">
-            From memory, one card at a time. Every answer moves that concept&apos;s next review.
-          </p>
-        </header>
-        <ReviewRunner
-          sessionId={view.id}
-          items={items}
-          initialSummary={view.summary}
-          rules={challengeRules()}
-          context={{
-            starved: starvedOf(queue),
-            reuseDays: config.review.reuseMinDays,
-            exit: topic
-              ? { href: `/topics/${topic.id}#mastery`, label: `Back to ${topic.title}` }
-              : { href: "/", label: "Back to all topics" },
-            timeZone,
-          }}
-        />
-      </div>
+      <ReviewRunner
+        sessionId={view.id}
+        items={items}
+        initialSummary={view.summary}
+        rules={challengeRules()}
+        title={topic ? `Review: ${topic.title}` : "Review"}
+        exit={{ href: "/", label: "Exit review" }}
+        context={{
+          starved: starvedOf(queue),
+          reuseDays: config.review.reuseMinDays,
+          exit: topic
+            ? { href: `/topics/${topic.id}#mastery`, label: `Back to ${topic.title}` }
+            : { href: "/", label: "Back to Today" },
+          timeZone,
+        }}
+      />
     );
   }
 
@@ -159,102 +145,116 @@ export default async function ReviewPage(props: ReviewPageProps) {
   const allStarved = queue.dueCount > 0 && queue.starved.length === queue.dueCount;
   const crumbs: Crumb[] = topic
     ? [
-        { label: "All topics", href: "/" },
+        { label: "Topics", href: "/topics" },
         { label: topic.title, href: `/topics/${topic.id}` },
         { label: "Review" },
       ]
-    : [{ label: "All topics", href: "/" }, { label: "Review" }];
+    : [{ label: "Today", href: "/" }, { label: "Review" }];
+  const canStart = queue.dueCount > 0 && !allStarved;
 
   return (
-    <div className="space-y-10">
-      <Breadcrumbs items={crumbs} />
-      <header className="reveal space-y-2">
-        <h1 className="font-display text-4xl tracking-[-0.025em] sm:text-5xl">
+    <div className="mx-auto max-w-3xl space-y-8">
+      <header className="reveal space-y-3">
+        <Breadcrumbs items={crumbs} />
+        <h1 className="text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.035em] sm:text-5xl">
           {topic ? `Review: ${topic.title}` : "Review"}
         </h1>
-        {queue.enrolledCount === 0 ? (
-          <p className="max-w-prose text-lg text-muted-foreground italic">
-            Nothing to review yet. When you pass a module&apos;s assessment its concepts join the
-            review, each scheduled for the day you are likely to start forgetting it.
-          </p>
-        ) : queue.dueCount > 0 ? (
-          <p className="font-display text-2xl leading-snug tracking-[-0.015em]">
-            {dueHeadline(queue.dueCount, queue.estimatedMinutes)}.
-          </p>
-        ) : (
-          <p className="font-display text-2xl leading-snug tracking-[-0.015em] italic">
-            Nothing due.
-            {queue.nextDueAt
-              ? ` Next review ${nextReviewDay(queue.nextDueAt, now, timeZone)}.`
-              : ""}
-          </p>
-        )}
-        {debt ? (
-          <p className="flex items-baseline gap-2 font-mono text-[0.78rem] tracking-wide">
-            <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-action" />
-            <span>
-              <span className="sr-only">Review debt: </span>
-              {debt}
-            </span>
-          </p>
-        ) : null}
       </header>
 
-      {queue.dueCount > 0 ? (
-        <section aria-labelledby="due-heading" className="reveal space-y-4">
+      <section
+        aria-labelledby="due-summary"
+        className="reveal flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgb(23_32_30/0.04)] sm:flex-row sm:items-center sm:gap-5 sm:p-[1.375rem]"
+        style={{ "--i": 1 } as React.CSSProperties}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.8125rem] font-bold text-primary">
+            {queue.dueCount > 0 ? `Due today: ${queue.dueCount}` : "Review"}
+          </p>
           <h2
-            id="due-heading"
-            className="font-mono text-xs tracking-wide text-muted-foreground uppercase"
+            id="due-summary"
+            className="mt-1 text-[1.3125rem] leading-snug font-bold tracking-[-0.015em]"
           >
-            Due today · {queue.dueCount}
+            {queue.enrolledCount === 0
+              ? "Nothing to review yet."
+              : queue.dueCount > 0
+                ? `${dueHeadline(queue.dueCount, queue.estimatedMinutes)}.`
+                : "Nothing due."}
           </h2>
-          <ol className="divide-y divide-border border-y border-border">
+          <p className="mt-1 text-sm text-muted-foreground">
+            {queue.enrolledCount === 0
+              ? "When you pass a module's assessment its concepts join the review, each scheduled for the day you are likely to start forgetting it."
+              : queue.dueCount > 0
+                ? "From memory, one question at a time. Every answer moves that concept's next review."
+                : queue.nextDueAt
+                  ? `Next review ${nextReviewDay(queue.nextDueAt, now, timeZone)}.`
+                  : "Nothing is scheduled."}
+          </p>
+          {debt ? (
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-status-action">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-action" />
+              <span>
+                <span className="sr-only">Review debt: </span>
+                {debt}
+              </span>
+            </p>
+          ) : null}
+        </div>
+        {canStart ? (
+          <div className="shrink-0">
+            <StartReview topicId={topic?.id} openSessionId={queue.openSessionId} />
+          </div>
+        ) : null}
+      </section>
+
+      {queue.dueCount > 0 ? (
+        <Section plain anchor="due" title="Due today" aside={plural(queue.dueCount, "concept")}>
+          <ol className="flex flex-col gap-2">
             {queue.due.map((c) => {
               const late = -localDaysBetween(now, c.dueAt, timeZone);
               return (
                 <li
                   key={c.conceptId}
-                  className="flex flex-col gap-0.5 py-3 sm:flex-row sm:items-baseline sm:gap-4"
+                  className="flex flex-col gap-1 rounded-[0.875rem] border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:gap-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-lg leading-snug">{c.name}</p>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-[0.9375rem] leading-snug font-semibold">{c.name}</p>
+                    <p className="text-[0.8125rem] text-muted-foreground">
                       <Link
                         href={`/topics/${c.topicId}/modules/${c.moduleId}`}
                         className="hover:text-foreground hover:underline"
                       >
                         Module {c.modulePosition}, {c.moduleTitle}
                       </Link>
-                      {topic ? null : <> · {c.topicTitle}</>}
+                      {topic ? null : <>, {c.topicTitle}</>}
                     </p>
                   </div>
-                  <p className="shrink-0 font-mono text-[0.72rem] tracking-wide uppercase">
-                    {c.needsWork ? (
-                      <span className="text-margin">Needs work</span>
-                    ) : c.overdue ? (
-                      <span className="text-status-action">Overdue {plural(late, "day")}</span>
-                    ) : (
-                      <span className="text-muted-foreground">Due today</span>
-                    )}
-                  </p>
+                  {c.needsWork ? (
+                    <StatusPill status="needs-work" />
+                  ) : c.overdue ? (
+                    <StatusPill status="not-yet" label={`Overdue ${plural(late, "day")}`} />
+                  ) : (
+                    <StatusPill status="open" label="Due today" />
+                  )}
                 </li>
               );
             })}
           </ol>
-          {allStarved ? null : (
-            <StartReview topicId={topic?.id} openSessionId={queue.openSessionId} />
-          )}
-        </section>
+        </Section>
       ) : null}
 
       <StarvedOffer concepts={starvedOf(queue)} reuseDays={config.review.reuseMinDays} />
 
-      <Link
-        href={topic ? `/topics/${topic.id}` : "/"}
-        className="inline-block underline decoration-margin underline-offset-4 hover:decoration-2"
-      >
-        {topic ? `Back to ${topic.title}` : "Back to all topics"}
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm font-semibold">
+        <Link href="/progress" className="text-primary hover:text-primary-hover hover:underline">
+          See the mastery heatmap
+        </Link>
+        <Link
+          href={topic ? `/topics/${topic.id}` : "/"}
+          className="text-muted-foreground hover:text-foreground hover:underline"
+        >
+          {topic ? `Back to ${topic.title}` : "Back to Today"}
+        </Link>
+      </div>
     </div>
   );
 }

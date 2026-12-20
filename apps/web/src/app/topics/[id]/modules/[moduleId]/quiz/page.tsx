@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Breadcrumbs, topicCrumbs } from "@/components/breadcrumbs";
+import { topicCrumbs } from "@/components/breadcrumbs";
+import { Placeholder } from "@/components/page-section";
+import { ExitBar, FOCUS_COLUMN } from "@/components/quiz/focus";
 import { LockedNotice, isLockedError } from "@/components/module/locked-notice";
 import { QuizRunner } from "@/components/quiz/quiz-runner";
 import { QuizWaiting } from "@/components/quiz/quiz-waiting";
 import { challengeRules } from "@/lib/challenge-rules";
+import { cn } from "@/lib/utils";
 import { ServiceError } from "@/server/errors";
 import { richLearnerItems, topicCodeLang } from "@/server/highlight";
 import { getModuleQuiz, type ModuleQuiz } from "@/server/services/quizzes";
@@ -52,42 +55,30 @@ export default async function QuizPage(props: QuizPageProps) {
   const { module } = quiz;
   const ready = module.quizStatus === "ready" && quiz.items.length > 0;
 
-  return (
-    <div className="space-y-12">
-      <Breadcrumbs
-        items={[
-          ...topicCrumbs(topic),
-          { label: `Module ${module.position}`, href: `/topics/${topic.id}/modules/${module.id}` },
-          { label: "Quiz" },
-        ]}
+  const moduleHref = `/topics/${topic.id}/modules/${module.id}`;
+  const title = `Module ${module.position} quiz: ${module.title}`;
+
+  if (ready) {
+    return (
+      <QuizRunner
+        rules={challengeRules()}
+        topicId={topic.id}
+        moduleId={module.id}
+        items={richLearnerItems(quiz.items, { fallbackLang: topicCodeLang(topic) })}
+        title={title}
+        exitLabel="Exit quiz"
       />
+    );
+  }
 
-      <header className="reveal relative space-y-3">
-        <span className="marginalia top-1" aria-hidden>
-          M{module.position}
-        </span>
-        <p className="font-mono text-xs tracking-wide text-margin uppercase">
-          Module {module.position} quiz
-        </p>
-        <h1 className="font-display text-4xl leading-[1.08] tracking-[-0.025em] text-balance">
-          {module.title}
-        </h1>
-        <p className="max-w-prose border-l-2 border-margin/50 pl-4 text-lg text-muted-foreground italic">
-          {module.goal}
-        </p>
-      </header>
-
-      {ready ? (
-        <QuizRunner
-          rules={challengeRules()}
-          topicId={topic.id}
-          moduleId={module.id}
-          items={richLearnerItems(quiz.items, { fallbackLang: topicCodeLang(topic) })}
-        />
-      ) : module.quizStatus === "ready" ? (
-        <p className="rounded-md border border-dashed border-border px-4 py-5 text-muted-foreground italic">
+  return (
+    <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+      <ExitBar exit={{ href: moduleHref, label: "Exit quiz" }} />
+      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em]">{title}</h1>
+      {module.quizStatus === "ready" ? (
+        <Placeholder>
           This quiz has no questions. Go back to the topic and try writing it again.
-        </p>
+        </Placeholder>
       ) : (
         <QuizWaiting
           topicId={topic.id}

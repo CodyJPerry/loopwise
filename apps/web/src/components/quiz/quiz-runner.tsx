@@ -4,13 +4,14 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { ChallengeWorkspace } from "@/components/challenge/workspace";
 import { AttemptResultView } from "@/components/quiz/attempt-result";
+import { FocusBar, type SegmentState } from "@/components/coach/focus-bar";
+import { FOCUS_COLUMN, PROMPT_TEXT, QuestionJump, QuestionMeta } from "@/components/quiz/focus";
 import { QuestionForm } from "@/components/quiz/question-form";
 import { QuizSummary } from "@/components/quiz/quiz-summary";
 import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
 import {
   KIND_LABEL,
-  TONE_BG,
   firstUnanswered,
   latest,
   scoreBand,
@@ -30,6 +31,10 @@ type QuizRunnerProps = {
   exit?: { href: string; label: string };
   /** Limits the code challenge workspace explains (server config). */
   rules?: ChallengeRules;
+  /** The page's h1, shown small under the focus bar ("Module 1 quiz: Where variables live"). */
+  title?: string;
+  /** Wording of the Exit link in the focus bar. */
+  exitLabel?: string;
 };
 
 type View = { kind: "question"; index: number } | { kind: "summary" };
@@ -40,6 +45,8 @@ export function QuizRunner({
   items,
   exit,
   rules = DEFAULT_RULES,
+  title,
+  exitLabel = "Exit",
 }: QuizRunnerProps) {
   const exitLink = exit ?? {
     href: `/topics/${topicId}/modules/${moduleId}#section-2`,
@@ -122,49 +129,38 @@ export function QuizRunner({
     setRetrying((prev) => new Set(prev).add(activityId));
   }
 
-  const progress = (
-    <nav aria-label="Questions" className="flex flex-wrap gap-1.5">
-      {items.map((it, i) => {
-        const last = latest(results.get(it.activityId));
-        const band = last ? scoreBand(last.score) : null;
-        const current = i === index;
-        return (
-          <button
-            key={it.activityId}
-            type="button"
-            onClick={() => goTo({ kind: "question", index: i })}
-            disabled={pending}
-            aria-current={current ? "step" : undefined}
-            aria-label={`Question ${i + 1}${band ? `, ${band.label}` : ", not answered"}`}
-            className={cn(
-              "h-1.5 w-7 rounded-full transition-all",
-              band ? TONE_BG[band.tone] : "bg-foreground/15 hover:bg-foreground/30",
-              current && "outline-2 outline-offset-2 outline-foreground/60",
-            )}
-          />
-        );
-      })}
-      <button
-        type="button"
-        onClick={() => goTo({ kind: "summary" })}
-        disabled={pending}
-        aria-current={view.kind === "summary" ? "step" : undefined}
-        className={cn(
-          "ml-2 font-mono text-[0.68rem] tracking-wide text-muted-foreground uppercase hover:text-foreground",
-          view.kind === "summary" && "text-foreground",
-        )}
-      >
-        Summary
-      </button>
-    </nav>
+  const states: SegmentState[] = items.map((it, i) =>
+    i === index ? "current" : results.get(it.activityId)?.length ? "done" : "todo",
+  );
+  const top = (
+    <>
+      <FocusBar exit={{ href: exitLink.href, label: exitLabel }} segments={states} />
+      {title ? <h1 className="text-sm font-semibold text-muted-foreground">{title}</h1> : null}
+    </>
+  );
+  const jump = (
+    <QuestionJump
+      states={states}
+      disabled={pending}
+      onSelect={(i) => goTo({ kind: "question", index: i })}
+      labelFor={(i) => {
+        const last = latest(results.get(items[i]!.activityId));
+        return `Question ${i + 1}${last ? `, ${scoreBand(last.score).label}` : ", not answered"}`;
+      }}
+      end={{
+        label: "Summary",
+        current: view.kind === "summary",
+        onSelect: () => goTo({ kind: "summary" }),
+      }}
+    />
   );
 
   if (view.kind === "summary" || !item) {
     const concepts = summarizeByConcept(items, results);
     const answered = items.filter((it) => results.get(it.activityId)?.length).length;
     return (
-      <div className="space-y-10">
-        {progress}
+      <div className={cn(FOCUS_COLUMN, "space-y-8")}>
+        {top}
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
           Summary
         </h2>
@@ -175,39 +171,36 @@ export function QuizRunner({
           total={items.length}
           onReview={() => goTo({ kind: "question", index: 0 })}
         />
+        {jump}
       </div>
     );
   }
 
   return (
-    <div className="space-y-10">
-      {progress}
+    <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+      {top}
       <article
         key={item.activityId}
         aria-labelledby="question-heading"
-        className="reveal relative space-y-6"
+        className="reveal space-y-6"
       >
-        <span className="marginalia top-1.5" aria-hidden>
-          Q{index + 1}
-        </span>
-        <header className="space-y-2">
-          <p className="font-mono text-xs tracking-wide text-margin uppercase">
-            {KIND_LABEL[item.kind]}
-            <span className="text-muted-foreground normal-case">
-              {" "}
-              · {index + 1} of {items.length} · {item.conceptNames.map((c) => c.name).join(", ")}
-            </span>
-            {item.beyondSource ? (
-              <span className="ml-2 rounded-full border border-status-action/40 px-2 py-px text-[0.65rem] text-status-action">
-                Beyond source
-              </span>
-            ) : null}
-          </p>
+        <header className="space-y-4">
+          <QuestionMeta
+            concepts={item.conceptNames.map((c) => c.name)}
+            detail={KIND_LABEL[item.kind]}
+            aside={
+              item.beyondSource ? (
+                <span className="rounded-full bg-status-action/10 px-2.5 py-1 font-semibold text-status-action">
+                  Beyond source
+                </span>
+              ) : null
+            }
+          />
           <h2 id="question-heading" ref={headingRef} tabIndex={-1} className="sr-only">
             Question {index + 1} of {items.length}
           </h2>
           {inWorkspace ? null : (
-            <div className="font-display text-2xl leading-snug tracking-[-0.015em]">
+            <div className={PROMPT_TEXT}>
               <RichTextView value={item.rich.prompt} />
             </div>
           )}
@@ -215,11 +208,14 @@ export function QuizRunner({
         </header>
 
         {shown ? (
-          <div aria-live="polite" className="space-y-8 border-t border-border pt-6">
+          <div
+            aria-live="polite"
+            className="space-y-6 rounded-xl border border-border bg-card p-5 sm:p-6"
+          >
             <AttemptResultView item={item} result={shown} tryNumber={itemResults.length} />
             <div className="flex flex-wrap items-center gap-3">
-              <Button ref={nextRef} type="button" size="lg" onClick={goNext} className="px-4">
-                {isLast ? "See the summary" : "Next question"}
+              <Button ref={nextRef} type="button" size="lg" onClick={goNext}>
+                {isLast ? "See the summary" : "Next"}
                 <span className="kbd ml-1 border-primary-foreground/30 bg-transparent text-primary-foreground/80">
                   Enter
                 </span>
@@ -256,6 +252,7 @@ export function QuizRunner({
           />
         )}
       </article>
+      <div className="border-t border-border pt-5">{jump}</div>
     </div>
   );
 }

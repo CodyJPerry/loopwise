@@ -7,7 +7,7 @@ import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { QuestionItem, RichAttemptResult } from "@/lib/quiz";
 
-const caption = "font-mono text-[0.68rem] tracking-[0.12em] text-muted-foreground uppercase";
+const caption = "text-[0.8125rem] font-bold";
 
 /** The program the learner reads, with how many lines it prints. Shown before and after answering. */
 export function PredictProgram({ item }: { item: Pick<QuestionItem, "predict" | "rich"> }) {
@@ -17,7 +17,7 @@ export function PredictProgram({ item }: { item: Pick<QuestionItem, "predict" | 
     <figure className="space-y-1.5">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4">
         <span className={caption}>The program</span>
-        <span className="font-mono text-[0.72rem] text-muted-foreground">
+        <span className="text-[0.8125rem] text-muted-foreground">
           prints {plural(predict.lineCount, "line")}
         </span>
       </figcaption>
@@ -57,24 +57,29 @@ export function PredictAnswer({
   const typed = countPrintedLines(value);
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-sm text-muted-foreground italic">
+      <label htmlFor={id} className="mb-2 block text-sm font-semibold">
         Exact output, one line per printed line{" "}
-        <span className="not-italic">(prints {plural(lineCount, "line")})</span>
+        <span className="font-medium text-muted-foreground">
+          (prints {plural(lineCount, "line")})
+        </span>
       </label>
-      <div className="overflow-hidden rounded-md border border-input bg-card/60 focus-within:border-foreground/50 focus-within:ring-2 focus-within:ring-ring/30">
+      <div className="overflow-hidden rounded-[0.875rem] border-[1.5px] border-input bg-card focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/20">
         <p
           aria-hidden
-          className="border-b border-dashed border-border px-3 py-1.5 font-mono text-[0.7rem] text-muted-foreground select-none"
+          className="border-b border-border bg-muted px-3 py-1.5 font-mono text-[0.75rem] text-muted-foreground select-none"
         >
-          <span className="text-margin">$</span> {PREDICT_RUN_COMMAND[language]}
+          <span className="text-primary">$</span> {PREDICT_RUN_COMMAND[language]}
         </p>
-        <div className="flex font-mono text-[0.88rem] leading-6">
+        <div className="flex font-mono text-[0.9375rem] leading-6">
           <ol
             aria-hidden
-            className="shrink-0 border-r border-border py-2.5 pr-2 pl-3 text-right text-muted-foreground/70 select-none"
+            className="shrink-0 bg-muted py-3 pr-2.5 pl-3 text-right text-ink-muted select-none"
           >
             {Array.from({ length: rows }, (_, i) => (
-              <li key={i} className={cn("h-6 tabular-nums", i >= lineCount && "text-margin")}>
+              <li
+                key={i}
+                className={cn("h-6 tabular-nums", i >= lineCount && "text-status-action")}
+              >
                 {i < lineCount ? i + 1 : "+"}
               </li>
             ))}
@@ -94,14 +99,14 @@ export function PredictAnswer({
             readOnly={readOnly}
             aria-invalid={invalid ? true : undefined}
             aria-describedby={describedBy}
-            className="min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3 py-2.5 whitespace-pre outline-none"
+            className="min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3.5 py-3 whitespace-pre outline-none"
           />
         </div>
       </div>
       <p
         id={describedBy}
         className={cn(
-          "mt-1 flex justify-between gap-4 font-mono text-[0.7rem] tracking-wide",
+          "mt-1.5 flex justify-between gap-4 text-xs",
           invalid ? "text-destructive" : "text-muted-foreground",
         )}
       >
@@ -123,8 +128,8 @@ const STATUS_TEXT = {
 
 /** One line as typed or printed: whitespace kept visible, a blank line named. */
 function Line({ text }: { text: string | null }) {
-  if (text === null) return <span className="text-muted-foreground/70 italic">no line</span>;
-  if (text === "") return <span className="text-muted-foreground/70 italic">blank line</span>;
+  if (text === null) return <span className="font-sans text-ink-muted">no line</span>;
+  if (text === "") return <span className="font-sans text-ink-muted">blank line</span>;
   return <span className="whitespace-pre">{text}</span>;
 }
 
@@ -140,20 +145,20 @@ export function PredictComparison({ result }: { result: RichAttemptResult }) {
         <p className={caption}>Your output against the real one</p>
         <p
           className={cn(
-            "font-display text-lg italic",
-            exact ? "text-status-ready" : "text-status-failed",
+            "text-[0.9375rem] font-bold",
+            exact ? "text-status-ready" : "text-status-busy",
           )}
         >
           {details.matched} of {plural(details.total, "line")} match
         </p>
       </div>
-      <div className="overflow-x-auto rounded-md border border-border bg-card/60">
+      <div className="overflow-x-auto rounded-[0.875rem] border border-border bg-background">
         <table className="w-full border-collapse font-mono text-[0.82rem]">
           <caption className="sr-only">
             Line by line: what you typed and what the program prints
           </caption>
           <thead>
-            <tr className="border-b border-border text-left font-mono text-[0.65rem] tracking-[0.12em] text-muted-foreground uppercase">
+            <tr className="border-b border-border text-left font-sans text-xs text-muted-foreground">
               <th scope="col" className="w-8 py-2 pr-1 pl-3 font-normal">
                 <span className="sr-only">Line</span>#
               </th>
@@ -174,7 +179,7 @@ export function PredictComparison({ result }: { result: RichAttemptResult }) {
                 key={row.number}
                 className={cn(
                   "border-b border-border/60 align-top last:border-b-0",
-                  row.status !== "match" && "bg-status-failed/[0.045]",
+                  row.status !== "match" && "bg-status-busy/5",
                 )}
               >
                 <td className="py-1.5 pr-1 pl-3 text-muted-foreground tabular-nums">
@@ -183,7 +188,7 @@ export function PredictComparison({ result }: { result: RichAttemptResult }) {
                 <td
                   className={cn(
                     "px-3 py-1.5",
-                    row.status !== "match" && row.got !== null && "text-status-failed",
+                    row.status !== "match" && row.got !== null && "text-status-busy",
                   )}
                 >
                   <Line text={row.got} />
@@ -193,8 +198,8 @@ export function PredictComparison({ result }: { result: RichAttemptResult }) {
                 </td>
                 <td
                   className={cn(
-                    "py-1.5 pr-3 pl-1 text-right text-[0.68rem] tracking-wide whitespace-nowrap uppercase",
-                    row.status === "match" ? "text-status-ready" : "text-status-failed",
+                    "py-1.5 pr-3 pl-1 text-right font-sans text-xs font-semibold whitespace-nowrap",
+                    row.status === "match" ? "text-status-ready" : "text-status-busy",
                   )}
                 >
                   <span aria-hidden className="mr-1">

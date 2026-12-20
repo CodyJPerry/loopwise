@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs, topicCrumbs } from "@/components/breadcrumbs";
+import { topicCrumbs } from "@/components/breadcrumbs";
+import { ExitBar, FOCUS_COLUMN, WaitingCard } from "@/components/quiz/focus";
+import { cn } from "@/lib/utils";
 import { LiveRefresh } from "@/components/live-refresh";
 import { LockedNotice, isLockedError } from "@/components/module/locked-notice";
 import { QuizRunner } from "@/components/quiz/quiz-runner";
@@ -63,64 +65,45 @@ export default async function PracticeSetPage(props: PracticePageProps) {
   const { set, items } = loaded.view;
   const status = set.status === "generating" ? await getTopicStatus(topic.id) : null;
 
-  return (
-    <div className="space-y-12">
-      {status ? <LiveRefresh initial={status} /> : null}
-      <Breadcrumbs
-        items={[
-          ...topicCrumbs(topic),
-          { label: `Module ${set.modulePosition}`, href: moduleHref },
-          { label: set.reason === "prescription" ? "Prescribed practice" : "Practice" },
-        ]}
-      />
+  const title = `${REASON_LABEL[set.reason]}: ${set.concepts.map((c) => c.name).join(", ")}`;
+  const exit = { href: `${moduleHref}#section-2`, label: "Back to the module" };
 
-      <header className="reveal relative space-y-3">
-        <span className="marginalia top-1" aria-hidden>
-          M{set.modulePosition}
-        </span>
-        <p className="font-mono text-xs tracking-wide text-margin uppercase">
-          {REASON_LABEL[set.reason]}
-        </p>
-        <h1 className="font-display text-4xl leading-[1.08] tracking-[-0.025em] text-balance">
-          {set.concepts.map((c) => c.name).join(", ")}
+  if (set.status === "ready" && items.length > 0) {
+    return (
+      <QuizRunner
+        rules={challengeRules()}
+        topicId={topic.id}
+        moduleId={moduleId}
+        items={richLearnerItems(items, { fallbackLang: topicCodeLang(topic) })}
+        exit={exit}
+        title={title}
+        exitLabel="Exit practice"
+      />
+    );
+  }
+
+  return (
+    <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+      {status ? <LiveRefresh initial={status} /> : null}
+      <ExitBar exit={{ href: exit.href, label: "Exit practice" }} />
+      <header className="space-y-2">
+        <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-balance">
+          {title}
         </h1>
-        <p className="max-w-prose border-l-2 border-margin/50 pl-4 text-lg text-muted-foreground italic">
+        <p className="max-w-prose text-muted-foreground">
           {set.reason === "prescription"
             ? "Prescribed after a Not Yet: write a fresh answer on each concept before the retake."
             : "Fresh questions on the concepts that are not ready yet. Explain them in your own words."}
         </p>
       </header>
-
-      {set.status === "ready" && items.length > 0 ? (
-        <QuizRunner
-          rules={challengeRules()}
-          topicId={topic.id}
-          moduleId={moduleId}
-          items={richLearnerItems(items, { fallbackLang: topicCodeLang(topic) })}
-          exit={{ href: `${moduleHref}#section-2`, label: "Back to the module" }}
-        />
-      ) : set.status === "generating" ? (
-        <div
-          role="status"
-          className="space-y-2 rounded-md border border-border bg-card/60 px-5 py-6"
-        >
-          <p className="flex items-center gap-3 font-display text-xl italic">
-            <span aria-hidden className="size-2 animate-pulse rounded-full bg-status-busy" />
-            Writing fresh questions...
-          </p>
-          <p className="text-muted-foreground">
-            About a minute. This page updates itself when they are ready.
-          </p>
-        </div>
+      {set.status === "generating" ? (
+        <WaitingCard title="Writing fresh questions...">
+          About a minute. This page updates itself when they are ready.
+        </WaitingCard>
       ) : (
-        <div role="alert" className="space-y-3">
-          <p className="text-lg text-destructive italic">
-            {set.error ?? "This practice set has no questions."}
-          </p>
-          <Link
-            href={`${moduleHref}#section-2`}
-            className="underline decoration-margin underline-offset-4"
-          >
+        <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-5">
+          <p className="text-[0.9375rem]">{set.error ?? "This practice set has no questions."}</p>
+          <Link href={exit.href} className="text-sm font-semibold text-primary hover:underline">
             Back to the module to ask for another set
           </Link>
         </div>

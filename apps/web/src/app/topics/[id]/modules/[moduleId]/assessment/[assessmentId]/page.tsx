@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs, topicCrumbs } from "@/components/breadcrumbs";
 import { AssessmentRunner, type SealedItem } from "@/components/assessment/assessment-runner";
 import { OutcomeView } from "@/components/assessment/outcome-view";
 import { LiveRefresh } from "@/components/live-refresh";
+import { ExitBar, FOCUS_COLUMN, WaitingCard } from "@/components/quiz/focus";
 import { getConfig } from "@/config";
 import { challengeRules } from "@/lib/challenge-rules";
+import { cn } from "@/lib/utils";
 import { ServiceError } from "@/server/errors";
 import { richItem, richResult, topicCodeLang, type RichOptions } from "@/server/highlight";
 import { getAssessment, type AssessmentView } from "@/server/services/assessments";
@@ -72,33 +73,34 @@ export default async function AssessmentPage(props: AssessmentPageProps) {
   const submitted = view.outcome !== undefined;
   const rich: RichOptions = { fallbackLang: topicCodeLang(topic) };
 
-  return (
-    <div className="space-y-12">
-      {status ? <LiveRefresh initial={status} /> : null}
-      <Breadcrumbs
-        items={[
-          ...topicCrumbs(topic),
-          { label: `Module ${mod?.position ?? ""}`.trim(), href: moduleHref },
-          { label: `Assessment ${view.attemptNumber}` },
-        ]}
-      />
+  const title = mod
+    ? `Module ${mod.position} assessment, attempt ${view.attemptNumber}`
+    : `Assessment, attempt ${view.attemptNumber}`;
+  const exit = { href: `${moduleHref}#section-3`, label: "Exit assessment" };
 
-      <header className="reveal relative space-y-3">
-        <span className="marginalia top-1" aria-hidden>
-          M{mod?.position ?? ""}
-        </span>
-        <p className="font-mono text-xs tracking-wide text-margin uppercase">
-          Assessment · attempt {view.attemptNumber}
-        </p>
-        <h1 className="font-display text-4xl leading-[1.08] tracking-[-0.025em] text-balance sm:text-5xl">
+  if (!submitted && view.status === "in_progress") {
+    return (
+      <AssessmentRunner
+        rules={challengeRules()}
+        topicId={topic.id}
+        moduleId={moduleId}
+        assessmentId={view.id}
+        items={seal(view, rich)}
+        title={`${title}: ${mod?.title ?? ""}`}
+        exit={exit}
+      />
+    );
+  }
+
+  return (
+    <div className={cn(FOCUS_COLUMN, "space-y-6")}>
+      {status ? <LiveRefresh initial={status} /> : null}
+      <ExitBar exit={submitted ? { href: moduleHref, label: "Back to the module" } : exit} />
+      <header className="space-y-1">
+        <p className="text-sm font-semibold text-muted-foreground">{title}</p>
+        <h1 className="text-[2rem] leading-[1.1] font-extrabold tracking-[-0.035em] text-balance">
           {mod?.title ?? "Assessment"}
         </h1>
-        {view.status === "in_progress" ? (
-          <p className="max-w-prose border-l-2 border-margin/50 pl-4 text-lg text-muted-foreground italic">
-            Answer from memory, in your own words. Each answer is saved as you go; scores and model
-            answers stay sealed until you hand in.
-          </p>
-        ) : null}
       </header>
 
       {submitted && view.outcome ? (
@@ -124,33 +126,18 @@ export default async function AssessmentPage(props: AssessmentPageProps) {
               : null
           }
         />
-      ) : view.status === "in_progress" ? (
-        <AssessmentRunner
-          rules={challengeRules()}
-          topicId={topic.id}
-          moduleId={moduleId}
-          assessmentId={view.id}
-          items={seal(view, rich)}
-        />
       ) : view.status === "generating" ? (
-        <div
-          role="status"
-          className="space-y-2 rounded-md border border-border bg-card/60 px-5 py-6"
-        >
-          <p className="flex items-center gap-3 font-display text-xl italic">
-            <span aria-hidden className="size-2 animate-pulse rounded-full bg-status-busy" />
-            Writing questions you have not seen before...
-          </p>
-          <p className="text-muted-foreground">
-            This takes a minute or two. The page opens the first question when they are ready.
-          </p>
-        </div>
+        <WaitingCard title="Writing questions you have not seen before...">
+          This takes a minute or two. The page opens the first question when they are ready.
+        </WaitingCard>
       ) : (
-        <div role="alert" className="space-y-3">
-          <p className="text-lg italic">This assessment could not be written. {view.error ?? ""}</p>
+        <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-5">
+          <p className="text-[0.9375rem]">
+            This assessment could not be written. {view.error ?? ""}
+          </p>
           <Link
             href={`${moduleHref}#section-3`}
-            className="underline decoration-margin underline-offset-4"
+            className="text-sm font-semibold text-primary hover:underline"
           >
             Back to the module to start it again
           </Link>

@@ -5,17 +5,24 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-display);
-  --font-display: var(--font-display);
+  /* One family for headings and body (Plus Jakarta Sans); headings get weight, not a new face. */
+  --font-heading: var(--font-sans);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
-  --color-margin: var(--margin);
-  --color-paper: var(--paper);
   --color-status-idle: var(--status-idle);
   --color-status-busy: var(--status-busy);
   --color-status-action: var(--status-action);
   --color-status-ready: var(--status-ready);
   --color-status-failed: var(--status-failed);
+  --color-teal-soft: var(--teal-soft);
+  --color-teal-mid: var(--teal-mid);
+  --color-teal-ink: var(--teal-ink);
+  --color-primary-hover: var(--primary-hover);
+  --color-locked: var(--locked);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-panel: var(--ink-panel);
+  --color-ink-panel-foreground: var(--ink-panel-foreground);
+  --color-ink-panel-muted: var(--ink-panel-muted);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -50,63 +57,78 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  /* Coach cards: 18 px (xl) and 20 px (2xl), fixed rather than multiples of --radius. */
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.25rem;
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 /*
-  Notebook palette: warm paper, blue-black ink, one red margin rule.
-  The red is decoration only (margin line, focus ring); actions use ink.
+  Daily coach palette: off-white page, near-black ink, one teal accent. Teal is the only action
+  colour; light teal marks the current place (active nav pill, soft fills); dashed --locked
+  outlines mark what is locked or later. The shadcn variable names are kept, so every ui/*
+  component follows.
 */
 :root {
-  --paper: oklch(0.972 0.013 84);
-  --background: var(--paper);
-  --foreground: oklch(0.25 0.025 262);
-  --card: oklch(0.986 0.009 84);
+  --background: #fbfbf9;
+  --foreground: #17201e;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.28 0.035 262);
-  --primary-foreground: oklch(0.975 0.01 84);
-  --secondary: oklch(0.935 0.017 82);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.942 0.015 82);
-  --muted-foreground: oklch(0.5 0.022 66);
-  --accent: oklch(0.935 0.017 82);
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --primary-hover: #115e59;
+  --secondary: #e8f1ef;
+  --secondary-foreground: #0f5e57;
+  --muted: #f3f6f5;
+  --muted-foreground: #47524f;
+  --accent: #e8f1ef;
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.52 0.17 27);
-  --border: oklch(0.875 0.02 80);
-  --input: oklch(0.84 0.022 78);
-  --ring: oklch(0.6 0.14 27);
-  --margin: oklch(0.66 0.14 24);
-  --status-idle: oklch(0.55 0.015 70);
-  --status-busy: oklch(0.6 0.12 72);
-  --status-action: oklch(0.55 0.14 50);
-  --status-ready: oklch(0.5 0.09 150);
-  --status-failed: oklch(0.52 0.17 27);
-  /* Code: ink on the cream card, with terracotta, sage, slate and ochre as pencil accents. */
-  --shiki-foreground: oklch(0.27 0.025 262);
+  --destructive: #b42318;
+  --border: #e3e8e6;
+  --input: #e3e8e6;
+  --ring: #0f766e;
+  /* Coach extras. */
+  --teal-soft: #e8f1ef;
+  --teal-mid: #5fb8aa;
+  --teal-ink: #0f5e57;
+  --locked: #c9d3d0;
+  --ink-muted: #5e6966;
+  --ink-panel: #17201e;
+  --ink-panel-foreground: #f3f6f5;
+  --ink-panel-muted: #b5c2be;
+  /* Status: words always come with the colour (see components/coach/status-pill.tsx). */
+  --status-idle: #5e6966;
+  --status-busy: #a15c07;
+  --status-action: #b4470c;
+  --status-ready: #0f766e;
+  --status-failed: #b42318;
+  /*
+    Code: ink on the white card, teal keywords, with amber, rust, slate and plum as the other
+    accents. Every token is at least 4.5:1 on the card and on --muted (lowest: comment, 4.66).
+  */
+  --shiki-foreground: #17201e;
   --shiki-background: var(--card);
-  --shiki-token-keyword: oklch(0.5 0.13 32);
-  --shiki-token-string: oklch(0.47 0.085 148);
-  --shiki-token-string-expression: oklch(0.47 0.085 148);
-  --shiki-token-constant: oklch(0.52 0.11 68);
-  --shiki-token-function: oklch(0.42 0.085 250);
-  --shiki-token-parameter: oklch(0.38 0.05 290);
-  --shiki-token-punctuation: oklch(0.5 0.02 262);
-  --shiki-token-comment: oklch(0.58 0.02 70);
-  --shiki-token-link: oklch(0.45 0.09 240);
-  --shiki-token-inserted: oklch(0.47 0.085 148);
-  --shiki-token-deleted: oklch(0.52 0.17 27);
-  --shiki-token-changed: oklch(0.52 0.11 68);
-  --chart-1: oklch(0.5 0.09 150);
-  --chart-2: oklch(0.6 0.12 72);
-  --chart-3: oklch(0.45 0.06 262);
-  --chart-4: oklch(0.55 0.14 50);
-  --chart-5: oklch(0.52 0.17 27);
-  --radius: 0.375rem;
+  --shiki-token-keyword: #0f766e;
+  --shiki-token-string: #8a5a00;
+  --shiki-token-string-expression: #8a5a00;
+  --shiki-token-constant: #b4470c;
+  --shiki-token-function: #2f5d8a;
+  --shiki-token-parameter: #6a4c93;
+  --shiki-token-punctuation: #5e6966;
+  --shiki-token-comment: #66716d;
+  --shiki-token-link: #0f766e;
+  --shiki-token-inserted: #0f766e;
+  --shiki-token-deleted: #b42318;
+  --shiki-token-changed: #8a5a00;
+  --chart-1: #0f766e;
+  --chart-2: #5fb8aa;
+  --chart-3: #3e5a55;
+  --chart-4: #a15c07;
+  --chart-5: #b42318;
+  --radius: 0.75rem;
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
@@ -118,45 +140,57 @@
 }
 
 .dark {
-  --paper: oklch(0.2 0.015 262);
-  --background: var(--paper);
-  --foreground: oklch(0.92 0.015 84);
-  --card: oklch(0.235 0.017 262);
+  /*
+    The Coach palette at night: near-black green page, a lifted card, bright teal for action.
+    Not toggled anywhere yet; it follows the shadcn `dark` class. All text tokens are at least
+    4.5:1 on the card and the page; button text on --primary is 9.18:1.
+  */
+  --background: #0f1614;
+  --foreground: #e8eeec;
+  --card: #17201e;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.92 0.015 84);
-  --primary-foreground: oklch(0.22 0.02 262);
-  --secondary: oklch(0.28 0.018 262);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.27 0.017 262);
-  --muted-foreground: oklch(0.7 0.02 80);
-  --accent: oklch(0.28 0.018 262);
+  --primary: #2dd4bf;
+  --primary-foreground: #04201c;
+  --primary-hover: #5eead4;
+  --secondary: #173a35;
+  --secondary-foreground: #99f6e4;
+  --muted: #1e2a27;
+  --muted-foreground: #a9b6b2;
+  --accent: #173a35;
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.68 0.16 27);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 16%);
-  --ring: oklch(0.68 0.14 27);
-  --margin: oklch(0.6 0.13 24);
-  --status-idle: oklch(0.7 0.015 80);
-  --status-busy: oklch(0.78 0.12 80);
-  --status-action: oklch(0.74 0.13 55);
-  --status-ready: oklch(0.74 0.11 150);
-  --status-failed: oklch(0.7 0.16 27);
-  --shiki-foreground: oklch(0.9 0.015 84);
+  --destructive: #f87171;
+  --border: #2a3633;
+  --input: #34423f;
+  --ring: #5eead4;
+  --teal-soft: #173a35;
+  --teal-mid: #3e8f84;
+  --teal-ink: #99f6e4;
+  --locked: #3a4744;
+  --ink-muted: #93a19d;
+  --ink-panel: #1e2a27;
+  --ink-panel-foreground: #f3f6f5;
+  --ink-panel-muted: #b5c2be;
+  --status-idle: #a9b6b2;
+  --status-busy: #f5b84a;
+  --status-action: #fb923c;
+  --status-ready: #5eead4;
+  --status-failed: #f87171;
+  --shiki-foreground: #e8eeec;
   --shiki-background: var(--card);
-  --shiki-token-keyword: oklch(0.74 0.12 35);
-  --shiki-token-string: oklch(0.78 0.09 148);
-  --shiki-token-string-expression: oklch(0.78 0.09 148);
-  --shiki-token-constant: oklch(0.8 0.11 75);
-  --shiki-token-function: oklch(0.78 0.08 245);
-  --shiki-token-parameter: oklch(0.8 0.05 290);
-  --shiki-token-punctuation: oklch(0.72 0.02 80);
-  --shiki-token-comment: oklch(0.62 0.02 80);
-  --shiki-token-link: oklch(0.78 0.08 240);
-  --shiki-token-inserted: oklch(0.78 0.09 148);
-  --shiki-token-deleted: oklch(0.7 0.16 27);
-  --shiki-token-changed: oklch(0.8 0.11 75);
+  --shiki-token-keyword: #5eead4;
+  --shiki-token-string: #f5c27a;
+  --shiki-token-string-expression: #f5c27a;
+  --shiki-token-constant: #fdba74;
+  --shiki-token-function: #93c5fd;
+  --shiki-token-parameter: #c4b5fd;
+  --shiki-token-punctuation: #a9b6b2;
+  --shiki-token-comment: #8d9b97;
+  --shiki-token-link: #5eead4;
+  --shiki-token-inserted: #5eead4;
+  --shiki-token-deleted: #fca5a5;
+  --shiki-token-changed: #f5c27a;
 }
 
 @layer base {
@@ -171,22 +205,12 @@
   }
   body {
     @apply min-h-dvh bg-background text-foreground;
-    font-size: 1.0625rem;
+    font-size: 1rem;
     line-height: 1.6;
-    font-feature-settings: "kern", "liga", "onum";
-  }
-  /* Faint paper grain so the page reads as paper, not a flat panel. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.35;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.3 0 0 0 0 0.2 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    font-feature-settings: "kern", "liga";
   }
   ::selection {
-    background: color-mix(in oklch, var(--margin) 22%, transparent);
+    background: color-mix(in oklch, var(--primary) 18%, transparent);
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -195,46 +219,6 @@
 }
 
 @layer components {
-  /*
-    The notebook page: a centered reading column with a red margin rule.
-    Children marked .marginalia hang to the left of the rule.
-  */
-  .notebook {
-    --gutter: 3.25rem;
-    position: relative;
-    margin-inline: auto;
-    width: 100%;
-    max-width: calc(44rem + var(--gutter));
-    padding-left: var(--gutter);
-    padding-right: 1.25rem;
-  }
-  .notebook::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--gutter) - 1.25rem);
-    width: 1px;
-    background: var(--margin);
-    opacity: 0.55;
-  }
-  .marginalia {
-    position: absolute;
-    left: calc(-1 * var(--gutter));
-    width: calc(var(--gutter) - 1.75rem);
-    text-align: right;
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    letter-spacing: 0.02em;
-    color: var(--margin);
-    line-height: inherit;
-  }
-  @media (max-width: 40rem) {
-    .notebook {
-      --gutter: 2.25rem;
-    }
-  }
-
   .kbd {
     display: inline-flex;
     min-width: 1.25rem;
@@ -274,14 +258,12 @@
   }
 }
 
-/* Reader: the passage a citation points at gets a highlighter band and a stronger margin mark. */
 /*
-  Code challenge worksheet: a sheet taped into the notebook. Below lg it sits in the column and
-  stacks brief, editor, work. From lg it breaks out of the 44rem column to a wide split pane.
+  Code challenge workspace: one card. Below lg it stacks brief, editor, work. From lg it breaks
+  out of the main column to a wide split pane.
 */
 .challenge-sheet {
   position: relative;
-  padding-top: 0.6rem;
 }
 .challenge-grid {
   display: grid;
@@ -298,17 +280,6 @@
 }
 .challenge-work {
   grid-area: work;
-}
-.challenge-tape {
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  width: 4.5rem;
-  height: 1.25rem;
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--status-busy) 22%, transparent);
-  box-shadow: 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
-  pointer-events: none;
 }
 @media (min-width: 64rem) {
   .challenge-sheet {
@@ -331,38 +302,41 @@
 }
 
 /*
-  Mastery heatmap: one ink-blue ramp, light (weak) to dark (strong), validated as an ordinal ramp
-  on the paper (monotone lightness, every step gap >= 0.06, light end 2.04:1 against the paper).
-  Labels are ink on steps 1-2 and paper on 3-5, all at least 4.5:1. Never-answered cells are
-  hatched instead of filled, so "no score" never reads as "a low score".
+  Mastery heatmap: one teal ramp, light (weak) to dark (strong), validated as an ordinal ramp on
+  the page (monotone lightness, every step gap >= 0.06, light end 2.06:1 against the page).
+  Labels are ink on steps 1-2 and white on 3-5, all at least 4.5:1 (lowest: step 3, 4.67). The
+  label colours are literal, not tokens, so they hold in dark mode where --foreground is light.
+  Never-answered cells are hatched instead of filled, so "no score" never reads as "a low score".
 */
 :root {
-  --heat-1: oklch(0.75 0.05 262);
-  --heat-2: oklch(0.655 0.07 262);
-  --heat-3: oklch(0.55 0.085 262);
-  --heat-4: oklch(0.455 0.085 262);
-  --heat-5: oklch(0.36 0.075 262);
+  --heat-1: #6cc0b2;
+  --heat-2: #38a495;
+  --heat-3: #008374;
+  --heat-4: #00665a;
+  --heat-5: #004940;
   --heat-hatch: color-mix(in oklab, var(--foreground) 16%, transparent);
+  --heat-ink: #17201e;
+  --heat-light: #ffffff;
 }
 .heat-cell[data-step="1"] {
   background-color: var(--heat-1);
-  color: var(--foreground);
+  color: var(--heat-ink);
 }
 .heat-cell[data-step="2"] {
   background-color: var(--heat-2);
-  color: var(--foreground);
+  color: var(--heat-ink);
 }
 .heat-cell[data-step="3"] {
   background-color: var(--heat-3);
-  color: var(--paper);
+  color: var(--heat-light);
 }
 .heat-cell[data-step="4"] {
   background-color: var(--heat-4);
-  color: var(--paper);
+  color: var(--heat-light);
 }
 .heat-cell[data-step="5"] {
   background-color: var(--heat-5);
-  color: var(--paper);
+  color: var(--heat-light);
 }
 .heat-cell[data-step="none"] {
   background-color: var(--card);
@@ -376,38 +350,36 @@
   }
 }
 
+/* Reader: each passage is a card; the one a citation points at gets a teal left bar and a light teal fill. */
 .passage {
-  transition: background-color 600ms ease;
+  transition:
+    background-color 600ms ease,
+    box-shadow 600ms ease;
 }
 .passage:target,
 .passage[data-target] {
-  background: color-mix(in oklch, var(--status-busy) 16%, transparent);
-  box-shadow: inset 3px 0 0 var(--margin);
+  border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+  background: var(--teal-soft);
+  box-shadow: inset 4px 0 0 var(--primary);
 }
-/* Anchor label: an inline caption on small screens, hung in the margin left of the rule on wide ones. */
+.passage-text {
+  font-size: 1rem;
+  line-height: 1.7;
+}
+/* Anchor label: a small teal caption above the passage. */
 .passage-mark {
   display: inline-block;
-  margin-bottom: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  color: var(--margin);
-}
-@media (min-width: 64rem) {
-  .passage-mark {
-    position: absolute;
-    top: 1.35rem;
-    /* li is offset 1rem left of the column; the rule sits 1.25rem left of the column. */
-    right: calc(100% + 0.75rem);
-    max-width: 15rem;
-    margin: 0;
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  margin-bottom: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--primary);
 }
 .passage:target .passage-mark,
 .passage[data-target] .passage-mark {
-  font-weight: 500;
+  color: var(--teal-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .passage {
+    transition: none;
+  }
 }

@@ -9,7 +9,7 @@ export function FormMessage({ state, className }: { state: ActionState; classNam
     <p
       role={isError ? "alert" : "status"}
       className={cn(
-        "min-h-6 text-[0.95rem] italic",
+        "min-h-6 text-sm font-medium",
         isError ? "text-destructive" : "text-status-ready",
         className,
       )}
@@ -22,7 +22,7 @@ export function FormMessage({ state, className }: { state: ActionState; classNam
 export function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1.5 text-sm text-destructive italic">
+    <p id={id} className="mt-1.5 text-sm text-destructive">
       {message}
     </p>
   );

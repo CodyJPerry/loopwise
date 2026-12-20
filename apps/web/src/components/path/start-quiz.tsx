@@ -25,16 +25,16 @@ export function StartQuiz({ topicId, moduleId, quizStatus, itemCount }: StartQui
 
   if (quizStatus === "ready") {
     return (
-      <Link href={href} className={buttonVariants({ size: "sm", className: "px-3" })}>
+      <Link href={href} className={buttonVariants({ variant: "outline" })}>
         Start quiz
-        <span className="font-mono text-[0.65rem] opacity-70">{itemCount}</span>
+        <span className="text-xs font-medium opacity-75">{itemCount} questions</span>
       </Link>
     );
   }
 
   if (quizStatus === "generating") {
     return (
-      <span className="inline-flex items-center gap-2 font-mono text-xs tracking-wide text-status-busy">
+      <span className="inline-flex items-center gap-2 text-sm font-semibold text-status-busy">
         <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-current" />
         Writing the quiz...
       </span>
@@ -51,14 +51,7 @@ export function StartQuiz({ topicId, moduleId, quizStatus, itemCount }: StartQui
 
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
-      <Button
-        type="button"
-        size="sm"
-        variant={quizStatus === "failed" ? "outline" : "default"}
-        disabled={pending}
-        onClick={queueAndOpen}
-        className="px-3"
-      >
+      <Button type="button" variant="outline" disabled={pending} onClick={queueAndOpen}>
         {pending ? "Preparing..." : quizStatus === "failed" ? "Try the quiz again" : "Start quiz"}
       </Button>
       {state.status === "error" ? <FormMessage state={state} /> : null}

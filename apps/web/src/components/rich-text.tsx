@@ -111,7 +111,7 @@ export function RichTextView({ value, inline = false, className }: RichTextViewP
                 key={i}
                 role="heading"
                 aria-level={Math.min(block.level + 1, 6)}
-                className="font-display text-xl tracking-[-0.01em]"
+                className="text-lg font-bold tracking-[-0.01em]"
               >
                 <InlineRuns runs={block.inline} />
               </p>

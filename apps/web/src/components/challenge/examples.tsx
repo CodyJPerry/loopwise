@@ -22,9 +22,7 @@ function Value({
 }) {
   return (
     <div className="flex min-w-0 gap-3">
-      <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
-        {label}
-      </dt>
+      <dt className="w-16 shrink-0 text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="min-w-0 font-mono text-[0.8rem] break-words whitespace-pre-wrap">
         {formatValue(value, language)}
       </dd>
@@ -34,18 +32,14 @@ function Value({
 
 function Mark({ outcome }: { outcome: ExampleOutcome | undefined }) {
   if (!outcome) {
-    return (
-      <span className="font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
-        Not run
-      </span>
-    );
+    return <span className="text-xs font-semibold text-muted-foreground">Not run</span>;
   }
   return outcome.pass ? (
-    <span className="font-mono text-[0.66rem] tracking-wide text-status-ready uppercase">
+    <span className="text-xs font-semibold text-status-ready">
       <span aria-hidden>✓ </span>Passes
     </span>
   ) : (
-    <span className="font-mono text-[0.66rem] tracking-wide text-status-failed uppercase">
+    <span className="text-xs font-semibold text-status-busy">
       <span aria-hidden>✗ </span>Not Yet
     </span>
   );
@@ -57,14 +51,11 @@ export function Examples({ code, outcomes, stale }: ExamplesProps) {
   return (
     <section aria-labelledby="examples-heading" className="space-y-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h3
-          id="examples-heading"
-          className="font-mono text-xs tracking-wide text-muted-foreground uppercase"
-        >
+        <h3 id="examples-heading" className="text-[0.8125rem] font-bold text-foreground">
           Examples
         </h3>
         {outcomes && stale ? (
-          <p className="text-xs text-muted-foreground italic">Code changed since the last run</p>
+          <p className="text-xs text-muted-foreground">Code changed since the last run</p>
         ) : null}
       </div>
       <ol className="space-y-2.5">
@@ -76,22 +67,22 @@ export function Examples({ code, outcomes, stale }: ExamplesProps) {
             <li
               key={index}
               className={cn(
-                "rounded-md border bg-card/70 px-3.5 py-3 transition-colors",
+                "rounded-[0.875rem] border bg-background px-3.5 py-3 transition-colors motion-reduce:transition-none",
                 failed && !stale
-                  ? "border-status-failed/35"
+                  ? "border-status-busy/40"
                   : outcome?.pass && !stale
-                    ? "border-status-ready/40"
+                    ? "border-primary/40"
                     : "border-border",
                 stale && "opacity-80",
               )}
             >
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <p className="text-[0.95rem]">{example.name}</p>
+                <p className="text-[0.9375rem] font-semibold">{example.name}</p>
                 <Mark outcome={outcome} />
               </div>
               <dl className="space-y-1">
                 <div className="flex min-w-0 gap-3">
-                  <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
+                  <dt className="w-16 shrink-0 text-xs font-semibold text-muted-foreground">
                     {isStdout ? "Does" : "Calls"}
                   </dt>
                   <dd className="min-w-0 font-mono text-[0.8rem] break-words text-[var(--shiki-token-function)]">
@@ -100,7 +91,7 @@ export function Examples({ code, outcomes, stale }: ExamplesProps) {
                 </div>
                 {isStdout && Array.isArray(example.expected) ? (
                   <div className="flex min-w-0 gap-3">
-                    <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
+                    <dt className="w-16 shrink-0 text-xs font-semibold text-muted-foreground">
                       Prints
                     </dt>
                     <dd className="min-w-0 font-mono text-[0.8rem] break-words whitespace-pre-wrap">
@@ -115,7 +106,7 @@ export function Examples({ code, outcomes, stale }: ExamplesProps) {
                 ) : null}
                 {failed && error ? (
                   <div className="flex min-w-0 gap-3">
-                    <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-status-failed uppercase">
+                    <dt className="w-16 shrink-0 text-xs font-semibold text-status-failed">
                       Error
                     </dt>
                     <dd className="min-w-0 font-mono text-[0.8rem] break-words text-status-failed">
@@ -125,7 +116,7 @@ export function Examples({ code, outcomes, stale }: ExamplesProps) {
                 ) : null}
               </dl>
               {example.explain ? (
-                <p className="mt-2 text-sm text-muted-foreground italic">{example.explain}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{example.explain}</p>
               ) : null}
             </li>
           );

@@ -15,6 +15,8 @@ export type WhereState =
       total: number;
       step: NextStep;
       modules: StripModule[];
+      /** Concepts in the current module that meet the mastery rule, for the path row. */
+      readiness?: { ready: number; total: number };
     }
   | {
       kind: "blocked";
@@ -33,191 +35,159 @@ export type WhereState =
     }
   | { kind: "setup"; title: string; body: string; children: React.ReactNode };
 
-const TONE_DOT: Record<NextStep["tone"], string> = {
-  busy: "bg-status-busy",
-  action: "bg-status-action",
-  ready: "bg-status-ready",
-  idle: "bg-foreground/40",
-};
+/** Today's due reviews in this topic, if any. */
+export type WhereReview = { topicId: string; dueCount: number; estimatedMinutes: number };
 
-/** One tick per module: where the learner is in the whole path, at a glance. */
-function PathTicks({ modules, currentId }: { modules: StripModule[]; currentId?: string }) {
-  return (
-    <span aria-hidden className="flex items-center gap-1">
-      {modules.map((m) => (
-        <span
-          key={m.id}
-          className={cn(
-            "h-1.5 rounded-full",
-            m.id === currentId ? "w-6 bg-foreground" : "w-3",
-            m.id !== currentId &&
-              (m.state === "mastered"
-                ? "bg-status-ready"
-                : m.state === "open"
-                  ? "bg-foreground/45"
-                  : "bg-foreground/12"),
-          )}
-        />
-      ))}
-    </span>
-  );
-}
+const textLink = "font-semibold text-primary hover:text-primary-hover hover:underline";
 
-function Frame({ children, label }: { children: React.ReactNode; label: string }) {
+/** The Continue card: a teal kicker, one bold line, a muted detail and one primary button. */
+function Card({
+  kicker,
+  title,
+  detail,
+  action,
+  footer,
+  children,
+}: {
+  kicker: string;
+  title: string;
+  detail?: React.ReactNode;
+  action?: React.ReactNode;
+  footer?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <section
       aria-labelledby="where-heading"
-      className="reveal relative rounded-md border border-foreground/15 bg-card/80 px-5 pt-6 pb-6 shadow-[0_1px_0_rgb(0_0_0/0.03),0_12px_32px_-18px_rgb(30_30_40/0.35)] sm:px-7"
+      className="reveal rounded-xl border border-border bg-card p-5 shadow-[0_1px_2px_rgb(23_32_30/0.04)] sm:p-[1.375rem]"
       style={{ "--i": 1 } as React.CSSProperties}
     >
-      {/* A bookmark ribbon: this panel is where the notebook falls open. */}
-      <span
-        aria-hidden
-        className="absolute -top-1.5 right-7 h-10 w-4 bg-margin [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
-      />
-      <h2
-        id="where-heading"
-        className="mb-3 font-mono text-[0.7rem] tracking-[0.14em] text-margin uppercase"
-      >
-        {label}
-      </h2>
-      {children}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+        <div className="min-w-0 flex-1">
+          <p className="text-[0.8125rem] font-bold text-primary">{kicker}</p>
+          <h2
+            id="where-heading"
+            className="mt-1 text-[1.3125rem] leading-snug font-bold tracking-[-0.015em] text-balance"
+          >
+            {title}
+          </h2>
+          {detail ? <div className="mt-1 text-sm text-muted-foreground">{detail}</div> : null}
+        </div>
+        {action ? <div className="flex shrink-0 flex-wrap items-center gap-3">{action}</div> : null}
+      </div>
+      {children ? <div className="mt-5">{children}</div> : null}
+      {footer}
     </section>
   );
 }
 
-/** Today's due reviews in this topic, if any. */
-export type WhereReview = { topicId: string; dueCount: number; estimatedMinutes: number };
-
-/** A line under the main step: reviews due in this topic, linking to a topic-scoped session. */
+/** A footer line: reviews due in this topic, linking to a topic-scoped session. */
 function ReviewLine({ review }: { review: WhereReview | null | undefined }) {
   if (!review || review.dueCount === 0) return null;
   return (
-    <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-dashed border-border pt-4">
-      <span
-        aria-hidden
-        className="size-2 shrink-0 translate-y-[-1px] rounded-full bg-status-busy"
-      />
+    <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-4 text-sm">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-status-busy" />
       <span>{dueHeadline(review.dueCount, review.estimatedMinutes)}.</span>
-      <Link
-        href={reviewHref({ topicId: review.topicId })}
-        className="underline decoration-margin underline-offset-4 hover:decoration-2"
-      >
-        Review now →
+      <Link href={reviewHref({ topicId: review.topicId })} className={textLink}>
+        Review now
       </Link>
     </p>
   );
 }
 
-/** "Where am I and what do I do next?", answered first, under the topic title. */
-export function WhereYouAre({ state, review }: { state: WhereState; review?: WhereReview | null }) {
+const primaryButton = buttonVariants({ size: "lg" });
+
+/** "What do I do next in this topic?", answered first, under the topic title. */
+export function WhereYouAre({
+  state,
+  review,
+  topicTitle,
+}: {
+  state: WhereState;
+  review?: WhereReview | null;
+  topicTitle: string;
+}) {
   if (state.kind === "setup") {
     return (
-      <Frame label="Get started">
-        <p className="font-display text-3xl leading-tight tracking-[-0.02em]">{state.title}</p>
-        <p className="mt-2 max-w-prose text-muted-foreground">{state.body}</p>
-        <div className="mt-6">{state.children}</div>
-      </Frame>
+      <Card kicker="Get started" title={state.title} detail={state.body}>
+        {state.children}
+      </Card>
     );
   }
 
   if (state.kind === "mastered") {
     return (
-      <Frame label="Where you are">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-xs text-muted-foreground">
-            {state.total} of {state.total} modules mastered
-          </span>
-          <PathTicks modules={state.modules} />
-        </div>
-        <p className="mt-3 font-display text-3xl leading-tight tracking-[-0.02em] italic">
-          Every module mastered.
-        </p>
-        <p className="mt-2 max-w-prose text-muted-foreground">
-          Well done. What you learned stays mastered; revisit the weakest concepts now and then so
-          it stays easy to recall.
-        </p>
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Link
-            href={`/topics/${state.topicId}#mastery`}
-            className={buttonVariants({ size: "lg", className: "px-5" })}
-          >
-            Review your weakest concepts →
-          </Link>
-          <Link
-            href={`/topics/${state.topicId}/modules/${state.firstModuleId}`}
-            className="underline decoration-margin underline-offset-4"
-          >
-            Start again from module 1
-          </Link>
-        </div>
-        <ReviewLine review={review} />
-      </Frame>
+      <Card
+        kicker={`${state.total} of ${state.total} modules mastered`}
+        title="Every module mastered."
+        detail="What you learned stays mastered. Revisit the weakest concepts now and then so it stays easy to recall."
+        action={
+          <>
+            <Link href={`/topics/${state.topicId}#mastery`} className={primaryButton}>
+              Review your weakest concepts
+            </Link>
+            <Link
+              href={`/topics/${state.topicId}/modules/${state.firstModuleId}`}
+              className={cn(textLink, "text-sm")}
+            >
+              Start again from module 1
+            </Link>
+          </>
+        }
+        footer={<ReviewLine review={review} />}
+      />
     );
   }
 
   const { module, total } = state;
-  const moduleHref = state.kind === "module" ? null : state.href;
-  return (
-    <Frame label="Where you are">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="font-mono text-xs text-muted-foreground">
-          Module {module.position} of {total}
-        </span>
-        <PathTicks modules={state.modules} currentId={module.id} />
-      </div>
-      <p className="mt-3 font-display text-3xl leading-tight tracking-[-0.02em] text-balance sm:text-[2.1rem]">
-        {module.title}
-      </p>
-      <p className="mt-1.5 max-w-prose text-muted-foreground italic">{module.goal}</p>
+  const kicker = `Next in ${topicTitle}, module ${module.position} of ${total}`;
 
-      {state.kind === "module" ? (
-        <>
-          <p className="mt-4 flex items-baseline gap-2.5" aria-live="polite">
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 shrink-0 translate-y-[-1px] rounded-full",
-                TONE_DOT[state.step.tone],
-              )}
-            />
-            <span>{state.step.status}.</span>
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link
-              href={state.step.href}
-              className={buttonVariants({ size: "lg", className: "px-5" })}
-            >
-              {state.step.action} →
-            </Link>
-            {state.step.href.split("#")[0] !== state.moduleHref ? (
-              <Link
-                href={state.moduleHref}
-                className="underline decoration-margin underline-offset-4"
-              >
-                Module page
-              </Link>
-            ) : null}
-          </div>
-        </>
-      ) : (
-        <>
-          <ul className="mt-4 list-disc space-y-0.5 pl-5 text-muted-foreground marker:text-margin">
+  if (state.kind === "blocked") {
+    return (
+      <Card
+        kicker={kicker}
+        title={module.title}
+        detail={
+          <ul className="space-y-0.5">
             {state.reasons.map((r) => (
               <li key={r}>{r}.</li>
             ))}
           </ul>
-          <div className="mt-5">
-            <Link
-              href={moduleHref ?? "#"}
-              className={buttonVariants({ size: "lg", className: "px-5" })}
-            >
-              See what opens it →
-            </Link>
-          </div>
-        </>
-      )}
-      <ReviewLine review={review} />
-    </Frame>
+        }
+        action={
+          <Link href={state.href} className={primaryButton}>
+            See what opens it
+          </Link>
+        }
+        footer={<ReviewLine review={review} />}
+      />
+    );
+  }
+
+  const offModulePage = state.step.href.split("#")[0] !== state.moduleHref;
+  return (
+    <Card
+      kicker={kicker}
+      title={module.title}
+      detail={
+        <p aria-live="polite">
+          {state.step.status}.
+          {offModulePage ? (
+            <>
+              {" "}
+              <Link href={state.moduleHref} className={textLink}>
+                Module page
+              </Link>
+            </>
+          ) : null}
+        </p>
+      }
+      action={
+        <Link href={state.step.href} className={primaryButton}>
+          {state.step.action}
+        </Link>
+      }
+      footer={<ReviewLine review={review} />}
+    />
   );
 }

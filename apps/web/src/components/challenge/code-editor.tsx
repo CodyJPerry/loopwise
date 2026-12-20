@@ -43,7 +43,7 @@ export type CodeEditorProps = {
 
 const token = (name: string) => `var(--shiki-token-${name})`;
 
-const notebookHighlight = HighlightStyle.define([
+const coachHighlight = HighlightStyle.define([
   {
     tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword],
     color: token("keyword"),
@@ -66,8 +66,8 @@ const notebookHighlight = HighlightStyle.define([
   { tag: t.invalid, color: "var(--status-failed)" },
 ]);
 
-// The notebook surface: cream paper, ruled gutter, IBM Plex Mono, a terracotta caret.
-const notebookTheme = EditorView.theme({
+// The Coach surface: a white card, a muted gutter, IBM Plex Mono and a teal caret.
+const coachTheme = EditorView.theme({
   "&": {
     backgroundColor: "var(--card)",
     color: "var(--shiki-foreground)",
@@ -80,19 +80,19 @@ const notebookTheme = EditorView.theme({
     lineHeight: "1.65",
     overflow: "auto",
   },
-  ".cm-content": { padding: "0.9rem 0", caretColor: "var(--margin)" },
+  ".cm-content": { padding: "0.9rem 0", caretColor: "var(--primary)" },
   ".cm-line": { padding: "0 1rem 0 0.9rem" },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--margin)", borderLeftWidth: "2px" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--primary)", borderLeftWidth: "2px" },
   ".cm-gutters": {
     backgroundColor: "var(--muted)",
     color: "var(--muted-foreground)",
     border: "none",
-    borderRight: "1px solid color-mix(in oklab, var(--margin) 55%, transparent)",
+    borderRight: "1px solid var(--border)",
   },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.7rem 0 0.9rem", minWidth: "2.6rem" },
-  ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--margin) 5%, transparent)" },
+  ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--primary) 5%, transparent)" },
   ".cm-activeLineGutter": {
-    backgroundColor: "color-mix(in oklab, var(--margin) 10%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--primary) 10%, transparent)",
     color: "var(--foreground)",
   },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
@@ -165,8 +165,8 @@ export default function CodeEditor({
           // Tab indents; Escape then Tab (within 2 s) moves focus on, built into CodeMirror.
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           languageSupport(language),
-          syntaxHighlighting(notebookHighlight),
-          notebookTheme,
+          syntaxHighlighting(coachHighlight),
+          coachTheme,
           placeholder("Write your code here"),
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),

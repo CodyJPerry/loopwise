@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { Check, Circle, Lock } from "lucide-react";
+import { Check, Lock } from "lucide-react";
+import { StatusPill } from "@/components/coach/status-pill";
 import { formatDate, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { LearningPathView } from "@/server/services/generation";
-
-const STATE_LABEL = { locked: "Locked", open: "Open", mastered: "Mastered" } as const;
 
 function shortReason(reasons: string[]): string {
   if (reasons.length === 0) return "Locked";
@@ -12,102 +11,110 @@ function shortReason(reasons: string[]): string {
   return `${first}${rest.length ? ` (+${rest.length} more)` : ""}`;
 }
 
+/** Readiness of the current module, shown on its row ("0 of 3 ready"). */
+export type CurrentReadiness = { ready: number; total: number };
+
 /**
- * The path as a compact contents list: one row per module. Open and mastered rows link to the
- * module page; locked rows are muted plain text with their first reason. The current module is
- * marked "You are here".
+ * The path as a vertical list of cards, one per module. The current module is outlined in teal
+ * with a solid disc; other open and mastered modules link to their page; locked modules are a
+ * dashed card with a padlock and the first reason they are closed.
  */
-export function LearningPath({ path, currentId }: { path: LearningPathView; currentId?: string }) {
+export function LearningPath({
+  path,
+  currentId,
+  currentReadiness,
+}: {
+  path: LearningPathView;
+  currentId?: string;
+  currentReadiness?: CurrentReadiness | null;
+}) {
   return (
-    <ol className="border-y border-border">
+    <ol className="flex flex-col gap-2">
       {path.modules.map((mod) => {
         const locked = mod.state === "locked";
+        const mastered = mod.state === "mastered";
         const current = mod.id === currentId;
         const href = `/topics/${path.topicId}/modules/${mod.id}`;
-        const Icon = locked ? Lock : mod.state === "mastered" ? Check : Circle;
-        return (
-          <li
-            key={mod.id}
-            aria-current={current ? "step" : undefined}
+
+        const disc = (
+          <span
+            aria-hidden
             className={cn(
-              "relative border-b border-border last:border-b-0",
-              current && "bg-card/80",
+              "flex size-[1.875rem] shrink-0 items-center justify-center rounded-full text-[0.8125rem] font-bold tabular-nums",
+              current && "bg-primary text-primary-foreground",
+              mastered && "bg-teal-soft text-primary",
+              !current && !mastered && "border-[1.5px] border-locked font-semibold",
             )}
           >
-            <span
-              className={cn("marginalia top-3.5", current ? "text-margin" : locked && "opacity-50")}
-              aria-hidden
-            >
-              M{mod.position}
-            </span>
-            {current ? (
-              <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-margin" />
-            ) : null}
-            <div className="flex items-start gap-3 px-3 py-3">
-              <Icon
-                aria-hidden
-                strokeWidth={locked ? 1.75 : 2.25}
-                className={cn(
-                  "mt-1.5 size-3.5 shrink-0",
-                  locked && "text-muted-foreground/70",
-                  mod.state === "open" &&
-                    (current ? "fill-foreground text-foreground" : "text-foreground/60"),
-                  mod.state === "mastered" && "text-status-ready",
-                )}
-              />
-              <div className="min-w-0 flex-1">
-                <h3
-                  className={cn(
-                    "font-display text-lg leading-snug",
-                    locked && "text-muted-foreground",
-                  )}
-                >
-                  <span className="sr-only">Module {mod.position}: </span>
-                  {locked ? (
-                    mod.title
-                  ) : (
-                    <Link
-                      href={href}
-                      className="decoration-margin/70 decoration-1 underline-offset-4 hover:underline"
-                    >
-                      {mod.title}
-                    </Link>
-                  )}
-                  {current ? (
-                    <span className="block font-mono text-[0.65rem] tracking-[0.12em] text-margin uppercase sm:ml-2.5 sm:inline sm:align-middle">
-                      You are here
-                    </span>
-                  ) : null}
-                </h3>
-                <p className="text-sm text-muted-foreground">
-                  {locked ? (
-                    <span className="italic">{shortReason(mod.reasons)}</span>
-                  ) : mod.masteredAt ? (
-                    <>
-                      {plural(mod.concepts.length, "concept")} · mastered{" "}
-                      {formatDate(mod.masteredAt)}
-                    </>
-                  ) : (
-                    <>
-                      {plural(mod.concepts.length, "concept")} · {mod.goal}
-                    </>
-                  )}
-                </p>
-              </div>
+            {mastered ? <Check className="size-4" strokeWidth={2.5} /> : mod.position}
+          </span>
+        );
+
+        const detail = locked
+          ? shortReason(mod.reasons)
+          : mod.masteredAt
+            ? `${plural(mod.concepts.length, "concept")}, mastered ${formatDate(mod.masteredAt)}`
+            : `${plural(mod.concepts.length, "concept")}. ${mod.goal}`;
+
+        const body = (
+          <>
+            {disc}
+            <span className="min-w-0 flex-1">
               <span
                 className={cn(
-                  "mt-1 shrink-0 font-mono text-[0.68rem] tracking-wide uppercase",
-                  locked
-                    ? "text-muted-foreground/70"
-                    : mod.state === "mastered"
-                      ? "text-status-ready"
-                      : "text-foreground/70",
+                  "block text-[0.9375rem] leading-snug",
+                  locked ? "font-medium" : "font-semibold",
                 )}
               >
-                <span className="sr-only">, </span>
-                {STATE_LABEL[mod.state]}
+                <span className="sr-only">Module {mod.position}: </span>
+                {mod.title}
               </span>
-            </div>
+              <span
+                className={cn(
+                  "mt-0.5 block text-[0.8125rem] leading-snug",
+                  locked ? "text-ink-muted" : "line-clamp-1 text-muted-foreground",
+                )}
+              >
+                {detail}
+              </span>
+            </span>
+            {current ? (
+              <span className="shrink-0 text-right text-[0.8125rem] font-semibold text-primary">
+                <span className="sr-only">, you are here, </span>
+                {currentReadiness
+                  ? `${currentReadiness.ready} of ${currentReadiness.total} ready`
+                  : "You are here"}
+              </span>
+            ) : locked ? (
+              <>
+                <span className="sr-only">, locked</span>
+                <Lock aria-hidden className="size-4 shrink-0 text-ink-muted" />
+              </>
+            ) : (
+              <StatusPill status={mastered ? "mastered" : "open"} />
+            )}
+          </>
+        );
+
+        return (
+          <li key={mod.id} aria-current={current ? "step" : undefined}>
+            {locked ? (
+              <div className="flex items-center gap-3.5 rounded-[0.875rem] border-[1.5px] border-dashed border-locked px-4 py-2.5 text-ink-muted">
+                {body}
+              </div>
+            ) : (
+              <Link
+                href={href}
+                className={cn(
+                  "flex items-center gap-3.5 rounded-[0.875rem] bg-card px-4 py-3 text-foreground transition-colors motion-reduce:transition-none",
+                  current
+                    ? "border-[1.5px] border-primary"
+                    : "border border-border hover:border-primary/50",
+                )}
+              >
+                {body}
+              </Link>
+            )}
           </li>
         );
       })}

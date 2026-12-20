@@ -18,6 +18,8 @@ type TopicHeaderProps = {
     codeLanguage: TopicCodeLanguage["language"];
     codeLanguageSource: TopicCodeLanguage["source"];
   };
+  /** One line under the title, such as "From MDN, Closures. 22 concepts in 7 modules." */
+  summary?: string | null;
 };
 
 const CONFIRM_WINDOW_MS = 4000;
@@ -63,7 +65,7 @@ function DeleteTopic({ topicId }: { topicId: string }) {
   );
 }
 
-export function TopicHeader({ topic }: TopicHeaderProps) {
+export function TopicHeader({ topic, summary }: TopicHeaderProps) {
   const [editing, setEditing] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const startEditing = useCallback(() => setEditing(true), []);
@@ -101,23 +103,22 @@ export function TopicHeader({ topic }: TopicHeaderProps) {
   }
 
   return (
-    <header className="reveal">
-      <p className="mb-3 font-mono text-xs tracking-wide text-margin uppercase">
-        {DEPTH_COPY[topic.depth].label}
-        <span className="text-muted-foreground normal-case">
-          {" "}
-          · {DEPTH_COPY[topic.depth].blurb}
-        </span>
-      </p>
-      <h1 className="font-display text-4xl leading-[1.08] tracking-[-0.025em] text-balance sm:text-5xl">
+    <header className="reveal space-y-3">
+      <h1 className="text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance sm:text-5xl">
         {topic.title}
       </h1>
       {topic.goal ? (
-        <p className="mt-4 max-w-prose border-l-2 border-margin/50 pl-4 text-lg text-muted-foreground italic">
-          {topic.goal}
-        </p>
+        <p className="max-w-prose text-base text-muted-foreground">{topic.goal}</p>
       ) : null}
-      <div className="mt-5 flex flex-wrap items-center gap-1">
+      {summary ? <p className="text-base text-muted-foreground">{summary}</p> : null}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        <span
+          title={DEPTH_COPY[topic.depth].blurb}
+          className="mr-2 inline-flex h-6 items-center rounded-full bg-teal-soft px-2.5 text-xs font-semibold text-teal-ink"
+        >
+          {DEPTH_COPY[topic.depth].label}
+          <span className="sr-only">: {DEPTH_COPY[topic.depth].blurb}</span>
+        </span>
         <Button ref={editButtonRef} type="button" variant="ghost" size="sm" onClick={startEditing}>
           Edit <span className="kbd ml-1">E</span>
         </Button>

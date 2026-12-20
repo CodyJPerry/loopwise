@@ -23,11 +23,8 @@ export function StartReview({ topicId, openSessionId, size = "lg" }: StartReview
 
   if (openSessionId) {
     return (
-      <Link
-        href={reviewHref({ sessionId: openSessionId })}
-        className={buttonVariants({ size, className: "px-5" })}
-      >
-        Resume review →
+      <Link href={reviewHref({ sessionId: openSessionId })} className={buttonVariants({ size })}>
+        Resume review
       </Link>
     );
   }
@@ -46,21 +43,21 @@ export function StartReview({ topicId, openSessionId, size = "lg" }: StartReview
 
   return (
     <div className="space-y-2">
-      <Button type="button" size={size} onClick={start} disabled={pending} className="px-5">
+      <Button type="button" size={size} onClick={start} disabled={pending}>
         {pending ? (
           <>
             <span
               aria-hidden
-              className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+              className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
             />
             Picking questions...
           </>
         ) : (
-          "Start review →"
+          "Start review"
         )}
       </Button>
       {error ? (
-        <p role="alert" className="text-[0.95rem] text-destructive italic">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : null}

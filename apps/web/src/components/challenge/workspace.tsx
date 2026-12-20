@@ -44,7 +44,7 @@ function EditorPlaceholder() {
       role="status"
       aria-label="Loading the editor"
     >
-      <div aria-hidden className="w-6 space-y-2.5 border-r border-margin/40 pr-2 pt-1">
+      <div aria-hidden className="w-6 space-y-2.5 border-r border-border pr-2 pt-1">
         {[1, 2, 3, 4, 5].map((n) => (
           <div key={n} className="h-2 rounded-full bg-muted-foreground/15" />
         ))}
@@ -251,29 +251,30 @@ function WorkspaceBody({
 
   return (
     <div className="challenge-sheet" onKeyDown={onKeyDown}>
-      <span aria-hidden className="challenge-tape left-10 -rotate-3" />
-      <span
-        aria-hidden
-        className="challenge-tape hidden rotate-2 lg:left-[calc(46%-2.25rem)] lg:block"
-      />
-      <div className="challenge-grid relative overflow-clip rounded-lg border border-border bg-background shadow-[0_1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent),0_18px_40px_-28px_color-mix(in_oklab,var(--foreground)_45%,transparent)]">
+      <div className="challenge-grid relative overflow-clip rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(23_32_30/0.04),0_18px_40px_-30px_rgb(23_32_30/0.35)]">
         {/* Brief: the prompt and the examples. */}
         <div className="challenge-brief space-y-6 px-5 pt-6 sm:px-7">
-          <div className="font-display text-xl leading-snug tracking-[-0.01em]">{prompt}</div>
-          <p className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[0.68rem] tracking-wide text-muted-foreground uppercase">
-            <span>{challenge.task === "fix" ? "Fix the bug" : "Write the code"}</span>
-            <span aria-hidden>·</span>
-            <span>
-              {challenge.mode === "stdout"
-                ? "Checked by what it prints"
-                : `Entry: ${challenge.entry}`}
-            </span>
-            <span aria-hidden>·</span>
-            <span>
+          <div className="text-[1.25rem] leading-snug font-extrabold tracking-[-0.02em]">
+            {prompt}
+          </div>
+          <ul className="flex flex-wrap gap-1.5 text-xs font-semibold">
+            <li className="rounded-full bg-teal-soft px-2.5 py-1 text-teal-ink">
+              {challenge.task === "fix" ? "Fix the bug" : "Write the code"}
+            </li>
+            <li className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
+              {challenge.mode === "stdout" ? (
+                "Checked by what it prints"
+              ) : (
+                <>
+                  Entry: <code className="font-mono">{challenge.entry}</code>
+                </>
+              )}
+            </li>
+            <li className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
               {challenge.hiddenTestCount} hidden{" "}
               {challenge.hiddenTestCount === 1 ? "test" : "tests"}
-            </span>
-          </p>
+            </li>
+          </ul>
           <Examples
             code={challenge}
             outcomes={run?.examples ?? null}
@@ -282,14 +283,14 @@ function WorkspaceBody({
         </div>
 
         {/* Editor: sticky beside the brief on wide screens, between brief and results when stacked. */}
-        <div className="challenge-editor lg:border-l lg:border-margin/40">
+        <div className="challenge-editor lg:border-l lg:border-border">
           <div className="lg:sticky lg:top-0">
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-3 py-2">
               <span
                 id={`${id}-editor-label`}
-                className="mr-auto inline-flex items-center gap-2 font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase"
+                className="mr-auto inline-flex items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground"
               >
-                <span className="rounded-sm border border-margin/50 px-1.5 py-px text-margin">
+                <span className="rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-bold text-teal-ink">
                   {LANGUAGE_LABEL[challenge.language]}
                 </span>
                 <span className="sr-only sm:not-sr-only">Your code</span>
@@ -303,7 +304,7 @@ function WorkspaceBody({
                     if (e.key === "Escape") setConfirmingReset(false);
                   }}
                 >
-                  <span id={`${id}-reset-q`} className="text-sm italic">
+                  <span id={`${id}-reset-q`} className="text-sm font-semibold">
                     Back to the starter?
                   </span>
                   <Button type="button" size="sm" variant="destructive" onClick={reset}>
@@ -367,7 +368,7 @@ function WorkspaceBody({
 
             <p
               id={`${id}-editor-hint`}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-card px-3 py-1.5 text-[0.72rem] text-muted-foreground"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-muted px-3 py-1.5 text-[0.75rem] text-muted-foreground"
             >
               <span>
                 <span className="kbd">{mod}</span> <span className="kbd">Enter</span> runs
@@ -391,7 +392,7 @@ function WorkspaceBody({
         {/* Work: notes, hidden test results and the explanation. */}
         <div className="challenge-work space-y-6 px-5 pt-2 pb-6 sm:px-7">
           {restored || challenge.language === "typescript" ? (
-            <ul className="space-y-1 text-sm text-muted-foreground italic">
+            <ul className="space-y-1 text-sm text-muted-foreground">
               {restored ? <li>Your draft from this browser is back in the editor.</li> : null}
               {challenge.language === "typescript" ? (
                 <li>TypeScript types are not checked: the code runs with its types removed.</li>
@@ -400,7 +401,7 @@ function WorkspaceBody({
           ) : null}
 
           {actionError ? (
-            <p role="alert" className="text-destructive italic">
+            <p role="alert" className="text-sm text-destructive">
               {actionError}
             </p>
           ) : null}
@@ -414,9 +415,7 @@ function WorkspaceBody({
             />
           ) : canCheck ? (
             <p className="text-sm text-muted-foreground">
-              <span className="font-mono text-[0.68rem] tracking-wide uppercase">
-                Hidden tests{" "}
-              </span>
+              <span className="font-bold text-foreground">Hidden tests. </span>
               Check runs all {challenge.hiddenTestCount} as often as you like. Nothing is recorded
               until you submit.
             </p>
@@ -428,11 +427,11 @@ function WorkspaceBody({
               submit();
             }}
             aria-busy={pending}
-            className="space-y-3 border-t border-dashed border-border pt-5"
+            className="space-y-3 border-t border-border pt-5"
           >
             <label htmlFor={`${id}-explanation`} className="block">
-              <span className="font-display text-lg">Why does your code work?</span>
-              <span className="mt-0.5 block text-sm text-muted-foreground italic">
+              <span className="text-[1.0625rem] font-bold">Why does your code work?</span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">
                 In your own words, at least {rules.minWords} words. Tie it to the idea, not just
                 what each line does.
               </span>
@@ -452,12 +451,12 @@ function WorkspaceBody({
               readOnly={pending}
               aria-invalid={tooLong ? true : undefined}
               aria-describedby={`${id}-words`}
-              className="bg-card/60 text-base leading-relaxed md:text-base"
+              className="rounded-[0.875rem] border-[1.5px] bg-card px-4 py-3 text-base leading-relaxed focus-visible:border-primary md:text-base"
             />
             <p
               id={`${id}-words`}
               className={cn(
-                "text-right font-mono text-[0.7rem] tracking-wide",
+                "text-right text-xs font-semibold tabular-nums",
                 tooLong
                   ? "text-destructive"
                   : enoughWords
@@ -468,12 +467,12 @@ function WorkspaceBody({
               {words} / {rules.minWords} words
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" size="lg" disabled={!canSubmit} className="px-4">
+              <Button type="submit" size="lg" disabled={!canSubmit}>
                 {pending ? (
                   <>
                     <span
                       aria-hidden
-                      className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+                      className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
                     />
                     {labels?.pending ?? "Grading..."}
                   </>
@@ -487,12 +486,12 @@ function WorkspaceBody({
             </div>
             <p className="text-sm text-muted-foreground">{submitHint}</p>
             {pending && context === "practice" ? (
-              <p role="status" className="text-sm text-muted-foreground italic">
+              <p role="status" className="text-sm text-muted-foreground">
                 Running the hidden tests and reading your explanation. A few seconds.
               </p>
             ) : null}
             {error ? (
-              <p role="alert" className="text-destructive italic">
+              <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             ) : null}

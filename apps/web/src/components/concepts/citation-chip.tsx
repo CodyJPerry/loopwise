@@ -3,7 +3,7 @@ import type { Citation } from "@/server/services/generation";
 
 export type SourceLegend = Map<string, { title: string; mark: string | null }>;
 
-/** A pencilled reference to a passage, e.g. "S2 t=12:40", opening the in-app reader there. */
+/** A reference to a passage, e.g. "S2 t=12:40", opening the in-app reader there. */
 export function CitationChip({ citation, legend }: { citation: Citation; legend: SourceLegend }) {
   const source = legend.get(citation.sourceId);
   const mark = source?.mark;
@@ -11,9 +11,9 @@ export function CitationChip({ citation, legend }: { citation: Citation; legend:
     <Link
       href={`/sources/${citation.sourceId}#chunk-${citation.position}`}
       title={source ? `${source.title}, ${citation.label}` : citation.label}
-      className="inline-flex max-w-[14rem] items-center gap-1 truncate rounded-sm border border-border bg-card/70 px-1.5 py-px font-mono text-[0.68rem] tracking-wide text-muted-foreground transition-colors hover:border-margin/60 hover:text-foreground"
+      className="inline-flex max-w-[14rem] items-center gap-1 truncate rounded-full bg-teal-soft px-2.5 py-1 text-xs font-semibold text-teal-ink transition-colors hover:bg-[color-mix(in_oklch,var(--teal-soft),var(--primary)_14%)] motion-reduce:transition-none"
     >
-      {mark ? <span className="text-margin">{mark}</span> : null}
+      {mark ? <span className="text-primary">{mark}</span> : null}
       <span className="truncate">{citation.label}</span>
     </Link>
   );

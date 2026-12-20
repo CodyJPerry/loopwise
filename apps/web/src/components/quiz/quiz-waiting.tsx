@@ -72,29 +72,32 @@ export function QuizWaiting({ topicId, moduleId, status, error }: QuizWaitingPro
   if (status === "failed") {
     return (
       <div role="alert" className="space-y-4">
-        <p className="text-lg text-destructive italic">
+        <p className="text-[0.9375rem] text-destructive">
           {error ?? "The quiz could not be written."}
         </p>
         <Button type="button" onClick={queue} disabled={pending}>
           {pending ? "Queuing..." : "Try writing it again"}
         </Button>
-        {queueError ? <p className="text-destructive italic">{queueError}</p> : null}
+        {queueError ? <p className="text-sm text-destructive">{queueError}</p> : null}
       </div>
     );
   }
 
   return (
-    <div role="status" className="space-y-4 rounded-md border border-border bg-card/60 px-5 py-6">
-      <p className="flex items-center gap-3 font-display text-xl italic">
-        <span aria-hidden className="size-2 animate-pulse rounded-full bg-status-busy" />
+    <div role="status" className="space-y-1.5 rounded-xl border border-border bg-card p-5 sm:p-6">
+      <p className="flex items-center gap-2.5 text-[1.0625rem] font-bold">
+        <span
+          aria-hidden
+          className="size-2 animate-pulse rounded-full bg-status-busy motion-reduce:animate-none"
+        />
         Writing questions from your sources...
       </p>
-      <p className="text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {error && isRetryNote(error)
           ? `Paused: ${error}`
           : "This takes about a minute. The first question appears here as soon as the quiz is ready."}
       </p>
-      {queueError ? <p className="text-destructive italic">{queueError}</p> : null}
+      {queueError ? <p className="text-sm text-destructive">{queueError}</p> : null}
     </div>
   );
 }

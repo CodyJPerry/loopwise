@@ -5,6 +5,7 @@ import {
   type ChallengeRules,
   type CodeLanguage,
 } from "@/lib/challenge";
+import { StatusPill } from "@/components/coach/status-pill";
 import { cn } from "@/lib/utils";
 import type { HiddenSummary } from "@/server/services/code-challenges";
 
@@ -29,58 +30,46 @@ export function HiddenTests({ summary, language, rules, stale }: HiddenTestsProp
   return (
     <section aria-labelledby="hidden-heading" className={cn("space-y-3", stale && "opacity-80")}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3
-          id="hidden-heading"
-          className="font-mono text-xs tracking-wide text-muted-foreground uppercase"
-        >
+        <h3 id="hidden-heading" className="text-[0.8125rem] font-bold text-foreground">
           Hidden tests
         </h3>
-        <p
-          className={cn(
-            "font-display text-lg italic",
-            allPass ? "text-status-ready" : "text-status-failed",
-          )}
-        >
-          {summary.passed} of {summary.total} pass
-        </p>
+        <StatusPill
+          status={allPass ? "mastered" : "not-yet"}
+          label={`${summary.passed} of ${summary.total} pass`}
+        />
       </div>
 
       <ol className="flex flex-wrap gap-1.5" aria-label="Each hidden test">
         {summary.outcomes.map((outcome) => (
-          <li
-            key={outcome.label}
-            title={capitalize(outcome.label)}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[0.68rem]",
-              outcome.pass
-                ? "border-status-ready/40 bg-status-ready/8 text-status-ready"
-                : "border-status-failed/35 bg-status-failed/6 text-status-failed",
-            )}
-          >
-            <span aria-hidden>{outcome.pass ? "✓" : "✗"}</span>
+          <li key={outcome.label} title={capitalize(outcome.label)}>
             <span className="sr-only">
               {capitalize(outcome.label)}: {outcome.pass ? "passes" : "Not Yet"}
             </span>
-            <span aria-hidden>{outcome.label.replace(/^hidden test (\d+) of \d+$/, "$1")}</span>
+            <span aria-hidden>
+              <StatusPill
+                status={outcome.pass ? "mastered" : "not-yet"}
+                label={outcome.label.replace(/^hidden test (\d+) of \d+$/, "$1")}
+              />
+            </span>
           </li>
         ))}
       </ol>
 
       {stopped ? (
-        <p className="rounded-md border border-status-action/40 bg-status-action/6 px-3.5 py-2.5 text-sm">
+        <p className="rounded-[0.875rem] border border-status-busy/30 bg-status-busy/5 px-3.5 py-2.5 text-sm">
           {stopped} Every hidden test counts as Not Yet until the code finishes.
         </p>
       ) : null}
 
       {failure ? (
-        <div className="rounded-md border border-status-failed/30 bg-card/70 px-3.5 py-3">
-          <p className="mb-2 text-[0.95rem]">
+        <div className="rounded-[0.875rem] border border-border bg-background px-3.5 py-3">
+          <p className="mb-2 text-[0.9375rem] font-semibold">
             {capitalize(failure.label)} <span className="text-muted-foreground">is Not Yet</span>
           </p>
           <dl className="space-y-1">
             {failure.expected !== undefined ? (
               <div className="flex min-w-0 gap-3">
-                <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
+                <dt className="w-16 shrink-0 text-xs font-semibold text-muted-foreground">
                   Expects
                 </dt>
                 <dd className="min-w-0 font-mono text-[0.8rem] break-words whitespace-pre-wrap">
@@ -90,9 +79,7 @@ export function HiddenTests({ summary, language, rules, stale }: HiddenTestsProp
             ) : null}
             {failure.got !== undefined ? (
               <div className="flex min-w-0 gap-3">
-                <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-muted-foreground uppercase">
-                  Got
-                </dt>
+                <dt className="w-16 shrink-0 text-xs font-semibold text-muted-foreground">Got</dt>
                 <dd className="min-w-0 font-mono text-[0.8rem] break-words whitespace-pre-wrap">
                   {formatValue(failure.got, language)}
                 </dd>
@@ -100,16 +87,14 @@ export function HiddenTests({ summary, language, rules, stale }: HiddenTestsProp
             ) : null}
             {error ? (
               <div className="flex min-w-0 gap-3">
-                <dt className="w-16 shrink-0 font-mono text-[0.66rem] tracking-wide text-status-failed uppercase">
-                  Error
-                </dt>
+                <dt className="w-16 shrink-0 text-xs font-semibold text-status-failed">Error</dt>
                 <dd className="min-w-0 font-mono text-[0.8rem] break-words text-status-failed">
                   {error.head}
                 </dd>
               </div>
             ) : null}
           </dl>
-          <p className="mt-2 text-sm text-muted-foreground italic">
+          <p className="mt-2 text-sm text-muted-foreground">
             Only the first test that is Not Yet shows its values. Fix it, then check again.
           </p>
         </div>
