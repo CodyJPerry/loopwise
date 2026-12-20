@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { buildLegend } from "@/components/concepts/citation-chip";
-import { Breadcrumbs } from "@/components/breadcrumbs";
+import { Breadcrumbs, topicCrumbs } from "@/components/breadcrumbs";
 import { ConceptMapDisclosure } from "@/components/concepts/concept-map-disclosure";
 import { GeneratePanel } from "@/components/generation/generate-panel";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -14,7 +14,7 @@ import { SourceList } from "@/components/sources/source-list";
 import { SourcesPanel } from "@/components/sources/sources-panel";
 import { LibraryPicker } from "@/components/library/library-picker";
 import { nextStepFor } from "@/components/topic/next-step-data";
-import { WhereYouAre, type WhereState } from "@/components/topic/where-you-are";
+import { WhereYouAre, type WhereCourse, type WhereState } from "@/components/topic/where-you-are";
 import { TopicHeader } from "@/components/topics/topic-header";
 import { getConfig } from "@/config";
 import { plural } from "@/lib/format";
@@ -30,6 +30,11 @@ import { getTopicMastery } from "@/server/services/mastery";
 import { getReviewQueue, getTopicHeatmap } from "@/server/services/review";
 import { listSources } from "@/server/services/sources";
 import { librarySourcesForTopic } from "@/server/services/library";
+import {
+  getCourseContextForTopic,
+  getProgram,
+  type CourseContext,
+} from "@/server/services/programs";
 import { getTopicStatus } from "@/server/services/status";
 import { getTopic } from "@/server/services/topics";
 
@@ -136,6 +141,32 @@ async function whereState(
   };
 }
 
+/**
+ * The course line for "Where you are". The next course is resolved only once this topic is fully
+ * mastered: Start opens the program's start dialog, a started course links to its own topic.
+ */
+async function whereCourse(ctx: CourseContext, mastered: boolean): Promise<WhereCourse> {
+  const programHref = `/programs/${ctx.programId}`;
+  const base = {
+    position: ctx.position,
+    count: ctx.courseCount,
+    programTitle: ctx.programTitle,
+    programHref,
+  };
+  if (!mastered) return base;
+  const next = ctx.next;
+  if (!next) return { ...base, next: null };
+  let href = programHref;
+  if (next.state === "ready") {
+    href = `${programHref}?start=${next.id}`;
+  } else if (next.state !== "locked") {
+    const program = await settled(getProgram(ctx.programId), "program");
+    const topicId = program?.courses.find((c) => c.id === next.id)?.topicId;
+    if (topicId) href = `/topics/${topicId}`;
+  }
+  return { ...base, next: { position: next.position, title: next.title, state: next.state, href } };
+}
+
 export default async function TopicPage(props: TopicPageProps) {
   const { id } = await props.params;
   const topic = await getTopic(id);
@@ -153,6 +184,8 @@ export default async function TopicPage(props: TopicPageProps) {
     settled(getReviewQueue({ topicId: topic.id, clock }), "review queue"),
     settled(librarySourcesForTopic(topic.id), "library sources"),
   ]);
+  // Not wrapped in settled: it already returns null for a topic outside any program.
+  const courseCtx = await getCourseContextForTopic(topic.id).catch(() => null);
 
   const readySources = sources.filter((s) => s.status === "ready").length;
   const busySources = sources.filter((s) => BUSY_SOURCE_STATUSES.has(s.status)).length;
@@ -177,15 +210,26 @@ export default async function TopicPage(props: TopicPageProps) {
   const modules = path?.modules ?? [];
   const conceptCount = map?.concepts.length ?? 0;
   const masteredModules = modules.filter((m) => m.state === "mastered").length;
+  const course = courseCtx ? await whereCourse(courseCtx, where?.kind === "mastered") : null;
+  const crumbs = topicCrumbs(topic, courseCtx);
 
   return (
     <div className="space-y-8">
       <LiveRefresh initial={status} />
       <HashTarget />
       <div className="space-y-3">
-        <Breadcrumbs items={[{ label: "Topics", href: "/topics" }, { label: topic.title }]} />
+        <Breadcrumbs items={crumbs} />
         <TopicHeader
           topic={topic}
+          course={
+            courseCtx
+              ? {
+                  position: courseCtx.position,
+                  programTitle: courseCtx.programTitle,
+                  completed: courseCtx.completed,
+                }
+              : null
+          }
           summary={hasPath || hasMap ? topicSummary(sources, conceptCount, modules.length) : null}
         />
       </div>
@@ -196,6 +240,7 @@ export default async function TopicPage(props: TopicPageProps) {
             <WhereYouAre
               state={where}
               topicTitle={topic.title}
+              course={course}
               review={
                 queue && where.kind !== "setup"
                   ? {

@@ -9,13 +9,14 @@ type NavItem = { href: string; label: string; matches: (path: string) => boolean
 
 const NAV: NavItem[] = [
   { href: "/", label: "Today", matches: (p) => p === "/" || p.startsWith("/review") },
+  { href: "/programs", label: "Programs", matches: (p) => p.startsWith("/programs") },
   {
     href: "/topics",
     label: "Topics",
     matches: (p) => p.startsWith("/topics") || p.startsWith("/sources"),
   },
-  { href: "/library", label: "Library", matches: (p) => p.startsWith("/library") },
   { href: "/progress", label: "Progress", matches: (p) => p.startsWith("/progress") },
+  { href: "/library", label: "Library", matches: (p) => p.startsWith("/library") },
 ];
 
 /** The current nav item for a path, or undefined (for example on the not-found page). */
@@ -24,7 +25,7 @@ export function activeNavHref(pathname: string): string | undefined {
 }
 
 /**
- * Wordmark plus the Today, Topics, Library and Progress pills. Renders nothing on focus routes (quiz,
+ * Wordmark plus the Today, Programs, Topics, Progress and Library pills. Renders nothing on focus routes (quiz,
  * practice, assessment, an open review session): the runner shows its own Exit link there.
  */
 export function AppHeader({ appName }: { appName: string }) {
@@ -41,7 +42,11 @@ export function AppHeader({ appName }: { appName: string }) {
       >
         {appName}
       </Link>
-      <nav aria-label="Main" className="flex gap-1.5">
+      {/* Five pills fit a 390 px screen with the tighter mobile padding; narrower ones scroll. */}
+      <nav
+        aria-label="Main"
+        className="-m-0.5 flex max-w-[calc(100%+0.25rem)] min-w-0 gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none] sm:gap-1.5"
+      >
         {NAV.map((item) => {
           const current = item.href === active;
           return (
@@ -50,7 +55,7 @@ export function AppHeader({ appName }: { appName: string }) {
               href={item.href}
               aria-current={current ? "page" : undefined}
               className={cn(
-                "rounded-full px-3.5 py-2 text-sm transition-colors",
+                "shrink-0 rounded-full px-2.5 py-2 text-[0.8125rem] whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm",
                 current
                   ? "bg-teal-soft font-semibold text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",

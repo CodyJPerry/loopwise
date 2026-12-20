@@ -20,21 +20,43 @@ type TopicHeaderProps = {
   };
   /** One line under the title, such as "From MDN, Closures. 22 concepts in 7 modules." */
   summary?: string | null;
+  /** Set when the topic is a course: the delete confirm says what happens to the course. */
+  course?: { position: number; programTitle: string; completed: boolean } | null;
 };
 
 const CONFIRM_WINDOW_MS = 4000;
+/** Long enough to read the course warning before the button disarms. */
+const COURSE_CONFIRM_WINDOW_MS = 9000;
+
+/** What deleting does to the course this topic belongs to. */
+function courseWarning(course: NonNullable<TopicHeaderProps["course"]>): string {
+  return `This topic is Course ${course.position} of ${course.programTitle}. ${
+    course.completed
+      ? "The course stays completed."
+      : "The course goes back to Ready to start unless it is completed."
+  }`;
+}
 
 /** Two-step delete: the first press arms the button, the second within a few seconds deletes. */
-function DeleteTopic({ topicId }: { topicId: string }) {
+function DeleteTopic({
+  topicId,
+  course,
+}: {
+  topicId: string;
+  course?: TopicHeaderProps["course"];
+}) {
   const [armed, setArmed] = useState(false);
   const [state, setState] = useState<ActionState>(IDLE);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), CONFIRM_WINDOW_MS);
+    const timer = setTimeout(
+      () => setArmed(false),
+      course ? COURSE_CONFIRM_WINDOW_MS : CONFIRM_WINDOW_MS,
+    );
     return () => clearTimeout(timer);
-  }, [armed]);
+  }, [armed, course]);
 
   function handleClick() {
     if (!armed) {
@@ -48,8 +70,9 @@ function DeleteTopic({ topicId }: { topicId: string }) {
     });
   }
 
+  const warning = course ? courseWarning(course) : null;
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-2">
       <Button
         type="button"
         variant={armed ? "destructive" : "ghost"}
@@ -57,15 +80,25 @@ function DeleteTopic({ topicId }: { topicId: string }) {
         onClick={handleClick}
         disabled={pending}
         aria-live="polite"
+        aria-describedby={armed && warning ? `${topicId}-course-warning` : undefined}
       >
         {pending ? "Deleting..." : armed ? "Press again to delete everything" : "Delete"}
       </Button>
+      {armed && warning ? (
+        <span
+          id={`${topicId}-course-warning`}
+          role="status"
+          className="basis-full rounded-[0.875rem] border border-status-action/30 bg-status-action/5 px-3 py-2 text-sm text-foreground sm:basis-auto"
+        >
+          {warning}
+        </span>
+      ) : null}
       {state.status === "error" ? <FormMessage state={state} /> : null}
     </span>
   );
 }
 
-export function TopicHeader({ topic, summary }: TopicHeaderProps) {
+export function TopicHeader({ topic, summary, course }: TopicHeaderProps) {
   const [editing, setEditing] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const startEditing = useCallback(() => setEditing(true), []);
@@ -122,7 +155,7 @@ export function TopicHeader({ topic, summary }: TopicHeaderProps) {
         <Button ref={editButtonRef} type="button" variant="ghost" size="sm" onClick={startEditing}>
           Edit <span className="kbd ml-1">E</span>
         </Button>
-        <DeleteTopic topicId={topic.id} />
+        <DeleteTopic topicId={topic.id} course={course} />
       </div>
     </header>
   );

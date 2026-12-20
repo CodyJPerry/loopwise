@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { topicCrumbs } from "@/components/breadcrumbs";
+import { topicTrail } from "@/components/topic/topic-trail";
 import { ExitBar, FOCUS_COLUMN, WaitingCard } from "@/components/quiz/focus";
 import { cn } from "@/lib/utils";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -57,7 +57,7 @@ export default async function PracticeSetPage(props: PracticePageProps) {
       <LockedNotice
         message={loaded.message}
         moduleHref={moduleHref}
-        crumbs={[...topicCrumbs(topic), { label: "Locked module" }]}
+        crumbs={[...(await topicTrail(topic)), { label: "Locked module" }]}
       />
     );
   }

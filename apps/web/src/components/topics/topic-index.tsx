@@ -54,14 +54,19 @@ function moduleLine(row: TopicProgressRow | undefined): string | null {
   return `Module ${row.current.position} of ${row.moduleCount}`;
 }
 
+/** Where a course topic sits in its program, keyed by topic id. */
+export type TopicProgramMap = Map<string, { title: string; position: number; count: number }>;
+
 type TopicListProps = {
   topics: TopicListItem[];
   progress: Map<string, TopicProgressRow>;
   now: Date;
+  /** Course topics get a "Part of {program}" chip. */
+  programs?: TopicProgramMap;
 };
 
 /** The Topics page: every topic as a card with its path progress, status and last change. */
-export function TopicIndex({ topics, progress, now }: TopicListProps) {
+export function TopicIndex({ topics, progress, now, programs }: TopicListProps) {
   if (topics.length === 0) {
     return (
       <p className="rounded-xl border-[1.5px] border-dashed border-locked px-5 py-6 text-muted-foreground">
@@ -77,6 +82,7 @@ export function TopicIndex({ topics, progress, now }: TopicListProps) {
         const row = progress.get(topic.id);
         const p = progressFor(topic, row, now);
         const modules = moduleLine(row);
+        const program = programs?.get(topic.id);
         return (
           <li key={topic.id} className="reveal" style={{ "--i": index } as React.CSSProperties}>
             <Link
@@ -89,6 +95,16 @@ export function TopicIndex({ topics, progress, now }: TopicListProps) {
                 </span>
                 <TopicStatus progress={p} />
               </span>
+              {program ? (
+                <span className="-mt-1 inline-flex max-w-full self-start rounded-full bg-teal-soft px-2.5 py-1 text-xs font-semibold text-teal-ink">
+                  <span className="truncate">
+                    Part of {program.title}
+                    <span className="font-normal">
+                      , course {program.position} of {program.count}
+                    </span>
+                  </span>
+                </span>
+              ) : null}
               {topic.goal ? (
                 <span className="line-clamp-2 text-[0.9375rem] text-muted-foreground">
                   {topic.goal}

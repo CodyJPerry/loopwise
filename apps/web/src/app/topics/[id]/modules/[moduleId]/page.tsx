@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Breadcrumbs } from "@/components/breadcrumbs";
+import { Breadcrumbs, type Crumb } from "@/components/breadcrumbs";
+import { topicTrail } from "@/components/topic/topic-trail";
 import { LockedCard } from "@/components/coach/locked-card";
 import { buildLegend } from "@/components/concepts/citation-chip";
 import { ModuleNeighbours, NextStepLine } from "@/components/module/module-wayfinding";
@@ -59,11 +60,12 @@ export async function generateMetadata(props: ModulePageProps): Promise<Metadata
 
 function ModuleHeader({
   progress,
-  topicTitle,
+  trail,
   total,
 }: {
   progress: ModuleProgress;
-  topicTitle: string;
+  /** The topic's trail ("Topics / Closures" or "Programs / JavaScript / Course 2"). */
+  trail: Crumb[];
   /** Modules in the path, for "Module 1 of 7"; null when the path did not load. */
   total: number | null;
 }) {
@@ -72,8 +74,7 @@ function ModuleHeader({
     <header className="reveal space-y-3">
       <Breadcrumbs
         items={[
-          { label: "Topics", href: "/topics" },
-          { label: topicTitle, href: `/topics/${module.topicId}` },
+          ...trail,
           { label: total ? `Module ${module.position} of ${total}` : `Module ${module.position}` },
         ]}
       />
@@ -157,6 +158,7 @@ export default async function ModulePage(props: ModulePageProps) {
   const { id, moduleId } = await props.params;
   const [topic, progress] = await Promise.all([getTopic(id), loadProgress(id, moduleId)]);
   if (!topic || !progress) notFound();
+  const trail = await topicTrail(topic);
 
   if (progress.state === "locked") {
     const lockedPath = await settled(getLearningPath(topic.id), "learning path");
@@ -164,7 +166,7 @@ export default async function ModulePage(props: ModulePageProps) {
       <div className="space-y-8">
         <ModuleHeader
           progress={progress}
-          topicTitle={topic.title}
+          trail={trail}
           total={lockedPath?.modules.length ?? null}
         />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
@@ -208,11 +210,7 @@ export default async function ModulePage(props: ModulePageProps) {
     <div className="space-y-8">
       <LiveRefresh initial={status} />
       <HashTarget />
-      <ModuleHeader
-        progress={progress}
-        topicTitle={topic.title}
-        total={path?.modules.length ?? null}
-      />
+      <ModuleHeader progress={progress} trail={trail} total={path?.modules.length ?? null} />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
         <div className="min-w-0 space-y-6">

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { topicCrumbs } from "@/components/breadcrumbs";
+import { topicTrail } from "@/components/topic/topic-trail";
 import { Placeholder } from "@/components/page-section";
 import { ExitBar, FOCUS_COLUMN } from "@/components/quiz/focus";
 import { LockedNotice, isLockedError } from "@/components/module/locked-notice";
@@ -47,7 +47,7 @@ export default async function QuizPage(props: QuizPageProps) {
       <LockedNotice
         message={loaded.message}
         moduleHref={`/topics/${topic.id}/modules/${moduleId}`}
-        crumbs={[...topicCrumbs(topic), { label: "Locked module" }]}
+        crumbs={[...(await topicTrail(topic)), { label: "Locked module" }]}
       />
     );
   }

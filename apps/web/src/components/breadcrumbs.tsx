@@ -36,10 +36,27 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
   );
 }
 
-/** The trail every page under a topic starts from. */
-export function topicCrumbs(topic: { id: string; title: string }): Crumb[] {
+/** Where a course topic sits: enough to name its program and position in the trail. */
+export type CourseCrumb = { programId: string; programTitle: string; position: number };
+
+/**
+ * The trail every page under a topic starts from: "Topics / {title}", or for a course topic
+ * "Programs / {program} / Course {n}". The last crumb links to the topic page itself.
+ */
+export function topicCrumbs(
+  topic: { id: string; title: string },
+  course?: CourseCrumb | null,
+): Crumb[] {
+  const topicHref = `/topics/${topic.id}`;
+  if (course) {
+    return [
+      { label: "Programs", href: "/programs" },
+      { label: course.programTitle, href: `/programs/${course.programId}` },
+      { label: `Course ${course.position}`, href: topicHref },
+    ];
+  }
   return [
     { label: "Topics", href: "/topics" },
-    { label: topic.title, href: `/topics/${topic.id}` },
+    { label: topic.title, href: topicHref },
   ];
 }

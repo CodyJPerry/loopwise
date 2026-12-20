@@ -21,6 +21,9 @@ describe("header nav", () => {
     expect(activeNavHref("/sources/s1")).toBe("/topics");
     expect(activeNavHref("/library")).toBe("/library");
     expect(activeNavHref("/progress")).toBe("/progress");
+    expect(activeNavHref("/programs")).toBe("/programs");
+    expect(activeNavHref("/programs/new")).toBe("/programs");
+    expect(activeNavHref("/programs/p1")).toBe("/programs");
     expect(activeNavHref("/nowhere")).toBeUndefined();
   });
 });
