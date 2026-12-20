@@ -107,6 +107,40 @@ learner know this now", and gates modules. Review answers "when should this come
   gains `refresher` and `review`. Service entry points: `services/review.ts`,
   `services/review-enroll.ts`; the pure rules are in `review/`.
 
+## UI (Daily coach)
+
+- **Direction.** One question per page: "what do I do now?". Off-white page, near-black ink, one
+  teal accent (`#0f766e`) for every action; light teal marks the current place; dashed outlines
+  mark what is locked or later. Plus Jakarta Sans for everything (headings get weight, not a new
+  face), IBM Plex Mono for code. Tokens sit on the shadcn variable names in
+  `apps/web/src/app/globals.css`, so `components/ui/*` follows; a matching `.dark` palette exists
+  but nothing toggles it yet.
+- **Navigation.** `components/app-header.tsx` has three places: Today (`/`, also `/review`),
+  Topics (`/topics`, also topic, module and source pages) and Progress (`/progress`).
+- **Today.** `services/today.ts` gathers the review queue, each topic's next step and the
+  needs-work concepts; `lib/today-plan.ts` (`planToday`, pure) turns them into at most three
+  ordered steps with a minutes estimate: due review first, then one step forward in the most
+  recently active topic, then one refresher. The page renders them as `StepCard`s (one button
+  each; a step with nothing to press yet is a dashed "later" card).
+- **Study time.** There is no timer. `lib/study-time.ts` estimates minutes from answer timestamps:
+  answers closer than `STUDY_GAP_MINUTES` (10) are one sitting and the gaps count in full, each
+  sitting adds `STUDY_LEAD_IN_MINUTES` (2), and a longer gap counts for nothing.
+  `services/study.ts` (`getWeeklyStudy`) groups them by local day, Monday first, against
+  `STUDY_WEEKLY_GOAL_HOURS` (3). Every chart says "estimated from your answers".
+- **Focus mode.** `lib/focus-route.ts` (`isFocusRoute`) is true on the quiz, practice set and
+  assessment pages and on `/review?session=`. There the header is hidden and the runner shows a
+  `FocusBar` (Exit plus segmented progress; Exit alone on waiting and outcome screens).
+- **Building blocks.** `components/coach/` holds `StepCard`, `Meter` (value with a threshold
+  tick), `StatusPill` (always a word and an icon, never colour alone; Not Yet is amber),
+  `LockedCard` (dashed, with the reason), `FocusBar`, `ModuleBar` and `WeekChart`.
+  `components/page-section.tsx` has the titled card `Section`, `Placeholder` and `SectionError`;
+  each page wraps every read in `settled()` (`lib/settled.ts`) so one failed read shows its own
+  error instead of breaking the page.
+- **Heatmap.** `components/mastery/heatmap.tsx` shades each concept with a five-step teal ramp
+  (validated as an ordinal ramp, labels at least 4.5:1); never-answered cells are hatched, due
+  cells ringed and needs-work cells get an amber corner. It appears on the topic page and, per
+  topic, on Progress.
+
 ## Claude API usage
 
 - Use structured outputs or tool use to get JSON, and validate against `schemas/`.

@@ -71,6 +71,14 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] CI: GitHub Actions runs typecheck, lint and all tests on Postgres 17 (the workflow is in the repo; the push needs the owner's go-ahead)
 - [ ] Drill the weakest concepts across topics with new question modes (later)
 
+### Milestone 4b: daily coach redesign
+
+- [x] Today page: a plan of at most three steps (due review, one step forward, one refresher) with a minutes estimate
+- [x] Topics and Progress pages; weekly study time estimated from answer timestamps against a goal
+- [x] Focus mode for the quiz, practice, assessment and review runners (no header, Exit plus progress)
+- [x] Coach tokens, Plus Jakarta Sans, a teal heatmap ramp and a matching dark palette (no toggle yet)
+- [ ] A dark mode toggle (later)
+
 ### Milestone 5: more sources
 
 - [ ] Docs-site crawler, PDF, repo, course upload

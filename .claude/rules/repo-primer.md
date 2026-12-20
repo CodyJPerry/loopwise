@@ -15,7 +15,7 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 - **Database:** Postgres 17 in Docker on 127.0.0.1:5433, Drizzle ORM 0.45 (migrations in `apps/web/drizzle`), pg-boss 12 queue in the `pgboss` schema
 - **Auth:** none (local only). Capture routes need `X-Loopwise-Token`; other mutating `/api/*` routes reject foreign Origins (`apps/web/src/proxy.ts`)
 - **Payments / analytics:** none
-- **Styling:** Tailwind 4, shadcn/ui (base-nova, `@base-ui/react`)
+- **Styling:** Tailwind 4, shadcn/ui (base-nova, `@base-ui/react`), "Daily coach" tokens in `app/globals.css` (teal `#0f766e` accent, Plus Jakarta Sans, IBM Plex Mono); building blocks in `components/coach/`
 - **LLM:** `ClaudeCliClient` (`claude -p --output-format json --json-schema`) behind the `LlmClient` interface; no Anthropic SDK
 - **Validation:** Ajv 2020 against `schemas/` plus semantic validators; one retry on failure
 
@@ -36,6 +36,8 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/services/review*.ts` | Review queue, sessions, refresher and heatmap; enrollment at Pass |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
 | `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
+| `apps/web/src/lib/today-plan.ts`          | Pure Today plan (`planToday`); data from `services/today.ts`    |
+| `apps/web/src/components/coach/`          | Coach building blocks (StepCard, Meter, StatusPill, FocusBar)   |
 | `apps/web/src/proxy.ts`                    | Origin guard and capture token check                            |
 | `packages/contracts/src/`                  | Validators, semantic checks, generated types                    |
 | `packages/runner/`                         | Sandbox for learner code: `RunnerPool`, child, engines (README) |
@@ -67,10 +69,11 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 
 **Required for full functionality:** `DATABASE_URL`, `LOOPWISE_CAPTURE_TOKEN` (from `pnpm setup`), a logged-in `claude` CLI.
 
-**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000).
+**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000), `STUDY_WEEKLY_GOAL_HOURS` (3), `STUDY_GAP_MINUTES` (10), `STUDY_LEAD_IN_MINUTES` (2).
 
 ## Common Gotchas
 
+- Focus mode is decided by `isFocusRoute` in `lib/focus-route.ts`; a new runner route must be added there or it keeps the header. Waiting and outcome screens pass no `segments` to `FocusBar`, which then shows Exit only. Study minutes are estimates from answer timestamps; label them so in any new chart.
 - Next 16 renamed middleware to `proxy.ts` (Node runtime). It enforces a Host allow-list (`127.0.0.1:<port>`, `localhost:<port>`, else 421) on every request, plus Origin and capture-token checks; logic is in `server/request-guard.ts`. Reaching the app by any other hostname fails by design.
 - pg-boss 10+ needs `boss.createQueue` before use; `getBoss()` does it for every queue.
 - `pnpm doctor` is a pnpm built-in; use `pnpm run doctor`.
