@@ -5,6 +5,8 @@ import type { PracticeSetSummary } from "@/server/services/practice-sets";
 const REASON_LABEL: Record<PracticeSetSummary["reason"], string> = {
   targeted: "Targeted practice",
   prescription: "Prescribed practice",
+  refresher: "Refresher practice",
+  review: "Review questions",
 };
 
 export function PracticeSetList({

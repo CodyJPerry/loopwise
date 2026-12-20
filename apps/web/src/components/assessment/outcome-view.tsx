@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PrescriptionPanel, ReasonList } from "@/components/assessment/prescription-panel";
 import { StartAssessment } from "@/components/module/start-assessment";
 import { AttemptResultView } from "@/components/quiz/attempt-result";
+import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
 import { KIND_LABEL, PASSING_SCORE, TONE_TEXT, percentLabel, scoreBand } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
@@ -147,6 +148,7 @@ function ItemReview({ items }: Pick<OutcomeViewProps, "items">) {
                   <div className="font-display text-xl leading-snug">
                     <RichTextView value={item.rich.prompt} />
                   </div>
+                  <PredictProgram item={item} />
                   {result ? <AttemptResultView item={item} result={result} tryNumber={1} /> : null}
                 </div>
               </details>

@@ -4,7 +4,7 @@
 import { ASSESSMENT_MIX, type CodeLanguage, type Quiz } from "contracts";
 import { loadPrompt, renderPrompt } from "@/server/llm/prompts";
 
-const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
+export const LANGUAGE_NAMES: Record<CodeLanguage, string> = {
   javascript: "JavaScript",
   typescript: "TypeScript",
   python: "Python",
@@ -35,14 +35,22 @@ export const assessmentChallenges = (itemCount: number): ChallengeRange => ({
   ),
 });
 
-function countRule(range: ChallengeRange, scope: string, extra = ""): string {
+/** "Include 1 or 2 `kind` items in this quiz." plus an optional extra sentence. */
+export function countRule(
+  range: ChallengeRange,
+  scope: string,
+  extra = "",
+  kind = "code_challenge",
+): string {
   const amount =
-    range.min === range.max
-      ? `exactly ${range.min}`
-      : range.max === range.min + 1
-        ? `${range.min} or ${range.max}`
-        : `at least ${range.min} and at most ${range.max}`;
-  return `Include ${amount} \`code_challenge\` item${range.max === 1 ? "" : "s"} in ${scope}.${extra ? ` ${extra}` : ""}`;
+    range.min === 0
+      ? `up to ${range.max}`
+      : range.min === range.max
+        ? `exactly ${range.min}`
+        : range.max === range.min + 1
+          ? `${range.min} or ${range.max}`
+          : `at least ${range.min} and at most ${range.max}`;
+  return `Include ${amount} \`${kind}\` item${range.max === 1 ? "" : "s"} in ${scope}.${extra ? ` ${extra}` : ""}`;
 }
 
 export const QUIZ_COUNT_RULE = countRule(

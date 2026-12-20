@@ -10,6 +10,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -63,7 +64,14 @@ export const activityModeEnum = pgEnum("activity_mode", [
   "assessment",
 ]);
 /** Why a practice set was generated. */
-export const practiceSetReasonEnum = pgEnum("practice_set_reason", ["targeted", "prescription"]);
+export const practiceSetReasonEnum = pgEnum("practice_set_reason", [
+  "targeted",
+  "prescription",
+  // Milestone 4: a module's needs-work concepts, and concepts whose reusable review items ran out.
+  "refresher",
+  "review",
+]);
+export type PracticeSetReason = (typeof practiceSetReasonEnum.enumValues)[number];
 /** Lifecycle of a generated artifact (practice set, study guide). */
 export const artifactStatusEnum = pgEnum("artifact_status", ["generating", "ready", "failed"]);
 export const assessmentStatusEnum = pgEnum("assessment_status", [
@@ -401,20 +409,81 @@ export const attempts = pgTable(
   (t) => [index("attempts_activity_id_idx").on(t.activityId)],
 );
 
-export const conceptMastery = pgTable("concept_mastery", {
-  conceptId: uuid("concept_id")
-    .primaryKey()
-    .references(() => concepts.id, { onDelete: "cascade" }),
-  score: real("score").notNull().default(0),
-  attempts: integer("attempts").notNull().default(0),
-  // SM-2 / FSRS fields: present but unused until Milestone 4.
-  stability: real("stability"),
-  difficulty: real("difficulty"),
-  dueAt: timestamp("due_at", { withTimezone: true }),
-  lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
-  reps: integer("reps").notNull().default(0),
-  updatedAt: updatedAt(),
-});
+export const conceptMastery = pgTable(
+  "concept_mastery",
+  {
+    conceptId: uuid("concept_id")
+      .primaryKey()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    score: real("score").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    // FSRS schedule (review/schedule.ts). Null until the concept's module is mastered (enrolled_at).
+    stability: real("stability"),
+    difficulty: real("difficulty"),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    lastReviewedAt: timestamp("last_reviewed_at", { withTimezone: true }),
+    reps: integer("reps").notNull().default(0),
+    /** FSRS card state: 0 new, 1 learning, 2 review, 3 relearning. Null when not enrolled. */
+    fsrsState: smallint("fsrs_state"),
+    lapses: integer("lapses").notNull().default(0),
+    /** Set when the concept joined the review schedule (its module was mastered). */
+    enrolledAt: timestamp("enrolled_at", { withTimezone: true }),
+    /** Consecutive review answers below the passing score. */
+    reviewMisses: integer("review_misses").notNull().default(0),
+    /** Set once review misses reach the lapse limit; cleared by an attempt at the mastery threshold. */
+    needsWorkSince: timestamp("needs_work_since", { withTimezone: true }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "concept_mastery_fsrs_state_check",
+      sql`${t.fsrsState} is null or ${t.fsrsState} between 0 and 3`,
+    ),
+    // The review queue reads enrolled concepts by due date.
+    index("concept_mastery_due_idx")
+      .on(t.dueAt)
+      .where(sql`${t.enrolledAt} is not null`),
+  ],
+);
+
+// ─── Spaced review ────────────────────────────────────────────────────────────
+
+export const reviewSessions = pgTable(
+  "review_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Null for the global queue; set when the session was started from a topic page. */
+    topicId: uuid("topic_id").references(() => learningTopics.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Null while the session is open. */
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    plannedCount: integer("planned_count").notNull(),
+  },
+  (t) => [index("review_sessions_open_idx").on(t.completedAt)],
+);
+
+export const reviewItems = pgTable(
+  "review_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => reviewSessions.id, { onDelete: "cascade" }),
+    conceptId: uuid("concept_id")
+      .notNull()
+      .references(() => concepts.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    /** The answer to this item; null until answered. */
+    attemptId: uuid("attempt_id").references(() => attempts.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    unique("review_items_session_position_unique").on(t.sessionId, t.position),
+    index("review_items_concept_idx").on(t.conceptId),
+  ],
+);
 
 // ─── Generation log ───────────────────────────────────────────────────────────
 

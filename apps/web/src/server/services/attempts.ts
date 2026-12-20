@@ -31,6 +31,11 @@ import {
 import type { LlmClient } from "@/server/llm/types";
 import { codeChallengeScore, type CodeScoreParts } from "@/server/progress/code-score";
 import {
+  isBlankOutput,
+  scorePredictOutput,
+  type PredictLineComparison,
+} from "@/server/progress/predict-score";
+import {
   countWords,
   defaultCodeRunner,
   parseCode,
@@ -44,7 +49,10 @@ import { requireModuleUnlocked } from "./module-progress";
 export const ANSWER_MAX = 4000;
 const GRADING_TIMEOUT_MS = 120_000;
 
-/** `{ text }` for written kinds, `{ optionIndex }` for multiple choice. */
+/**
+ * `{ text }` for written kinds, `{ optionIndex }` for multiple choice, `{ code, explanation }` for a
+ * code challenge, `{ output }` for predict_output.
+ */
 export const attemptResponseSchema = z.union([
   z.strictObject({
     text: z
@@ -62,6 +70,13 @@ export const attemptResponseSchema = z.union([
       .trim()
       .max(ANSWER_MAX, `Keep your explanation under ${ANSWER_MAX} characters.`),
   }),
+  /**
+   * predict_output: the exact printed lines. Not trimmed, because leading spaces on the first line
+   * are significant; the grader normalises trailing whitespace and blank lines itself.
+   */
+  z.strictObject({
+    output: z.string().max(ANSWER_MAX, `Keep your answer under ${ANSWER_MAX} characters.`),
+  }),
 ]);
 export type AttemptResponse = z.infer<typeof attemptResponseSchema>;
 
@@ -76,6 +91,18 @@ export type Reveal = {
   misconceptionForChosen?: { statement: string; correction: string | null };
   /** Code challenges: the reference solution. */
   solution?: string;
+  /** predict_output: the real printed lines (verified in the sandbox at generation time). */
+  expectedOutput?: string[];
+};
+
+/** What a graded predict_output answer adds to the result: the line-by-line comparison. */
+export type PredictAttemptDetails = {
+  /** One row per line of the longer side; null means that side has no line there. */
+  lines: PredictLineComparison[];
+  /** Expected lines matched in place. */
+  matched: number;
+  /** Expected line count. */
+  total: number;
 };
 
 /** What a graded code challenge adds to the result. */
@@ -104,6 +131,8 @@ export type AttemptResult = {
   reveal: Reveal;
   /** Code challenges only. */
   code?: CodeAttemptDetails;
+  /** predict_output only. */
+  predict?: PredictAttemptDetails;
 };
 
 /** What `attempts.feedback` holds. */
@@ -115,6 +144,7 @@ type StoredFeedback = {
   gradedBy: "rule" | "model";
   misconceptionForChosen: Reveal["misconceptionForChosen"] | null;
   code?: CodeAttemptDetails;
+  predict?: PredictAttemptDetails;
 };
 
 type Grade = Omit<StoredFeedback, "reread"> & {
@@ -134,6 +164,7 @@ function revealFor(item: QuizItem, stored: StoredFeedback): Reveal {
       ? { misconceptionForChosen: stored.misconceptionForChosen }
       : {}),
     ...(item.code ? { solution: item.code.solution } : {}),
+    ...(item.predict ? { expectedOutput: [...item.predict.expected_output] } : {}),
   };
 }
 
@@ -152,6 +183,7 @@ export function toAttemptResult(row: typeof attempts.$inferSelect, item: QuizIte
     gradedBy: stored.gradedBy,
     reveal: revealFor(item, stored),
     ...(stored.code ? { code: stored.code } : {}),
+    ...(stored.predict ? { predict: stored.predict } : {}),
   };
 }
 
@@ -255,6 +287,61 @@ async function gradeMultipleChoice(
     rereadChunk: firstAnchor ? { chunkId: firstAnchor.chunk_id, label: firstAnchor.label } : null,
     gradedBy: "rule",
     misconceptionForChosen: misconception,
+  };
+}
+
+// ─── Predict the output: deterministic ───────────────────────────────────────
+
+const quoteLine = (line: string | null) => (line === null ? "nothing" : `"${line}"`);
+
+/**
+ * Exact line comparison against the sandbox-verified output. No model call. The feedback names the
+ * first wrong line and adds the explanation; the full comparison travels in `predict`.
+ */
+export function gradePredictOutput(item: QuizItem, output: string): Grade {
+  const predict = item.predict;
+  if (!predict) throw new ServiceError("That question is missing its program.");
+  if (isBlankOutput(output)) {
+    throw new ServiceError("Type the output first, one line per printed line.");
+  }
+  const result = scorePredictOutput(predict.expected_output, output);
+  const details: PredictAttemptDetails = {
+    lines: result.lines,
+    matched: result.matched,
+    total: result.total,
+  };
+  if (result.exact) {
+    return {
+      score: 1,
+      feedback: `Correct: that is exactly what it prints. ${item.answer}`,
+      conceptsShown: item.concepts,
+      conceptsMissed: [],
+      rereadChunk: null,
+      gradedBy: "rule",
+      misconceptionForChosen: null,
+      predict: details,
+    };
+  }
+  const firstMiss = result.lines.findIndex((l) => !l.match);
+  const miss = result.lines[firstMiss]!;
+  const tally =
+    result.matched === result.total
+      ? `All ${result.total} lines match, but you added ${result.lines.length - result.total} more.`
+      : `${result.matched} of ${result.total} line${result.total === 1 ? "" : "s"} match.`;
+  const where =
+    result.matched === result.total
+      ? ""
+      : ` Line ${firstMiss + 1}: you wrote ${quoteLine(miss.got)}, the program prints ${quoteLine(miss.expected)}.`;
+  const firstAnchor = item.anchors[0];
+  return {
+    score: result.score,
+    feedback: `Not quite. ${tally}${where} ${item.answer}`,
+    conceptsShown: [],
+    conceptsMissed: item.concepts,
+    rereadChunk: firstAnchor ? { chunkId: firstAnchor.chunk_id, label: firstAnchor.label } : null,
+    gradedBy: "rule",
+    misconceptionForChosen: null,
+    predict: details,
   };
 }
 
@@ -486,6 +573,16 @@ export async function gradeAndStoreAttempt(
     applyMastery?: boolean;
     /** Runs inside the insert transaction before the attempt row is written; may throw to abort. */
     guard?: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => Promise<void>;
+    /**
+     * Runs inside the same transaction after the attempt row and the mastery update are written,
+     * so anything it writes commits or rolls back with them. Review answers use it to move the
+     * schedule and link the review item. May throw to abort the whole answer.
+     */
+    afterInsert?: (
+      tx: Parameters<Parameters<Db["transaction"]>[0]>[0],
+      row: typeof attempts.$inferSelect,
+      context: { conceptIds: string[]; score: number; now: Date },
+    ) => Promise<void>;
   } = {},
 ): Promise<AttemptResult> {
   if (!z.uuid().safeParse(activityId).success) {
@@ -503,6 +600,11 @@ export async function gradeAndStoreAttempt(
   } else if (item.kind === "code_challenge") {
     if (!("code" in response)) throw new ServiceError("Write your code and an explanation.");
     grade = await gradeCodeChallenge(deps, activity, response);
+  } else if (item.kind === "predict_output") {
+    if (!("output" in response)) {
+      throw new ServiceError("Type what the program prints, one line per printed line.");
+    }
+    grade = gradePredictOutput(item, response.output);
   } else {
     if (!("text" in response)) throw new ServiceError("Write your answer in the text box.");
     grade = await gradeWritten(deps, activity, response.text);
@@ -526,6 +628,7 @@ export async function gradeAndStoreAttempt(
       .returning();
     if (!inserted) throw new Error("Insert into attempts returned no row.");
     if (options.applyMastery !== false) await applyAttemptToMastery(tx, conceptIds, score, now);
+    await options.afterInsert?.(tx, inserted, { conceptIds, score, now });
     return inserted;
   });
   return toAttemptResult(row, item);

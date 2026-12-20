@@ -4,9 +4,14 @@ import type { MasteryRules, PassRules } from "@/config";
 
 export type { MasteryRules, PassRules };
 
-/** Scores come from floats (0.8 stored as real), so compare with a tiny tolerance. */
-const EPSILON = 1e-9;
-const atLeast = (value: number, bound: number): boolean => value >= bound - EPSILON;
+/**
+ * Scores come from float arithmetic and float4 (`real`) storage: a stored 0.7 is 0.699999988 when
+ * a query casts it, and weighted means are rarely exact. 1e-6 is far below any meaningful score
+ * step and far above float32 error (about 6e-8).
+ */
+export const SCORE_EPSILON = 1e-6;
+const EPSILON = SCORE_EPSILON;
+export const atLeast = (value: number, bound: number): boolean => value >= bound - EPSILON;
 const fmt = (n: number): string => n.toFixed(2);
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 

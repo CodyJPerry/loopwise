@@ -3,12 +3,14 @@
 //
 // The system prompt is the same full chunk block the concept map and path calls used, and every
 // stage sends the same envelope schema, so all of these calls read the topic's cached prefix.
+import type { QuizItem } from "contracts";
 import { and, eq, isNull, ne, or } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { activities, learningPaths, pathModules } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import type { CatalogChunk, ChunkCatalog } from "@/server/llm/chunks-block";
 import { buildSystemPrompt, loadTopicContext, type TopicContext } from "./context";
+import { questionText } from "./module-checks";
 import {
   loadConceptCitations,
   loadMisconceptions,
@@ -139,7 +141,8 @@ export function describeModuleConcepts(
 }
 
 /**
- * Every question prompt the learner has already been shown in this module: the initial practice
+ * Every question the learner has already been shown in this module (its prompt, plus the program
+ * for predict_output items, see questionText): the initial practice
  * quiz, every practice set and every earlier assessment attempt. `excludeAssessmentId` leaves out
  * the assessment being generated (a crashed earlier run may have left its own items behind).
  */
@@ -163,8 +166,9 @@ export async function loadSeenPrompts(
       ),
     );
   return rows
-    .map((r) => (r.payload as { prompt?: unknown }).prompt)
-    .filter((p): p is string => typeof p === "string");
+    .map((r) => r.payload as unknown as QuizItem)
+    .filter((item) => typeof item.prompt === "string")
+    .map(questionText);
 }
 
 /** The seen list as it goes into a prompt: numbered, long prompts trimmed. */

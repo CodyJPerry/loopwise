@@ -45,3 +45,32 @@ describe("mastery gate configuration", () => {
     expect(() => getConfig(env({ [key]: value }))).toThrow(/Invalid environment configuration/);
   });
 });
+
+describe("review configuration", () => {
+  it("defaults to the documented values", () => {
+    const c = getConfig(env({}));
+    expect(c.review).toEqual({ sessionSize: 10, dailyLimit: 30, reuseMinDays: 3, lapseMisses: 2 });
+    expect(c.fsrs).toEqual({ requestRetention: 0.9, maximumIntervalDays: 365 });
+  });
+
+  it("reads overrides", () => {
+    const c = getConfig(
+      env({
+        REVIEW_SESSION_SIZE: "5",
+        REVIEW_DAILY_LIMIT: "12",
+        REVIEW_REUSE_MIN_DAYS: "0",
+        REVIEW_LAPSE_MISSES: "3",
+        FSRS_REQUEST_RETENTION: "0.85",
+        FSRS_MAXIMUM_INTERVAL_DAYS: "90",
+      }),
+    );
+    expect(c.review).toEqual({ sessionSize: 5, dailyLimit: 12, reuseMinDays: 0, lapseMisses: 3 });
+    expect(c.fsrs).toEqual({ requestRetention: 0.85, maximumIntervalDays: 90 });
+  });
+
+  it("rejects out-of-range values with a readable error", () => {
+    expect(() => getConfig(env({ FSRS_REQUEST_RETENTION: "1" }))).toThrow(/FSRS_REQUEST_RETENTION/);
+    expect(() => getConfig(env({ REVIEW_LAPSE_MISSES: "0" }))).toThrow(/REVIEW_LAPSE_MISSES/);
+    expect(() => getConfig(env({ REVIEW_SESSION_SIZE: "0" }))).toThrow(/REVIEW_SESSION_SIZE/);
+  });
+});

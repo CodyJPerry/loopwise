@@ -5,7 +5,7 @@
 // Covers the whole learning loop including the mastery gates. A simulated clock (injected into
 // the attempt and assessment services) spreads answers over several days: module gate, study
 // guide, practice on two days, a deliberate Not Yet, cooldown, prescription, a retake with new
-// questions, Pass, and the next module unlocking. About 28+ CLI calls (1 probe, 7+ generation, 20+ grading), roughly 4 to 6 min.
+// questions, Pass, and the next module unlocking. Then the retention path: enrolment at Pass, a review session, predict_output, a lapse into needs work and a refresher. About 32 CLI calls, roughly 5 to 8 min.
 // Includes the code challenge path: sandboxed runs of the starter and the reference solution.
 //
 //   pnpm smoke           run, then delete the smoke topic
@@ -22,7 +22,9 @@ import {
   assessments,
   attempts,
   conceptMastery,
+  concepts,
   generations,
+  moduleConcepts,
   practiceSets,
   sourceChunks,
   sources,
@@ -38,6 +40,18 @@ import { handlers } from "@/server/jobs/handlers";
 import { QUEUES } from "@/server/jobs/queues";
 import { ClaudeCliClient } from "@/server/llm/claude-cli";
 import { LlmError } from "@/server/llm/errors";
+import type { LlmClient } from "@/server/llm/types";
+import { scorePredictOutput } from "@/server/progress/predict-score";
+import {
+  completeReviewSession,
+  getModuleRefresher,
+  getReviewQueue,
+  getReviewSession,
+  requestRefresherSet,
+  startReviewSession,
+  submitReviewAnswer,
+  type ReviewDeps,
+} from "@/server/services/review";
 import { getLlmClient } from "@/server/llm/client";
 import {
   generateModuleQuiz,
@@ -59,7 +73,7 @@ import { shutdownCodePool } from "@/server/code/pool";
 import { checkHidden, countWords, runExamples } from "@/server/services/code-challenges";
 import { getTopicCodeLanguage } from "@/server/services/code-language";
 import { ensureStudyGuide, getStudyGuide } from "@/server/services/study-guides";
-import { getModuleQuiz } from "@/server/services/quizzes";
+import { getModuleQuiz, toLearnerView } from "@/server/services/quizzes";
 import { addUrlSource, listSources } from "@/server/services/sources";
 import { createTopic, deleteTopic, getTopic } from "@/server/services/topics";
 
@@ -72,6 +86,8 @@ const FORBIDDEN_LEARNER_KEYS = new Set([
   "misconception",
   "solution",
   "tests",
+  "expected_output",
+  "expectedOutput",
 ]);
 const INGEST_TIMEOUT_MS = 120_000;
 const POLL_MS = 2_000;
@@ -427,9 +443,19 @@ let clockNow = new Date(clockBase);
 const dayOffset = (days: number, hours = 0) =>
   new Date(clockBase + days * DAY_MS + hours * HOUR_MS);
 
+// Counts every grading call so the smoke can prove rule-graded answers (multiple choice,
+// predict_output) never reach the model.
+let gradingCalls = 0;
+const countingClient: LlmClient = {
+  generate: (request) => {
+    gradingCalls += 1;
+    return getLlmClient().generate(request);
+  },
+};
+
 const attemptDeps = () => ({
   db,
-  client: getLlmClient(),
+  client: countingClient,
   model: getConfig().models.grading,
   clock: () => clockNow,
 });
@@ -437,7 +463,14 @@ const assessmentDeps = (): AssessmentDeps => ({
   db,
   clock: () => clockNow,
   enqueue: enqueueGenerationJob,
-  client: getLlmClient(),
+  client: countingClient,
+  model: getConfig().models.grading,
+});
+const reviewDeps = (): ReviewDeps => ({
+  db,
+  clock: () => clockNow,
+  enqueue: enqueueGenerationJob,
+  client: countingClient,
   model: getConfig().models.grading,
 });
 
@@ -465,13 +498,17 @@ const modelAnswer = (item: QuizItem) =>
     ? { optionIndex: item.options!.findIndex((o) => o.correct) }
     : item.kind === "code_challenge"
       ? { code: item.code!.solution, explanation: modelExplanation(item) }
-      : { text: item.answer };
+      : item.kind === "predict_output"
+        ? { output: item.predict!.expected_output.join("\n") }
+        : { text: item.answer };
 const poorAnswer = (item: QuizItem) =>
   item.kind === "multiple_choice"
     ? { optionIndex: item.options!.findIndex((o) => !o.correct) }
     : item.kind === "code_challenge"
       ? { code: item.code!.starter, explanation: POOR_CODE_EXPLANATION }
-      : { text: POOR_ANSWER };
+      : item.kind === "predict_output"
+        ? { output: "I have no idea what this prints" }
+        : { text: POOR_ANSWER };
 
 async function practise(items: StoredItem[]): Promise<void> {
   for (const { id, item } of items) await submitAttempt(id, modelAnswer(item), attemptDeps());
@@ -560,8 +597,16 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
 
   step("Practise to readiness over two simulated days");
   const practice = await itemsIn(initialPracticeActivities(), module1.id);
+  checkPredictOutput(practice);
   clockNow = dayOffset(0, 1);
+  const callsBeforePractice = gradingCalls;
   await practise(practice);
+  const predictCount = practice.filter((i) => i.item.kind === "predict_output").length;
+  const modelGraded = practice.filter((i) => !isRuleGradedKind(i.item.kind)).length;
+  expect(
+    gradingCalls - callsBeforePractice <= modelGraded * 2,
+    `rule-graded items (multiple choice, ${predictCount} predict_output) made no model call (${gradingCalls - callsBeforePractice} calls for ${modelGraded} model-graded items)`,
+  );
   clockNow = dayOffset(1);
   await practise(practice);
   let progress = await getModuleProgress(module1.id, assessmentDeps());
@@ -769,6 +814,217 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
   }
   const final = await getAssessment(second, assessmentDeps());
   expect(final.status === "passed", "the passed assessment stays readable");
+
+  await runRetentionPath(topicId, module1, module2, waitMs);
+}
+
+/** predict_output is graded by rule: no learner-view answer, exact match 1.0, wrong output below 0.7. */
+function checkPredictOutput(practice: StoredItem[]): void {
+  step("predict_output: learner view and rule grading");
+  const predicts = practice.filter((i) => i.item.kind === "predict_output");
+  expect(predicts.length > 0, `the code topic quiz has ${predicts.length} predict_output item(s)`);
+  for (const { item } of predicts) {
+    const view = toLearnerView(item);
+    expect(
+      findForbiddenKeys(view).length === 0 && !JSON.stringify(view).includes("expected"),
+      "predict_output learner view carries no expected output or answer",
+    );
+    const expected = item.predict!.expected_output;
+    expect(
+      scorePredictOutput(expected, expected.join("\n")).score === 1,
+      "the stored output scores 1.0",
+    );
+    expect(
+      scorePredictOutput(expected, "I have no idea what this prints").score < 0.7,
+      "a wrong output scores below 0.7",
+    );
+  }
+}
+
+const isRuleGradedKind = (kind: QuizItem["kind"]) =>
+  kind === "multiple_choice" || kind === "predict_output";
+
+type ModuleView = PathModules[number];
+
+async function runRetentionPath(
+  topicId: string,
+  module1: ModuleView,
+  module2: ModuleView | undefined,
+  waitMs: number,
+) {
+  const storedItem = async (activityId: string) =>
+    (
+      await db
+        .select({ payload: activities.payload, assessmentId: activities.assessmentId })
+        .from(activities)
+        .where(eq(activities.id, activityId))
+    )[0]!;
+  const masteryOf = async (conceptIds: string[]) =>
+    db.select().from(conceptMastery).where(inArray(conceptMastery.conceptId, conceptIds));
+  const isRuleGraded = (item: QuizItem) => isRuleGradedKind(item.kind);
+
+  step("Review: concepts enroll at Pass with a future due date");
+  const moduleConceptRows = await db
+    .select({ id: concepts.id, slug: concepts.slug })
+    .from(moduleConcepts)
+    .innerJoin(concepts, eq(concepts.id, moduleConcepts.conceptId))
+    .where(eq(moduleConcepts.moduleId, module1.id));
+  const conceptIds = moduleConceptRows.map((r) => r.id);
+  const enrolled = await masteryOf(conceptIds);
+  expect(
+    enrolled.length === conceptIds.length &&
+      enrolled.every((r) => r.enrolledAt !== null && r.dueAt !== null && r.dueAt > clockNow),
+    `all ${conceptIds.length} module concepts are enrolled with a future due date`,
+  );
+  const beforeQueue = await getReviewQueue({ topicId, clock: () => clockNow }, db);
+  expect(
+    beforeQueue.enrolledCount === conceptIds.length && beforeQueue.dueCount === 0,
+    `nothing is due right after Pass (enrolled ${beforeQueue.enrolledCount}, due ${beforeQueue.dueCount})`,
+  );
+
+  step("Review: a session on the simulated clock reuses saved questions");
+  const lastDue = Math.max(...enrolled.map((r) => r.dueAt!.getTime()));
+  clockNow = new Date(lastDue + HOUR_MS);
+  const queue = await getReviewQueue({ topicId, clock: () => clockNow }, db);
+  expect(
+    queue.dueCount === conceptIds.length,
+    `every concept is due once the clock passes the last due date (${queue.dueCount} of ${conceptIds.length})`,
+  );
+  const callsBeforeStart = gradingCalls;
+  const { sessionId } = await startReviewSession({ topicId }, reviewDeps());
+  const session = await getReviewSession(sessionId, { db });
+  expect(session.items.length > 0, `session has ${session.items.length} reused question(s)`);
+  expect(
+    findForbiddenKeys(session).length === 0,
+    "the review session view carries no answers, rubrics or expected output",
+  );
+  for (const row of session.items) {
+    const stored = await storedItem(row.activityId);
+    expect(stored.assessmentId === null, "review never reuses assessment questions");
+  }
+  expect(gradingCalls === callsBeforeStart, "starting a review makes no model call");
+
+  step("Review: answers move the schedule; rule-graded items need no grading call");
+  const planned = await Promise.all(
+    session.items.map(async (row) => ({
+      row,
+      item: (await storedItem(row.activityId)).payload as unknown as QuizItem,
+    })),
+  );
+  const cheap = planned.filter((p) => isRuleGraded(p.item));
+  const answerable = cheap.length > 0 ? cheap : planned.slice(0, 1);
+  const target = answerable[0]!;
+  const targetConceptId = target.row.concept.id;
+  const targetSlug = target.row.concept.slug;
+  const callsBeforeAnswers = gradingCalls;
+  for (const p of answerable) {
+    const wrong = p === target;
+    await submitReviewAnswer(
+      sessionId,
+      p.row.itemId,
+      wrong ? poorAnswer(p.item) : modelAnswer(p.item),
+      reviewDeps(),
+    );
+  }
+  if (cheap.length > 0) {
+    expect(
+      gradingCalls === callsBeforeAnswers,
+      "multiple choice and predict_output review answers made no grading call",
+    );
+  }
+  const answeredIds = answerable.map((p) => p.row.concept.id);
+  const afterAnswers = await masteryOf(answeredIds);
+  expect(
+    afterAnswers.every((r) => r.dueAt !== null && r.dueAt > clockNow),
+    "every reviewed concept has a due date after the review",
+  );
+  const targetRow = afterAnswers.find((r) => r.conceptId === targetConceptId)!;
+  expect(
+    targetRow.reviewMisses === 1 && targetRow.needsWorkSince === null,
+    `one miss on ${targetSlug} counts but does not flag needs work (misses ${targetRow.reviewMisses})`,
+  );
+  const summary = await completeReviewSession(sessionId, { db, clock: () => clockNow });
+  expect(summary.total === session.items.length, "the first review session completed");
+
+  step("Review: a second miss flags needs work; the gate does not move");
+  clockNow = new Date(clockNow.getTime() + 4 * DAY_MS);
+  const second = await startReviewSession({ topicId }, reviewDeps());
+  expect(!second.resumed, "a new session opened after the first completed");
+  const session2 = await getReviewSession(second.sessionId, { db });
+  const again = session2.items.find((i) => i.concept.id === targetConceptId);
+  expect(Boolean(again), `${targetSlug} is due again with a saved question`);
+  if (!again) return;
+  const againItem = (await storedItem(again.activityId)).payload as unknown as QuizItem;
+  const answer2 = await submitReviewAnswer(
+    second.sessionId,
+    again.itemId,
+    poorAnswer(againItem),
+    reviewDeps(),
+  );
+  const [flagged] = await masteryOf([targetConceptId]);
+  expect(
+    flagged!.needsWorkSince !== null && flagged!.reviewMisses >= 2,
+    `two consecutive misses flag ${targetSlug} as needs work`,
+  );
+  expect(
+    answer2.result.score < 0.7,
+    `the missed review answer scored below 0.7 (${answer2.result.score})`,
+  );
+  await completeReviewSession(second.sessionId, { db, clock: () => clockNow });
+  const gated = await getLearningPath(topicId);
+  expect(
+    gated.modules[0]!.state === "mastered" && Boolean(gated.modules[0]!.masteredAt),
+    "module 1 stays mastered after the lapse",
+  );
+  if (module2) {
+    expect(
+      gated.modules[1]!.state !== "locked",
+      `module 2 stays open after the lapse (${gated.modules[1]!.state})`,
+    );
+  }
+  const debt = (await getReviewQueue({ topicId, clock: () => clockNow }, db)).debt;
+  expect(debt.needsWork >= 1, `review debt counts the needs-work concept (${debt.needsWork})`);
+
+  step("Refresher: practice for the needs-work concept clears the flag");
+  const refresher = await getModuleRefresher(module1.id, db);
+  expect(
+    refresher.concepts.some((c) => c.name.length > 0),
+    `the module refresher lists ${refresher.concepts.length} concept(s)`,
+  );
+  const dueBefore = flagged!.dueAt!.getTime();
+  const { practiceSetId } = await requestRefresherSet(module1.id, reviewDeps());
+  const refresherSet = await timed("refresher set", () =>
+    poll(
+      "refresher set",
+      waitMs,
+      async () =>
+        (await db.select().from(practiceSets).where(eq(practiceSets.id, practiceSetId)))[0]!,
+      (s) => s.status !== "generating",
+    ),
+  );
+  expect(
+    refresherSet.status === "ready" && refresherSet.reason === "refresher",
+    `refresher set ready (${refresherSet.status}${refresherSet.error ? `: ${refresherSet.error}` : ""})`,
+  );
+  if (refresherSet.status !== "ready") return;
+  const refresherItems = await itemsIn(practiceSetActivities(practiceSetId), module1.id);
+  const forTarget = refresherItems.filter((i) => i.item.concepts.includes(targetSlug));
+  const pick = forTarget.find((i) => isRuleGraded(i.item)) ?? forTarget[0];
+  expect(Boolean(pick), `the refresher set has a question on ${targetSlug}`);
+  if (!pick) return;
+  clockNow = new Date(clockNow.getTime() + HOUR_MS);
+  const attempt = await submitAttempt(pick.id, modelAnswer(pick.item), attemptDeps());
+  expect(
+    attempt.score >= 0.8,
+    `the refresher answer passes the mastery threshold (${attempt.score})`,
+  );
+  const [cleared] = await masteryOf([targetConceptId]);
+  expect(cleared!.needsWorkSince === null, "a passing attempt clears needs work");
+  expect(
+    cleared!.dueAt!.getTime() === dueBefore,
+    "practice does not move the review schedule for an enrolled concept",
+  );
+  console.log(`  grading calls this run: ${gradingCalls}`);
 }
 
 async function printGenerations(topicId: string): Promise<void> {

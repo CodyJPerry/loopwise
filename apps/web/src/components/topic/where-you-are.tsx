@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { dueHeadline, reviewHref } from "@/lib/review";
 import type { NextStep } from "@/lib/next-step";
 import type { ModuleState } from "@/server/progress/rules";
 
@@ -85,8 +86,31 @@ function Frame({ children, label }: { children: React.ReactNode; label: string }
   );
 }
 
+/** Today's due reviews in this topic, if any. */
+export type WhereReview = { topicId: string; dueCount: number; estimatedMinutes: number };
+
+/** A line under the main step: reviews due in this topic, linking to a topic-scoped session. */
+function ReviewLine({ review }: { review: WhereReview | null | undefined }) {
+  if (!review || review.dueCount === 0) return null;
+  return (
+    <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-dashed border-border pt-4">
+      <span
+        aria-hidden
+        className="size-2 shrink-0 translate-y-[-1px] rounded-full bg-status-busy"
+      />
+      <span>{dueHeadline(review.dueCount, review.estimatedMinutes)}.</span>
+      <Link
+        href={reviewHref({ topicId: review.topicId })}
+        className="underline decoration-margin underline-offset-4 hover:decoration-2"
+      >
+        Review now →
+      </Link>
+    </p>
+  );
+}
+
 /** "Where am I and what do I do next?", answered first, under the topic title. */
-export function WhereYouAre({ state }: { state: WhereState }) {
+export function WhereYouAre({ state, review }: { state: WhereState; review?: WhereReview | null }) {
   if (state.kind === "setup") {
     return (
       <Frame label="Get started">
@@ -127,6 +151,7 @@ export function WhereYouAre({ state }: { state: WhereState }) {
             Start again from module 1
           </Link>
         </div>
+        <ReviewLine review={review} />
       </Frame>
     );
   }
@@ -192,6 +217,7 @@ export function WhereYouAre({ state }: { state: WhereState }) {
           </div>
         </>
       )}
+      <ReviewLine review={review} />
     </Frame>
   );
 }

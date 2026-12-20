@@ -5,6 +5,7 @@
 import {
   checkAssessmentCoverage,
   checkCodeChallenges,
+  checkPredictOutputs,
   checkQuiz,
   checkStudyGuide,
 } from "contracts";
@@ -35,8 +36,15 @@ import {
   targetedCountRule,
 } from "./code-prompts";
 import { persistAssessment, persistPracticeSet, persistStudyGuide } from "./persist";
-import { dbRecorder, modelOf, versionOf, type StageDeps } from "./stages";
-import { getVerificationPool, verifyCodeChallenges } from "./verify-code";
+import {
+  assessmentPredictRule,
+  assessmentPredicts,
+  checkPredictCount,
+  predictOutputSection,
+  targetedPredictRule,
+  targetedPredicts,
+} from "./predict-prompts";
+import { dbRecorder, modelOf, sandboxVerifier, versionOf, type StageDeps } from "./stages";
 
 export type ModuleStageDeps = StageDeps & { clock?: () => Date };
 
@@ -122,10 +130,11 @@ export async function runAssessment(
   const mc = await loadModuleGenContext(deps.db, row.moduleId);
   const { topic, codeLanguage } = mc;
   const targetItems = assessmentItemCount(topic.depth, mc.concepts.length);
-  const [stage, seen, code] = await Promise.all([
+  const [stage, seen, code, predict] = await Promise.all([
     loadPrompt("assessment"),
     loadSeenPrompts(deps.db, row.moduleId, { excludeAssessmentId: assessmentId }),
     codeChallengeSection(codeLanguage, assessmentCountRule(targetItems)),
+    predictOutputSection(codeLanguage, assessmentPredictRule(targetItems)),
   ]);
 
   const { data } = await generateValidated(
@@ -144,8 +153,9 @@ export async function runAssessment(
         item_count: targetItems,
         seen: formatSeenPrompts(seen),
         code_challenges: code.text,
+        predict_output: predict.text,
       }),
-      promptVersion: versionOf(mc.system.version, stage.version, code.version),
+      promptVersion: versionOf(mc.system.version, stage.version, code.version, predict.version),
       model: modelOf(deps),
       normalize: (quiz) => ({
         ...quiz,
@@ -155,16 +165,16 @@ export async function runAssessment(
       }),
       check: (quiz) => [
         ...checkQuiz(quiz, mc.slugs, mc.allowedChunkIds),
-        // Also enforces the code-topic mix: at least 1 code_challenge, at most 40%.
+        // Also enforces the code-topic mix: at least 1 code_challenge, at most 40%, and
+        // multiple_choice plus predict_output at most 30%.
         ...checkAssessmentCoverage(quiz, mc.slugs, { topicLanguage: codeLanguage }),
         ...checkCodeChallenges(quiz, { topicLanguage: codeLanguage }),
+        ...checkPredictOutputs(quiz, { topicLanguage: codeLanguage }),
+        ...checkPredictCount(quiz, codeLanguage, assessmentPredicts(targetItems)),
         ...checkAssessmentCount(quiz, topic.depth, mc.concepts.length),
         ...checkNotSeen(quiz.items, seen),
       ],
-      verify: (quiz) =>
-        verifyCodeChallenges(quiz, deps.runner ?? getVerificationPool(), {
-          topicLanguage: codeLanguage,
-        }),
+      verify: sandboxVerifier(deps, codeLanguage),
     },
     { client: deps.client, record: dbRecorder(deps.db, mc.mod.topicId, row.moduleId) },
   );
@@ -189,6 +199,10 @@ const REASON_TEXT = {
     "The learner asked for more practice because these concepts do not meet the mastery rule yet.",
   prescription:
     "The learner just received Not Yet on this module's assessment, and these were the weak concepts. This set is the remediation to complete before a retake, so aim squarely at the gaps a weak answer would show.",
+  refresher:
+    "The learner passed this module earlier, but spaced review shows these concepts have faded (repeated misses in review). This set is a refresher: bring the ideas back, starting from the basics of each concept.",
+  review:
+    "The learner is in spaced review, and every question already written for these concepts was answered recently. This set supplies new review questions that test the same ideas in fresh ways.",
 } as const;
 
 export async function runPracticeSet(
@@ -215,10 +229,11 @@ export async function runPracticeSet(
     throw new ServiceError("This practice set has no concepts from its module to practise.");
   }
   const targetSlugs = targets.map((c) => c.slug);
-  const [stage, seen, code] = await Promise.all([
+  const [stage, seen, code, predict] = await Promise.all([
     loadPrompt("practice-targeted"),
     loadSeenPrompts(deps.db, set.moduleId),
     codeChallengeSection(codeLanguage, targetedCountRule(targets.length)),
+    predictOutputSection(codeLanguage, targetedPredictRule(targets.length)),
   ]);
 
   const { data } = await generateValidated(
@@ -239,8 +254,9 @@ export async function runPracticeSet(
         concept_count: targets.length,
         seen: formatSeenPrompts(seen),
         code_challenges: code.text,
+        predict_output: predict.text,
       }),
-      promptVersion: versionOf(mc.system.version, stage.version, code.version),
+      promptVersion: versionOf(mc.system.version, stage.version, code.version, predict.version),
       model: modelOf(deps),
       normalize: (quiz) => ({ ...quiz, module: mc.mod.position }),
       check: (quiz) => [
@@ -249,12 +265,11 @@ export async function runPracticeSet(
         ...checkTargetedPractice(quiz, targetSlugs),
         ...checkCodeChallenges(quiz, { topicLanguage: codeLanguage }),
         ...checkChallengeCount(quiz, codeLanguage, targetedChallenges(targets.length)),
+        ...checkPredictOutputs(quiz, { topicLanguage: codeLanguage }),
+        ...checkPredictCount(quiz, codeLanguage, targetedPredicts(targets.length)),
         ...checkNotSeen(quiz.items, seen),
       ],
-      verify: (quiz) =>
-        verifyCodeChallenges(quiz, deps.runner ?? getVerificationPool(), {
-          topicLanguage: codeLanguage,
-        }),
+      verify: sandboxVerifier(deps, codeLanguage),
     },
     { client: deps.client, record: dbRecorder(deps.db, mc.mod.topicId, set.moduleId) },
   );

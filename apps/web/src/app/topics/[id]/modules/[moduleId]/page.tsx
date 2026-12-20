@@ -10,6 +10,7 @@ import { ModuleStateBadge } from "@/components/module/module-state";
 import { MorePractice } from "@/components/module/more-practice";
 import { PracticeSetList } from "@/components/module/practice-sets";
 import { ReadinessChecklist } from "@/components/module/readiness-checklist";
+import { RefresherBlock } from "@/components/module/refresher";
 import { StudyGuide } from "@/components/module/study-guide";
 import { StudyGuideRequest } from "@/components/module/study-guide-request";
 import { Placeholder, Section, SectionError, settled } from "@/components/notebook-section";
@@ -27,6 +28,7 @@ import { getLearningPath } from "@/server/services/generation";
 import { listPracticeSets } from "@/server/services/practice-sets";
 import { listSources } from "@/server/services/sources";
 import { getTopicStatus } from "@/server/services/status";
+import { getModuleRefresher } from "@/server/services/review";
 import { getStudyGuide } from "@/server/services/study-guides";
 import { getTopic } from "@/server/services/topics";
 
@@ -129,7 +131,7 @@ export default async function ModulePage(props: ModulePageProps) {
     );
   }
 
-  const [status, guideState, sets, sources, path, notYet, step] = await Promise.all([
+  const [status, guideState, sets, sources, path, notYet, step, refresher] = await Promise.all([
     getTopicStatus(topic.id),
     settled(getStudyGuide(moduleId), "study guide"),
     settled(listPracticeSets(moduleId), "practice sets"),
@@ -139,6 +141,7 @@ export default async function ModulePage(props: ModulePageProps) {
       ? settled(getAssessment(progress.retake.assessmentId), "prescription")
       : Promise.resolve(null),
     progress.state === "mastered" ? Promise.resolve(null) : nextStepFor(progress),
+    settled(getModuleRefresher(moduleId), "refresher"),
   ]);
   const position = path?.modules.findIndex((m) => m.id === moduleId) ?? -1;
   const nextModule = position >= 0 ? path?.modules[position + 1] : undefined;
@@ -159,8 +162,13 @@ export default async function ModulePage(props: ModulePageProps) {
           mastered={progress.state === "mastered"}
           next={nextModule}
           topicId={topic.id}
+          needsWork={refresher?.concepts.length ?? 0}
         />
       </div>
+
+      {refresher && refresher.concepts.length > 0 ? (
+        <RefresherBlock refresher={refresher} topicId={topic.id} clearAt={rules.scoreThreshold} />
+      ) : null}
 
       <Section number={1} title="Study guide">
         {guideState === null ? (

@@ -21,6 +21,8 @@ type Loaded = { kind: "set"; view: PracticeSetView } | { kind: "locked"; message
 const REASON_LABEL = {
   targeted: "Targeted practice",
   prescription: "Prescribed practice",
+  refresher: "Refresher practice",
+  review: "Review questions",
 } as const;
 
 /** Learner views only: getPracticeSet strips answers, rubrics and correct flags. */

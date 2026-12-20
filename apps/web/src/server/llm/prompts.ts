@@ -12,13 +12,16 @@ export const PROMPT_VERSIONS = {
   "concept-map-merge": 1,
   "learning-path": 1,
   // v2: code_challenge items (shared rules in code-challenges/v1).
-  quiz: 2,
+  // v3: predict_output items (shared rules in predict-output/v1).
+  quiz: 3,
   // v2: code challenges (the learner's code and test results next to the explanation).
   grading: 2,
   "study-guide": 1,
-  assessment: 2,
-  "practice-targeted": 2,
+  // v3 (both): predict_output slot.
+  assessment: 3,
+  "practice-targeted": 3,
   "code-challenges": 1,
+  "predict-output": 1,
 } as const;
 
 export type PromptStage = keyof typeof PROMPT_VERSIONS;

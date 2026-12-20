@@ -38,19 +38,31 @@ function isRepeat(prompt: string, seen: string): boolean {
 }
 
 /**
+ * What makes a question "the same question" for the seen checks. A predict_output item's prompt is
+ * often just "What does this program print?", so its program is part of its identity: two items
+ * with that prompt and different programs are different questions.
+ */
+export function questionText(item: Pick<QuizItem, "kind" | "prompt" | "predict">): string {
+  return item.kind === "predict_output" && item.predict
+    ? `${item.prompt}\n${item.predict.program}`
+    : item.prompt;
+}
+
+/**
  * No item may repeat or lightly reword a prompt the learner has already seen, and items may not
  * repeat each other. Catches copies and near-copies; a genuinely new angle on the same idea passes.
  */
 export function checkNotSeen(items: readonly QuizItem[], seen: readonly string[]): string[] {
   const errors: string[] = [];
   for (const [i, item] of items.entries()) {
-    const match = seen.find((s) => isRepeat(item.prompt, s));
+    const text = questionText(item);
+    const match = seen.find((s) => isRepeat(text, s));
     if (match) {
       errors.push(
         `quiz item '${item.id}' repeats an already-seen question ("${match.slice(0, 80)}"); ask about the idea from a new angle with a new example`,
       );
     }
-    const twin = items.slice(0, i).find((other) => isRepeat(item.prompt, other.prompt));
+    const twin = items.slice(0, i).find((other) => isRepeat(text, questionText(other)));
     if (twin) {
       errors.push(
         `quiz items '${twin.id}' and '${item.id}' ask the same question; make them different`,

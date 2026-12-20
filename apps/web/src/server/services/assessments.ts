@@ -19,6 +19,7 @@ import {
   moduleConcepts,
   pathModules,
   practiceSets,
+  type PracticeSetReason,
   sourceChunks,
   studyGuides,
 } from "@/server/db/schema";
@@ -43,6 +44,7 @@ import {
 } from "@/server/progress/rules";
 import { enqueueGenerationJob, type JobEnqueuer } from "./assessment-jobs";
 import { applyAttemptToMastery } from "./mastery";
+import { enrollPassedModule } from "./review-enroll";
 import {
   gradeAndStoreAttempt,
   toAttemptResult,
@@ -142,7 +144,7 @@ export type ModuleProgress = {
   studyGuide: { status: ArtifactStatus; error: string | null } | null;
   practiceSets: {
     id: string;
-    reason: "targeted" | "prescription";
+    reason: PracticeSetReason;
     status: ArtifactStatus;
     error: string | null;
     conceptIds: string[];
@@ -851,6 +853,14 @@ export async function submitAssessment(
         })
         .where(eq(assessments.id, assessmentId));
       await tx.update(pathModules).set({ masteredAt: now }).where(eq(pathModules.id, row.moduleId));
+      // The module's concepts join spaced review in the same transaction as the Pass, so a
+      // mastered module is never left without a schedule.
+      await enrollPassedModule(
+        tx,
+        row.moduleId,
+        new Map(outcome.perConcept.map((p) => [p.slug, p.mean])),
+        now,
+      );
       return;
     }
 
@@ -917,7 +927,7 @@ export async function submitAssessment(
 }
 
 /** Queues a practice set job; on failure marks the set failed (the learner can ask for more). */
-async function enqueuePracticeSet(deps: AssessmentDeps, practiceSetId: string): Promise<void> {
+export async function enqueuePracticeSet(deps: AssessmentDeps, practiceSetId: string): Promise<void> {
   try {
     await deps.enqueue("generate-practice-set", { practiceSetId });
   } catch (error) {

@@ -55,7 +55,12 @@ function allCases(challenge: CodeChallenge, code: string): RunInput {
   return { ...input, cases: input.cases.map((c) => ({ ...c, visible: true })) };
 }
 
-async function runOrThrow(runner: CodeRunner, input: RunInput): Promise<RunResult> {
+/** Runs one sandbox request; infrastructure failures become a ServiceError naming `what` was checked. */
+export async function runOrThrow(
+  runner: CodeRunner,
+  input: RunInput,
+  what = "challenges",
+): Promise<RunResult> {
   try {
     return await runner.run(input);
   } catch (error) {
@@ -63,7 +68,7 @@ async function runOrThrow(runner: CodeRunner, input: RunInput): Promise<RunResul
     // so it fails the stage instead of spending the retry.
     const detail = error instanceof Error ? error.message : String(error);
     throw new ServiceError(
-      `The code sandbox could not check the generated challenges (${detail}). Try generating again.`,
+      `The code sandbox could not check the generated ${what} (${detail}). Try generating again.`,
       "unavailable",
     );
   }

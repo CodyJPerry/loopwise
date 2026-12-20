@@ -117,13 +117,19 @@ export function toRichText(markdown: string, opts: RichOptions = {}): RichText {
 
 // ─── Decorators for client components ────────────────────────────────────────
 
-type RichSourceItem = { prompt: string; options?: { index: number; text: string }[] };
+type RichSourceItem = {
+  prompt: string;
+  options?: { index: number; text: string }[];
+  /** predict_output learner view: the program only (the output is never part of it). */
+  predict?: { language: CodeLang; program: string };
+};
 
 /** Pre-renders a question's learner-visible text. Call only on learner views. */
 export function richItem(item: RichSourceItem, opts: RichOptions = {}): ItemRich {
   return {
     prompt: toRichText(item.prompt, opts),
     ...(item.options ? { options: item.options.map((o) => toRichText(o.text, opts)) } : {}),
+    ...(item.predict ? { program: codeRichText(item.predict.program, item.predict.language) } : {}),
   };
 }
 

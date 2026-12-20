@@ -6,6 +6,7 @@ import { ChallengeWorkspace } from "@/components/challenge/workspace";
 import { AttemptResultView } from "@/components/quiz/attempt-result";
 import { QuestionForm } from "@/components/quiz/question-form";
 import { QuizSummary } from "@/components/quiz/quiz-summary";
+import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
 import {
   KIND_LABEL,
@@ -210,6 +211,7 @@ export function QuizRunner({
               <RichTextView value={item.rich.prompt} />
             </div>
           )}
+          <PredictProgram item={item} />
         </header>
 
         {shown ? (

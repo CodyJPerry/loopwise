@@ -30,6 +30,13 @@ describe("evaluateConcept", () => {
     expect(below.reasons).toEqual(["score 0.79, needs 0.80"]);
   });
 
+  it("a float32-rounded threshold still meets it, and a real shortfall does not", () => {
+    // Math.fround(0.7) is 0.699999988: below 0.7 by 1.2e-8, which a 1e-9 tolerance would reject.
+    const at07: MasteryRules = { ...rules, scoreThreshold: 0.7 };
+    expect(evaluateConcept(ev({ score: Math.fround(0.7) }), at07).mastered).toBe(true);
+    expect(evaluateConcept(ev({ score: 0.7 - 1e-4 }), at07).mastered).toBe(false);
+  });
+
   it("reports a never-attempted concept (null score)", () => {
     const result = evaluateConcept({ score: null, writtenAttempts: 0, distinctDays: 0 }, rules);
     expect(result.mastered).toBe(false);
@@ -309,7 +316,9 @@ describe("decideRetake", () => {
       readiness: ready,
     });
     expect(result.allowed).toBe(false);
-    expect(result.reasons).toEqual(['Write a new answer about "Scope", for example in the prescribed practice set']);
+    expect(result.reasons).toEqual([
+      'Write a new answer about "Scope", for example in the prescribed practice set',
+    ]);
   });
 
   it("refuses while readiness is missing, with the concept reasons", () => {

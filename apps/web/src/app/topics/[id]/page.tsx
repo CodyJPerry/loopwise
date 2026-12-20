@@ -7,6 +7,7 @@ import { GeneratePanel } from "@/components/generation/generate-panel";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Placeholder, Section, SectionError, settled } from "@/components/notebook-section";
 import { HashTarget } from "@/components/reader/hash-target";
+import { MasteryHeatmap } from "@/components/mastery/heatmap";
 import { MasteryList } from "@/components/mastery/mastery-list";
 import { LearningPath } from "@/components/path/learning-path";
 import { SourceList } from "@/components/sources/source-list";
@@ -14,6 +15,7 @@ import { SourcesPanel } from "@/components/sources/sources-panel";
 import { nextStepFor } from "@/components/topic/next-step-data";
 import { WhereYouAre, type WhereState } from "@/components/topic/where-you-are";
 import { TopicHeader } from "@/components/topics/topic-header";
+import { getConfig } from "@/config";
 import { topicCodeLang } from "@/server/highlight";
 import { getModuleProgress } from "@/server/services/assessments";
 import {
@@ -22,6 +24,7 @@ import {
   type LearningPathView,
 } from "@/server/services/generation";
 import { getTopicMastery } from "@/server/services/mastery";
+import { getReviewQueue, getTopicHeatmap } from "@/server/services/review";
 import { listSources } from "@/server/services/sources";
 import { getTopicStatus } from "@/server/services/status";
 import { getTopic } from "@/server/services/topics";
@@ -130,12 +133,16 @@ export default async function TopicPage(props: TopicPageProps) {
   const topic = await getTopic(id);
   if (!topic) notFound();
 
-  const [sources, status, map, path, mastery] = await Promise.all([
+  const now = new Date();
+  const clock = () => now;
+  const [sources, status, map, path, mastery, heatmap, queue] = await Promise.all([
     listSources(topic.id),
     getTopicStatus(topic.id),
     settled(getConceptMap(topic.id), "concept map"),
     settled(getLearningPath(topic.id), "learning path"),
     settled(getTopicMastery(topic.id), "mastery"),
+    settled(getTopicHeatmap(topic.id, clock), "mastery heatmap"),
+    settled(getReviewQueue({ topicId: topic.id, clock }), "review queue"),
   ]);
 
   const readySources = sources.filter((s) => s.status === "ready").length;
@@ -166,7 +173,22 @@ export default async function TopicPage(props: TopicPageProps) {
 
       <div className="space-y-8">
         <TopicHeader topic={topic} />
-        {where ? <WhereYouAre state={where} /> : <SectionError what="current module" />}
+        {where ? (
+          <WhereYouAre
+            state={where}
+            review={
+              queue && where.kind !== "setup"
+                ? {
+                    topicId: topic.id,
+                    dueCount: queue.dueCount,
+                    estimatedMinutes: queue.estimatedMinutes,
+                  }
+                : null
+            }
+          />
+        ) : (
+          <SectionError what="current module" />
+        )}
       </div>
 
       <Section
@@ -234,7 +256,14 @@ export default async function TopicPage(props: TopicPageProps) {
             first.
           </Placeholder>
         ) : (
-          <MasteryList mastery={mastery} />
+          <div className="space-y-10">
+            {heatmap ? (
+              <MasteryHeatmap modules={heatmap} now={now} timeZone={getConfig().timezone} />
+            ) : (
+              <SectionError what="mastery heatmap" />
+            )}
+            <MasteryList mastery={mastery} />
+          </div>
         )}
       </Section>
 

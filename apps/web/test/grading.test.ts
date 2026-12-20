@@ -280,9 +280,21 @@ describe("toLearnerView for code challenges", () => {
   });
 });
 
+const predictItem: QuizItem = {
+  ...item,
+  id: "q3",
+  kind: "predict_output",
+  prompt: "What does this program print?",
+  predict: {
+    language: "javascript",
+    program: 'console.log("a");\nconsole.log("b");',
+    expected_output: ["SECRET_LINE_A", "SECRET_LINE_B"],
+  },
+};
+
 describe("toLearnerView", () => {
   it("keeps the question and option texts but none of the secrets", () => {
-    for (const quizItem of [item, mcItem]) {
+    for (const quizItem of [item, mcItem, predictItem]) {
       const view = toLearnerView(quizItem);
       const json = JSON.stringify(view);
       for (const secret of [
@@ -303,6 +315,14 @@ describe("toLearnerView", () => {
       { index: 1, text: "Live references" },
     ]);
     expect(toLearnerView(item).options).toBeUndefined();
+    // predict_output: the program and its line count, never expected_output.
+    expect(toLearnerView(predictItem).predict).toEqual({
+      language: "javascript",
+      program: predictItem.predict!.program,
+      lineCount: 2,
+    });
+    expect(JSON.stringify(toLearnerView(predictItem))).not.toContain("expected_output");
+    expect(toLearnerView(item).predict).toBeUndefined();
   });
 });
 

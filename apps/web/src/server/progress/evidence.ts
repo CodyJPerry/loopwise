@@ -1,7 +1,7 @@
 // Evidence queries for the mastery rules: score, written-answer count and distinct local days
 // per concept. Counts practice attempts and submitted assessment attempts (not those of an assessment still in progress). The days are computed in
 // LOOPWISE_TIMEZONE in JavaScript (Intl), not with SQL date() on UTC.
-import { and, asc, eq, gte, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { db as defaultDb, type Db } from "@/server/db/client";
 import {
   activities,
@@ -41,6 +41,15 @@ export function localDayKey(at: Date, timezone: string): string {
   }
   return formatter.format(at);
 }
+
+/**
+ * Kinds that are NOT written evidence: multiple choice is recognition and predict_output is
+ * recall (tracing code), while the mastery rule's written requirement is about explaining.
+ */
+export const NOT_WRITTEN_KINDS = ["multiple_choice", "predict_output"] as const;
+
+export const isWrittenKind = (kind: string) =>
+  !(NOT_WRITTEN_KINDS as readonly string[]).includes(kind);
 
 const EMPTY_EVIDENCE: ConceptEvidence = { score: null, writtenAttempts: 0, distinctDays: 0 };
 
@@ -84,7 +93,7 @@ export async function getConceptEvidence(
   const days = new Map<string, Set<string>>();
   for (const row of attemptRows) {
     const evidence = result.get(row.conceptId)!;
-    if (row.kind !== "multiple_choice") evidence.writtenAttempts += 1;
+    if (isWrittenKind(row.kind)) evidence.writtenAttempts += 1;
     const set = days.get(row.conceptId) ?? new Set<string>();
     set.add(localDayKey(row.createdAt, timezone));
     days.set(row.conceptId, set);
@@ -138,7 +147,7 @@ export async function countWrittenAttemptsSince(
       and(
         inArray(activityConcepts.conceptId, ids),
         gte(attempts.createdAt, since),
-        ne(sql`${activities.payload}->>'kind'`, "multiple_choice"),
+        notInArray(sql<string>`${activities.payload}->>'kind'`, [...NOT_WRITTEN_KINDS]),
         // practiceOnly: ignore assessment answers, so the Not Yet's own answers never count as
         // "new" practice even when they share a timestamp with the submit.
         ...(options.practiceOnly ? [isNull(activities.assessmentId)] : []),

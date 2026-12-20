@@ -6,11 +6,13 @@ import { z } from "zod";
 import { db as defaultDb, type Db } from "@/server/db/client";
 import { conceptMastery, concepts } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
+import { getConfig } from "@/config";
+import { atLeast } from "@/server/progress/rules";
 import { computeMastery } from "@/server/mastery/compute";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-/** SM-2 style: `reps` counts consecutive passing attempts and resets on a fail (Milestone 4). */
+/** The score at which an answer counts as a pass. For concepts not yet in review, `reps` counts consecutive passes. */
 export const PASSING_SCORE = 0.7;
 
 /** Guards the database against a computeMastery result outside 0..1 or not a number. */
@@ -40,7 +42,8 @@ export async function applyAttemptToMastery(
     .where(inArray(conceptMastery.conceptId, ids))
     .for("update");
   const byConcept = new Map(existing.map((row) => [row.conceptId, row]));
-  const passed = attemptScore >= PASSING_SCORE;
+  const passed = atLeast(attemptScore, PASSING_SCORE);
+  const clearsNeedsWork = atLeast(attemptScore, getConfig().mastery.scoreThreshold);
 
   for (const conceptId of ids) {
     const previous = byConcept.get(conceptId);
@@ -51,11 +54,16 @@ export async function applyAttemptToMastery(
       ),
       attemptScore,
     );
+    // Once a concept is enrolled in spaced review, `reps` and `last_reviewed_at` belong to its FSRS
+    // schedule and only review answers move them (services/review.ts). Practice answers still
+    // update the score. See docs/DECISIONS.md.
+    const enrolled = previous?.enrolledAt != null;
     const values = {
       score,
       attempts: (previous?.attempts ?? 0) + 1,
-      reps: passed ? (previous?.reps ?? 0) + 1 : 0,
-      lastReviewedAt: now,
+      ...(enrolled ? {} : { reps: passed ? (previous?.reps ?? 0) + 1 : 0, lastReviewedAt: now }),
+      // A strong answer ends "needs work", from practice, a refresher set or review alike.
+      ...(previous?.needsWorkSince && clearsNeedsWork ? { needsWorkSince: null } : {}),
     };
     await tx
       .insert(conceptMastery)

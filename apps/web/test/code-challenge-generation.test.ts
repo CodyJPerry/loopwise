@@ -93,10 +93,41 @@ const OTHER_PROMPTS = [
   "A loop schedules three callbacks that log a shared variable. Predict the output and say what each callback holds on to.",
 ];
 
-const practiceSet = (code: CodeChallenge, prompts = FIRST_PROMPTS) => ({
+/** A code topic's set also needs a predict_output item; two genuinely different programs. */
+const PROGRAMS = [
+  {
+    program:
+      "const make = () => { let c = 0; return () => ++c; };\nconst a = make();\nconst b = make();\na();\nconsole.log(a(), b());",
+    expected_output: ["2 1"],
+  },
+  {
+    program:
+      'function greeter(name) {\n  return function (greeting) {\n    return greeting + ", " + name;\n  };\n}\nconst hi = greeter("Ada");\nconsole.log(hi("Hello"));\nconsole.log(greeter("Lin")("Bye"));',
+    expected_output: ["Hello, Ada", "Bye, Lin"],
+  },
+];
+
+const predictOutput = (n: number): QuizItem => ({
+  id: "p4",
+  kind: "predict_output",
+  prompt: "What does this program print?",
+  concepts: ["closure"],
+  anchors,
+  answer: "Each returned function closes over its own variables from the call that created it.",
+  rubric,
+  difficulty: 2,
+  predict: { language: "javascript", ...PROGRAMS[n]! },
+});
+
+const practiceSet = (code: CodeChallenge, prompts = FIRST_PROMPTS, n = 0) => ({
   quiz: {
     module: 1,
-    items: [written("p1", prompts[0]!), written("p2", prompts[1]!, "predict"), challenge(code)],
+    items: [
+      written("p1", prompts[0]!),
+      written("p2", prompts[1]!, "predict"),
+      challenge(code),
+      predictOutput(n),
+    ],
   },
 });
 
@@ -152,7 +183,7 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
     const setId = await newTargetedSet();
     const d = deps([practiceSet(BROKEN), practiceSet(COUNTER)]);
     const result = await runPracticeSet(setId, d);
-    expect(result).toMatchObject({ itemCount: 3 });
+    expect(result).toMatchObject({ itemCount: 4 });
 
     // The prompt carries the JavaScript challenge rules; the retry names the failing cases.
     expect(d.client.requests[0]!.prompt).toContain("This topic's code language is JavaScript");
@@ -172,7 +203,9 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
     expect(last[0]!.validationErrors).toEqual(
       expect.arrayContaining([expect.stringMatching(/reference solution fails example 1/)]),
     );
-    expect(last[1]!.promptVersion).toBe("system/v2+practice-targeted/v2+code-challenges/v1");
+    expect(last[1]!.promptVersion).toBe(
+      "system/v2+practice-targeted/v3+code-challenges/v1+predict-output/v1",
+    );
 
     // Stored with its code object; the learner view drops the solution, tests and test names.
     const [stored] = await db
@@ -202,7 +235,7 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
   it("fails the stage with a readable error when the reference still fails after the retry", async () => {
     const setId = await newTargetedSet();
     const unseen = (code: CodeChallenge) => {
-      const set = practiceSet(code, OTHER_PROMPTS);
+      const set = practiceSet(code, OTHER_PROMPTS, 1);
       set.quiz.items[2] = {
         ...set.quiz.items[2]!,
         prompt:

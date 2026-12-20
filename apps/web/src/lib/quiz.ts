@@ -107,6 +107,7 @@ export const KIND_LABEL: Record<LearnerItem["kind"], string> = {
   predict: "Predict",
   apply: "Apply",
   code_challenge: "Code challenge",
+  predict_output: "Predict the output",
 };
 
 /** 0.75 -> "75%". */

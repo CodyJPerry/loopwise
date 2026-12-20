@@ -330,6 +330,52 @@
   }
 }
 
+/*
+  Mastery heatmap: one ink-blue ramp, light (weak) to dark (strong), validated as an ordinal ramp
+  on the paper (monotone lightness, every step gap >= 0.06, light end 2.04:1 against the paper).
+  Labels are ink on steps 1-2 and paper on 3-5, all at least 4.5:1. Never-answered cells are
+  hatched instead of filled, so "no score" never reads as "a low score".
+*/
+:root {
+  --heat-1: oklch(0.75 0.05 262);
+  --heat-2: oklch(0.655 0.07 262);
+  --heat-3: oklch(0.55 0.085 262);
+  --heat-4: oklch(0.455 0.085 262);
+  --heat-5: oklch(0.36 0.075 262);
+  --heat-hatch: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+.heat-cell[data-step="1"] {
+  background-color: var(--heat-1);
+  color: var(--foreground);
+}
+.heat-cell[data-step="2"] {
+  background-color: var(--heat-2);
+  color: var(--foreground);
+}
+.heat-cell[data-step="3"] {
+  background-color: var(--heat-3);
+  color: var(--paper);
+}
+.heat-cell[data-step="4"] {
+  background-color: var(--heat-4);
+  color: var(--paper);
+}
+.heat-cell[data-step="5"] {
+  background-color: var(--heat-5);
+  color: var(--paper);
+}
+.heat-cell[data-step="none"] {
+  background-color: var(--card);
+  background-image: repeating-linear-gradient(135deg, var(--heat-hatch) 0 1px, transparent 1px 6px);
+  color: var(--muted-foreground);
+}
+/* Forced colours drop the fills: keep the cells outlined so the markers and labels still read. */
+@media (forced-colors: active) {
+  .heat-cell {
+    border: 1px solid CanvasText;
+  }
+}
+
 .passage {
   transition: background-color 600ms ease;
 }

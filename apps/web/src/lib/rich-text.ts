@@ -17,7 +17,12 @@ export type RichBlock =
 export type RichText = { blocks: RichBlock[] };
 
 /** Learner-safe fields of a question, pre-rendered. */
-export type ItemRich = { prompt: RichText; options?: RichText[] };
+export type ItemRich = {
+  prompt: RichText;
+  options?: RichText[];
+  /** predict_output: the program, highlighted in its language. Never its output. */
+  program?: RichText;
+};
 
 /** Fields of a graded attempt, pre-rendered. Built only once an attempt exists. */
 export type ResultRich = {

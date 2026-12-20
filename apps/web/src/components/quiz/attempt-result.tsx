@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RichTextView } from "@/components/rich-text";
+import { PredictComparison } from "@/components/quiz/predict-output";
 import { formatValue } from "@/lib/challenge";
 import { PASSING_SCORE, TONE_TEXT, percent, scoreBand } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
@@ -160,6 +161,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
       </div>
 
       {result.code ? <CodeTests item={item} result={result} /> : null}
+      {result.predict ? <PredictComparison result={result} /> : null}
 
       <div className="max-w-prose text-lg">
         <RichTextView value={result.rich.feedback} />
@@ -211,32 +213,35 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
         </div>
       ) : null}
 
-      <details className="group" open={!isChoice && result.score < PASSING_SCORE}>
-        <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-          <span
-            aria-hidden
-            className="mr-1.5 inline-block transition-transform group-open:rotate-90"
-          >
-            ›
-          </span>
-          {isChoice
-            ? "The explanation"
-            : result.rich.solution
-              ? "A reference solution"
-              : "A strong answer"}
-        </summary>
-        <div className="mt-3 space-y-4 rounded-md border border-border bg-card/60 px-4 py-4">
-          {result.rich.solution ? <RichTextView value={result.rich.solution} /> : null}
-          {result.rich.solution ? <p className={label}>Why it works</p> : null}
-          <RichTextView value={result.rich.answer} />
-          {result.rich.rubricFull ? (
-            <div className="text-sm text-muted-foreground">
-              <p className="font-mono text-[0.7rem] tracking-wide uppercase">Full marks</p>
-              <RichTextView value={result.rich.rubricFull} className="mt-1 space-y-2" />
-            </div>
-          ) : null}
-        </div>
-      </details>
+      {/* predict_output: the grader already puts the explanation in the feedback above. */}
+      {result.predict ? null : (
+        <details className="group" open={!isChoice && result.score < PASSING_SCORE}>
+          <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span
+              aria-hidden
+              className="mr-1.5 inline-block transition-transform group-open:rotate-90"
+            >
+              ›
+            </span>
+            {isChoice
+              ? "The explanation"
+              : result.rich.solution
+                ? "A reference solution"
+                : "A strong answer"}
+          </summary>
+          <div className="mt-3 space-y-4 rounded-md border border-border bg-card/60 px-4 py-4">
+            {result.rich.solution ? <RichTextView value={result.rich.solution} /> : null}
+            {result.rich.solution ? <p className={label}>Why it works</p> : null}
+            <RichTextView value={result.rich.answer} />
+            {result.rich.rubricFull ? (
+              <div className="text-sm text-muted-foreground">
+                <p className="font-mono text-[0.7rem] tracking-wide uppercase">Full marks</p>
+                <RichTextView value={result.rich.rubricFull} className="mt-1 space-y-2" />
+              </div>
+            ) : null}
+          </div>
+        </details>
+      )}
 
       {"code" in result.response ? (
         <details className="group">

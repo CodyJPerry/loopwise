@@ -6,8 +6,11 @@ import {
   checkCodeChallenges,
   checkConceptMap,
   checkLearningPath,
+  checkPredictOutputs,
   checkQuiz,
+  type CodeLanguage,
   type ConceptMap,
+  type Quiz,
 } from "contracts";
 import { getConfig } from "@/config";
 import type { Db } from "@/server/db/client";
@@ -38,7 +41,14 @@ import {
 } from "./code-prompts";
 import { describeModuleConcepts, loadModuleGenContext } from "./module-context";
 import { persistConceptMap, persistLearningPath, persistQuiz } from "./persist";
+import {
+  checkPredictCount,
+  predictOutputSection,
+  QUIZ_PREDICT_RULE,
+  QUIZ_PREDICTS,
+} from "./predict-prompts";
 import { getVerificationPool, verifyCodeChallenges, type CodeRunner } from "./verify-code";
+import { verifyPredictOutputs } from "./verify-predict";
 
 export type StageDeps = {
   db: Db;
@@ -74,6 +84,24 @@ export function dbRecorder(db: Db, topicId: string, moduleId: string | null = nu
 export const modelOf = (deps: StageDeps) => deps.model ?? getConfig().models.generation;
 export const versionOf = (...parts: (string | null)[]) =>
   parts.filter((p): p is string => p !== null).join("+");
+
+/**
+ * The generation `verify` hook for every quiz-shaped stage: runs code challenges and
+ * predict_output programs in the worker's sandbox pool. Static checks run first, so items they
+ * reject are not sent to the sandbox.
+ */
+export function sandboxVerifier(
+  deps: { runner?: CodeRunner },
+  topicLanguage: CodeLanguage | null,
+): (quiz: Quiz) => Promise<string[]> {
+  return async (quiz) => {
+    const runner = deps.runner ?? getVerificationPool();
+    return [
+      ...(await verifyCodeChallenges(quiz, runner, { topicLanguage })),
+      ...(await verifyPredictOutputs(quiz, runner, { topicLanguage })),
+    ];
+  };
+}
 
 // ─── Concept map ─────────────────────────────────────────────────────────────
 
@@ -289,9 +317,10 @@ export async function runQuiz(
 ): Promise<{ itemCount: number; topicId: string }> {
   const mc = await loadModuleGenContext(deps.db, moduleId);
   const { topic, codeLanguage } = mc;
-  const [stage, code] = await Promise.all([
+  const [stage, code, predict] = await Promise.all([
     loadPrompt("quiz"),
     codeChallengeSection(codeLanguage, QUIZ_COUNT_RULE),
+    predictOutputSection(codeLanguage, QUIZ_PREDICT_RULE),
   ]);
 
   const { data } = await generateValidated(
@@ -308,8 +337,9 @@ export async function runQuiz(
         concepts: describeModuleConcepts(mc),
         item_count: itemCountText(topic.depth, mc.concepts.length),
         code_challenges: code.text,
+        predict_output: predict.text,
       }),
-      promptVersion: versionOf(mc.system.version, stage.version, code.version),
+      promptVersion: versionOf(mc.system.version, stage.version, code.version, predict.version),
       model: modelOf(deps),
       normalize: (quiz) => ({ ...quiz, module: mc.mod.position }),
       check: (quiz) => [
@@ -317,11 +347,10 @@ export async function runQuiz(
         ...checkQuizCoverage(quiz.items, mc.slugs),
         ...checkCodeChallenges(quiz, { topicLanguage: codeLanguage }),
         ...checkChallengeCount(quiz, codeLanguage, QUIZ_CHALLENGES),
+        ...checkPredictOutputs(quiz, { topicLanguage: codeLanguage }),
+        ...checkPredictCount(quiz, codeLanguage, QUIZ_PREDICTS),
       ],
-      verify: (quiz) =>
-        verifyCodeChallenges(quiz, deps.runner ?? getVerificationPool(), {
-          topicLanguage: codeLanguage,
-        }),
+      verify: sandboxVerifier(deps, codeLanguage),
     },
     { client: deps.client, record: dbRecorder(deps.db, mc.mod.topicId, moduleId) },
   );

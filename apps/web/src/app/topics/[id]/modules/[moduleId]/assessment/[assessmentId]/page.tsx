@@ -36,13 +36,15 @@ async function load(topicId: string, moduleId: string, assessmentId: string) {
  */
 function seal(view: AssessmentView, opts: RichOptions): SealedItem[] {
   return view.items.map((item) => ({
-    rich: richItem({ prompt: item.prompt, options: item.options }, opts),
+    rich: richItem({ prompt: item.prompt, options: item.options, predict: item.predict }, opts),
     kind: item.kind,
     prompt: item.prompt,
     concepts: item.concepts,
     options: item.options,
     // Code challenges: the learner view only (starter, examples, counts). Never tests or solution.
     ...(item.code ? { code: item.code } : {}),
+    // predict_output: the program and its line count only. Never the expected output.
+    ...(item.predict ? { predict: item.predict } : {}),
     beyondSource: item.beyondSource,
     activityId: item.activityId,
     position: item.position,

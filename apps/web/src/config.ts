@@ -42,6 +42,13 @@ const envSchema = z.object({
   ASSESSMENT_RETAKE_COOLDOWN_HOURS: z.coerce.number().min(0).default(24),
   // Code challenges: shortest explanation (in words) a code submission may include.
   CODE_EXPLANATION_MIN_WORDS: z.coerce.number().int().min(1).default(15),
+  // Spaced review (see review/schedule.ts and review/select.ts).
+  REVIEW_SESSION_SIZE: z.coerce.number().int().min(1).default(10),
+  REVIEW_DAILY_LIMIT: z.coerce.number().int().min(1).default(30),
+  REVIEW_REUSE_MIN_DAYS: z.coerce.number().int().min(0).default(3),
+  REVIEW_LAPSE_MISSES: z.coerce.number().int().min(1).default(2),
+  FSRS_REQUEST_RETENTION: z.coerce.number().gt(0).lt(1).default(0.9),
+  FSRS_MAXIMUM_INTERVAL_DAYS: z.coerce.number().int().min(1).default(365),
   LOOPWISE_TIMEZONE: z
     .string()
     .min(1)
@@ -65,6 +72,24 @@ export type PassRules = {
   conceptFloor: number;
 };
 
+export type ReviewConfig = {
+  /** Items in one review session. */
+  sessionSize: number;
+  /** Most concepts offered per local day. */
+  dailyLimit: number;
+  /** An item answered within this many local days is not reused. */
+  reuseMinDays: number;
+  /** Consecutive review misses that flag a concept "needs work". */
+  lapseMisses: number;
+};
+
+export type FsrsParams = {
+  /** Target probability of recall when a review comes due. */
+  requestRetention: number;
+  /** Longest interval, in days. */
+  maximumIntervalDays: number;
+};
+
 export type AppConfig = {
   appName: string;
   databaseUrl: string;
@@ -80,6 +105,8 @@ export type AppConfig = {
   /** IANA zone that defines "a calendar day" for the distinct-days rule. */
   timezone: string;
   codeChallenges: { explanationMinWords: number };
+  review: ReviewConfig;
+  fsrs: FsrsParams;
 };
 
 let cached: AppConfig | undefined;
@@ -119,6 +146,16 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     timezone: e.LOOPWISE_TIMEZONE,
     codeChallenges: { explanationMinWords: e.CODE_EXPLANATION_MIN_WORDS },
+    review: {
+      sessionSize: e.REVIEW_SESSION_SIZE,
+      dailyLimit: e.REVIEW_DAILY_LIMIT,
+      reuseMinDays: e.REVIEW_REUSE_MIN_DAYS,
+      lapseMisses: e.REVIEW_LAPSE_MISSES,
+    },
+    fsrs: {
+      requestRetention: e.FSRS_REQUEST_RETENTION,
+      maximumIntervalDays: e.FSRS_MAXIMUM_INTERVAL_DAYS,
+    },
   };
   if (env === process.env) cached = config;
   return config;

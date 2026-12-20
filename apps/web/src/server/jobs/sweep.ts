@@ -11,6 +11,7 @@
 // idempotently and are status-guarded, so running the work again is safe. Do not run this with
 // more than one worker: it would cancel the other worker's live jobs.
 import { backfillCodeLanguages } from "@/server/services/code-language";
+import { enrollMasteredModules } from "@/server/services/review-enroll";
 import { eq, sql } from "drizzle-orm";
 import type { SendOptions } from "pg-boss";
 import type { Db } from "@/server/db/client";
@@ -159,6 +160,13 @@ export async function runStartupSweep(db: Db): Promise<SweepResult> {
     if (detected > 0) console.log(`[worker] detected the code language of ${detected} topic(s)`);
   } catch (error) {
     console.error("[worker] code language backfill failed:", error);
+  }
+  // Concepts of modules mastered before spaced review existed get their first schedule.
+  try {
+    const enrolled = await enrollMasteredModules(db);
+    if (enrolled > 0) console.log(`[worker] enrolled ${enrolled} concept(s) in spaced review`);
+  } catch (error) {
+    console.error("[worker] review enrollment backfill failed:", error);
   }
   return result;
 }

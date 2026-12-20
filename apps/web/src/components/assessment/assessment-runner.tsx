@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ChallengeWorkspace } from "@/components/challenge/workspace";
 import { QuestionForm } from "@/components/quiz/question-form";
+import { PredictProgram } from "@/components/quiz/predict-output";
 import { RichTextView } from "@/components/rich-text";
 import { KIND_LABEL, type QuestionItem } from "@/lib/quiz";
 import { DEFAULT_RULES, clearDraft, type ChallengeRules } from "@/lib/challenge";
@@ -298,6 +299,7 @@ export function AssessmentRunner({
               <RichTextView value={item.rich.prompt} />
             </div>
           )}
+          <PredictProgram item={item} />
         </header>
 
         {isSaved ? (
@@ -325,6 +327,10 @@ export function AssessmentRunner({
                       {kept.explanation}
                     </p>
                   </div>
+                ) : "output" in kept ? (
+                  <pre className="overflow-x-auto rounded-md border border-border bg-card px-4 py-3 font-mono text-[0.82rem] leading-6 text-muted-foreground">
+                    {kept.output}
+                  </pre>
                 ) : (
                   <p className="border-l-2 border-border pl-4 whitespace-pre-wrap text-muted-foreground">
                     {"text" in kept

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Lock } from "lucide-react";
+import { ArrowLeft, ArrowRight, Lock, RotateCcw } from "lucide-react";
+import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NextStep } from "@/lib/next-step";
 import type { LearningPathView } from "@/server/services/generation";
@@ -14,13 +15,50 @@ export function NextStepLine({
   mastered,
   next,
   topicId,
+  needsWork = 0,
+}: {
+  step: NextStep | null;
+  mastered: boolean;
+  next: PathModule | undefined;
+  topicId: string;
+  /** Concepts in this module flagged in review; links to the refresher block. */
+  needsWork?: number;
+}) {
+  const line = <NextStepBody step={step} mastered={mastered} next={next} topicId={topicId} />;
+  if (needsWork === 0) return line;
+  return (
+    <div className="space-y-2">
+      {line}
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border border-margin/35 bg-margin/5 px-4 py-2.5">
+        <span className={STEP_LABEL}>
+          <RotateCcw aria-hidden className="mr-1.5 inline size-3 -translate-y-px" />
+          Needs work
+        </span>
+        <a
+          href="#refresher"
+          className="underline decoration-margin underline-offset-4 hover:decoration-2"
+        >
+          {plural(needsWork, "concept")}, see the refresher
+        </a>
+      </p>
+    </div>
+  );
+}
+
+const STEP_LABEL = "font-mono text-[0.7rem] tracking-[0.12em] text-margin uppercase";
+
+function NextStepBody({
+  step,
+  mastered,
+  next,
+  topicId,
 }: {
   step: NextStep | null;
   mastered: boolean;
   next: PathModule | undefined;
   topicId: string;
 }) {
-  const label = "font-mono text-[0.7rem] tracking-[0.12em] text-margin uppercase";
+  const label = STEP_LABEL;
   if (mastered) {
     return (
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border border-status-ready/30 bg-status-ready/5 px-4 py-3">

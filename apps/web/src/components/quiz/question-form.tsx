@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ANSWER_MAX } from "@/lib/quiz";
 import { RichTextView } from "@/components/rich-text";
+import { PredictAnswer } from "@/components/quiz/predict-output";
 import { cn } from "@/lib/utils";
 import type { AttemptResponse } from "@/server/services/attempts";
 import type { QuestionItem } from "@/lib/quiz";
@@ -16,6 +17,7 @@ const HINT: Record<QuestionItem["kind"], string> = {
   predict: "Say what happens, then why.",
   apply: "Work it through as if you were doing it for real.",
   code_challenge: "Write the code, then explain why it works.",
+  predict_output: "Type exactly what the program prints, one line per printed line.",
 };
 
 type QuestionFormProps = {
@@ -54,6 +56,9 @@ export function QuestionForm({
   const textRef = useRef<HTMLTextAreaElement>(null);
   const firstOptionRef = useRef<HTMLInputElement>(null);
   const isChoice = item.kind === "multiple_choice";
+  const predict = item.kind === "predict_output" ? item.predict : undefined;
+  /** Graded by rule, instantly: no "Claude is reading" wait. */
+  const instant = isChoice || predict !== undefined;
   const trimmed = draft.trim();
   const tooLong = draft.length > ANSWER_MAX;
   const canSubmit = !pending && (isChoice ? draft !== "" : trimmed.length > 0 && !tooLong);
@@ -64,7 +69,10 @@ export function QuestionForm({
 
   function submit() {
     if (!canSubmit) return;
-    onSubmit(isChoice ? { optionIndex: Number(draft) } : { text: trimmed });
+    // predict_output sends the raw text: leading spaces on the first line are part of the output.
+    onSubmit(
+      isChoice ? { optionIndex: Number(draft) } : predict ? { output: draft } : { text: trimmed },
+    );
   }
 
   // Number keys pick an option; anywhere in the form, Cmd/Ctrl+Enter submits.
@@ -125,6 +133,18 @@ export function QuestionForm({
             </label>
           ))}
         </fieldset>
+      ) : predict ? (
+        <PredictAnswer
+          id={`${id}-answer`}
+          ref={textRef}
+          value={draft}
+          onChange={onDraftChange}
+          lineCount={predict.lineCount}
+          language={predict.language}
+          readOnly={pending}
+          invalid={tooLong}
+          describedBy={`${id}-count`}
+        />
       ) : (
         <div>
           <label
@@ -165,7 +185,7 @@ export function QuestionForm({
                 aria-hidden
                 className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
               />
-              {labels?.pending ?? (isChoice ? "Checking..." : "Grading...")}
+              {labels?.pending ?? (instant ? "Checking..." : "Grading...")}
             </>
           ) : (
             (labels?.submit ?? "Submit answer")
@@ -182,7 +202,7 @@ export function QuestionForm({
           ) : null}
         </span>
       </div>
-      {pending && !isChoice ? (
+      {pending && !instant ? (
         <p role="status" className="text-sm text-muted-foreground italic">
           Claude is reading your answer against the rubric. A few seconds.
         </p>

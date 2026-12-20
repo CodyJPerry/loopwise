@@ -2,7 +2,7 @@
 // The ONLY read path the quiz UI uses before an attempt exists. Stored quiz items hold the answer,
 // rubric and which option is correct; toLearnerView builds the learner copy from an allow-list,
 // so a new secret field added to the schema later stays hidden by default.
-import type { CodeChallenge, QuizItem } from "contracts";
+import type { CodeChallenge, PredictOutput, QuizItem } from "contracts";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db as defaultDb, type Db } from "@/server/db/client";
@@ -30,7 +30,25 @@ export type LearnerItemView = {
   beyondSource: boolean;
   /** code_challenge only: what the workspace needs. Never the solution or the hidden tests. */
   code?: LearnerCodeView;
+  /** predict_output only: the program and how many lines it prints. Never expected_output. */
+  predict?: LearnerPredictView;
 };
+
+export type LearnerPredictView = {
+  language: PredictOutput["language"];
+  program: string;
+  /** How many lines the program prints ("prints 3 lines"); the lines themselves stay private. */
+  lineCount: number;
+};
+
+/** Allow-list copy of a predict_output item's program: drops `expected_output`. */
+export function toLearnerPredict(predict: PredictOutput): LearnerPredictView {
+  return {
+    language: predict.language,
+    program: predict.program,
+    lineCount: predict.expected_output.length,
+  };
+}
 
 /** A visible example as the learner sees it (examples are meant to be seen and run). */
 export type LearnerCodeExample = {
@@ -72,8 +90,8 @@ export function toLearnerCode(code: CodeChallenge): LearnerCodeView {
 }
 
 /**
- * Strips answer, rubric, anchors, options[].correct and options[].misconception, and for code
- * challenges the reference solution and hidden tests.
+ * Strips answer, rubric, anchors, options[].correct and options[].misconception, for code
+ * challenges the reference solution and hidden tests, and for predict_output the expected output.
  */
 export function toLearnerView(item: QuizItem): LearnerItemView {
   return {
@@ -84,6 +102,9 @@ export function toLearnerView(item: QuizItem): LearnerItemView {
     ...(item.difficulty !== undefined ? { difficulty: item.difficulty } : {}),
     beyondSource: item.beyond_source ?? false,
     ...(item.kind === "code_challenge" && item.code ? { code: toLearnerCode(item.code) } : {}),
+    ...(item.kind === "predict_output" && item.predict
+      ? { predict: toLearnerPredict(item.predict) }
+      : {}),
   };
 }
 

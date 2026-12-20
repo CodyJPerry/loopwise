@@ -216,3 +216,18 @@ describe("Lru", () => {
     expect(lru.size).toBe(2);
   });
 });
+
+describe("predict_output program", () => {
+  it("highlights the program in its own language and carries nothing but the program", () => {
+    const rich = richItem({
+      prompt: "What does this print?",
+      predict: { language: "python", program: "x = [1, 2]\nprint(len(x))" },
+    });
+    const block = rich.program?.blocks[0];
+    expect(block?.kind).toBe("code");
+    expect(block?.kind === "code" ? block.lang : null).toBe("python");
+    const text = JSON.stringify(rich.program);
+    expect(text).toContain("print");
+    expect(Object.keys(rich).sort()).toEqual(["program", "prompt"]);
+  });
+});
