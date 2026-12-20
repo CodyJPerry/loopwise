@@ -90,7 +90,7 @@ Exit: you've learned something real with it, and the schemas are stable.
 ### Learning programs (eight milestones, decided 2026-12-19)
 
 1. [x] Source library
-2. [ ] Programs and courses: a program with a size (Overview, Working, Deep), ordered courses that are ordinary topics, and course gates that work like module gates (sticky). Includes deleting the Closures test topic once a real program replaces it
+2. [x] Programs and courses: a program with a size (Overview, Working, Deep), ordered courses that are ordinary topics, and course gates that work like module gates (sticky). The Closures test topic was deleted
 3. [ ] Drafted outlines and the research agent: Claude drafts a course outline marked beyond-source; for each course the library is checked first, then a research agent proposes new sources (origin research, status proposed) for owner approval
 4. [ ] Coverage check: planned outline concepts compared with the concepts the map found, with gaps linking back to the research agent
 5. [ ] Hours-based plan: total hours from the modules, weeks at the weekly goal, and Today picking steps from the current course

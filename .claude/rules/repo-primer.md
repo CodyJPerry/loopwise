@@ -35,6 +35,8 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/review/`              | Pure FSRS schedule (`schedule.ts`) and item selection (`select.ts`) |
 | `apps/web/src/server/services/review*.ts` | Review queue, sessions, refresher and heatmap; enrollment at Pass |
 | `apps/web/src/server/services/library.ts`  | Source library: entries, review, starter packs, add to topic    |
+| `apps/web/src/server/services/programs.ts` | Programs and courses: gate, start, planned edits, completion    |
+| `apps/web/src/lib/course-state.ts`         | Pure course gate (`decideCourseState`), depths, `topicDepthFor` |
 | `apps/web/data/starter-packs/`             | Starter pack JSON (suggested sources per subject)               |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
 | `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
@@ -104,6 +106,10 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - CI sets `LOOPWISE_TIMEZONE=UTC`; tests that depend on local days must pin it (`vi.hoisted`).
 - Library URLs are canonical (`canonicalLibraryUrl`) and unique across every status; compare and store only the canonical form. Only `approved` entries reach topics, pickers and Start a topic. `sources.library_source_id` is set null if a library row is deleted, and archiving keeps it.
 - Library services never call a model or fetch pages. Adding to a topic always goes through `addUrlSource`.
+- Programs: courses with a topic or a `completed_at` are a fixed prefix; `updatePlannedCourses` only touches the tail and renumbers in two steps (negative temporary positions) because (`program_id`, `position`) is unique. A topic is in at most one course; no adoption of existing topics.
+- The course lock lives in `getPathModuleStates` (`courseLockReason` into `decideModuleState`); it queries `program_courses` directly so `module-progress.ts` never imports `programs.ts`. `syncCourseCompletion` runs inside the assessment Pass transaction, so the next course is ready in the same request; `getProgram` also heals a missing `completed_at`.
+- Today reads programs once through `getProgramsForToday()` (startable courses and each course topic's program label); the `start-course` step comes after review, continue and refresher.
+- Program actions take ids from hidden fields (`programId`, `courseId`) and course lists as parallel `courseId`, `courseTitle`, `courseGoal` fields; field-level errors come from `ProgramFieldError`.
 - A drizzle select inside a single-table query renders columns unqualified: a raw `sql` subquery that refers to an outer column must write it qualified (`"library_sources"."id"`), or it silently matches the inner table's column.
 - React 19 resets uncontrolled form fields after every form action, including a failed one, so `<form action>` wipes what the learner typed on a server error. Use `submitKeepingValues` (`lib/submit-keeping-values.ts`) on forms that can fail. The topic Link and Paste source forms do not yet (follow-up in ROADMAP).
 - `getTodayPlanInput` skips a topic whose reads throw (it may have been deleted mid-call) instead of failing Today; the dev database is shared, so tests must scope assertions to their own fixture ids.

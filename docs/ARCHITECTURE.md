@@ -174,6 +174,44 @@ learner know this now", and gates modules. Review answers "when should this come
   Start a topic; the topic Sources card has "Add from library" and "Save to library", and a source
   with a link shows the badge "In your library".
 
+## Programs and courses
+
+- **Tables.** `programs` (`title`, normalized `subject`, `depth` of overview, working or deep,
+  `goal`) and `program_courses` (`program_id` cascade, `position` from 1, `title`, `goal`,
+  `topic_id`, `completed_at`). A course is a row first; a topic exists only once it is started.
+  `topic_id` is `on delete set null`, unique where not null (a topic is in at most one course), and
+  (`program_id`, `position`) is unique.
+- **Courses are ordinary topics.** `startCourse` checks the gate and that every picked library
+  entry is approved, creates a topic (`overview` is skim, `working` is learn, `deep` is master),
+  links it with a conditional `update ... where topic_id is null` (two simultaneous starts leave one
+  topic) and adds the picked sources through `addLibrarySourcesToTopic`, so fetching, chunking,
+  the concept map, module gates, assessments and review are unchanged. A source that fails to queue
+  raises `CourseStartedPartiallyError` carrying the topic id; the action still opens the topic.
+- **Course gate.** `lib/course-state.ts` (pure): course 1 is open, course N opens when course N-1
+  is completed. States are locked, ready (no topic yet), in-progress and completed. Completion is
+  sticky like `path_modules.mastered_at`; a path with 0 modules is never completed.
+- **Completion.** `syncCourseCompletion(tx, topicId, now)` runs inside the assessment Pass
+  transaction, right after `mastered_at` is set, and writes `completed_at` once when every module of
+  the topic's latest path is mastered. The next course is therefore ready in the same request.
+  `getProgram` and `listPrograms` also write a missing `completed_at` for a topic that was mastered
+  before it was linked (self-healing).
+- **Course lock in module states.** `getPathModuleStates` looks up the path's course once and passes
+  `courseLockReason` to `decideModuleState`, which locks every unmastered module with that reason
+  alone. Start refuses a locked course, so this is a guard against hand-edited data.
+- **Started prefix.** Courses with a topic or a completion time are a fixed prefix of the list.
+  `updatePlannedCourses` replaces only the tail after it, in one transaction with a two-step
+  renumber (temporary negative positions), and refuses an id from the prefix or another program.
+- **Deleting.** Deleting a program removes its courses and keeps their topics. Deleting a course's
+  topic clears `topic_id`: an uncompleted course returns to ready, a completed one stays completed.
+- **Reads.** `loadDetails` builds every program with a fixed number of queries and one
+  `listTopicProgress()` call (no per-course reads). `getProgramsForToday()` gives Today the
+  startable courses and each course topic's program label from one read; Today shows a
+  "Start Course n: title" step after review, continue and refresher.
+- **UI.** `/programs` (list), `/programs/new`, `/programs/[id]` (courses, start with a library
+  picker, edit planned courses, settings). Topic pages show their course context
+  (`getCourseContextForTopic`). Action ids travel as hidden form fields.
+- **Depth hours** (10, 40, 100) are labels only until the hours-based plan milestone.
+
 ## Claude API usage
 
 - Use structured outputs or tool use to get JSON, and validate against `schemas/`.
