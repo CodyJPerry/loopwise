@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   dayLabel,
   planToday,
+  type PlanStartableCourse,
   type PlanTodayInput,
   type PlanTopic,
   type TodayStep,
@@ -53,6 +54,16 @@ const needsWork = (name: string, moduleId = "m1") => ({
   topicTitle: "Closures",
   moduleId,
   moduleTitle: moduleId === "m1" ? "Where variables live" : "Scope chains",
+});
+
+const course = (over: Partial<PlanStartableCourse> = {}): PlanStartableCourse => ({
+  programId: "p1",
+  programTitle: "JavaScript",
+  courseId: "c2",
+  position: 2,
+  courseCount: 4,
+  title: "Functions",
+  ...over,
 });
 
 const kinds = (steps: TodayStep[]) => steps.map((s) => s.kind);
@@ -394,6 +405,106 @@ describe("planToday: step kinds", () => {
   });
 });
 
+describe("planToday: start a course", () => {
+  it("offers the next course as a five minute step with the program and a library hint", () => {
+    const plan = planToday(input({ startableCourses: [course()] }));
+    expect(plan.steps).toEqual([
+      {
+        kind: "start-course",
+        title: "Start Course 2: Functions",
+        detail: "JavaScript · pick sources from your library",
+        minutes: 5,
+        href: "/programs/p1?start=c2",
+        actionLabel: "Start course",
+      },
+    ]);
+    expect(plan.totalMinutes).toBe(5);
+    expect(plan.headline).toBe("About 5 minutes today.");
+    expect(plan.subline).toBe("Your next course is ready to start.");
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("goes after review, continue and refresher, and the plan stays at three", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 3, estimatedMinutes: 4 }),
+        topics: [topic()],
+        needsWork: [needsWork("Block scope")],
+        startableCourses: [course()],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "refresher"]);
+  });
+
+  it("takes the open slot when the plan has fewer than three steps", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 3, estimatedMinutes: 4 }),
+        topics: [topic()],
+        startableCourses: [course()],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "start-course"]);
+    expect(plan.totalMinutes).toBe(4 + 10 + 5);
+    expect(plan.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures. Then start your next course.",
+    );
+  });
+
+  it("shows only the first startable course", () => {
+    const plan = planToday(
+      input({
+        startableCourses: [course(), course({ programId: "p2", courseId: "c9", title: "Other" })],
+      }),
+    );
+    expect(plan.steps).toHaveLength(1);
+    expect(plan.steps[0]!.href).toBe("/programs/p1?start=c2");
+  });
+
+  it("beats the add-topic and caught-up states", () => {
+    const plan = planToday(
+      input({
+        review: review({ enrolledCount: 2, nextDueAt: new Date("2025-12-20Z") }),
+        startableCourses: [course()],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["start-course"]);
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("is absent when no course is startable", () => {
+    expect(kinds(planToday(input({ topics: [topic()], startableCourses: [] })).steps)).toEqual([
+      "continue",
+    ]);
+  });
+
+  it("names the program and course number in a course topic's continue step", () => {
+    const plan = planToday(
+      input({ topics: [topic({ program: { title: "JavaScript", position: 2, count: 4 } })] }),
+    );
+    expect(plan.steps[0]!.detail).toBe(
+      "JavaScript · Course 2 of 4. Closures, module 1 of 7. 1 of 3 concepts ready; next: practise Block scope.",
+    );
+    const plain = planToday(input({ topics: [topic()] }));
+    expect(plain.steps[0]!.detail).toBe(
+      "Closures, module 1 of 7. 1 of 3 concepts ready; next: practise Block scope.",
+    );
+  });
+
+  it("keeps the course step free of dashes and the word fail", () => {
+    const text = JSON.stringify(
+      planToday(
+        input({
+          topics: [topic({ program: { title: "JavaScript", position: 2, count: 4 } })],
+          startableCourses: [course()],
+        }),
+      ),
+    );
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+    expect(text.toLowerCase()).not.toMatch(/\bfail/);
+  });
+});
+
 describe("planToday: copy rules", () => {
   it("never uses dashes as punctuation and never says fail", () => {
     const plans = [
@@ -421,7 +532,7 @@ describe("planToday: copy rules", () => {
     ];
     for (const plan of plans) {
       const text = JSON.stringify(plan);
-      expect(text).not.toMatch(/[–—]/);
+      expect(text).not.toMatch(/[\u2013\u2014]/);
       expect(text.toLowerCase()).not.toMatch(/\bfail/);
     }
   });

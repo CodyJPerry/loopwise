@@ -1,0 +1,681 @@
+// Service layer: programs and courses.
+//
+// A program is a subject taught as an ordered list of gated courses. A course is a row here until
+// it is started; starting it creates an ordinary learning topic and links it, so sources, the
+// concept map, module gates, assessments and review all work inside a course unchanged.
+//
+// Rules this file keeps:
+// - Course N opens when course N-1 is completed (lib/course-state.ts). Completion is recorded in
+//   `program_courses.completed_at`, written once and sticky, in the transaction that masters a
+//   topic's last module (`syncCourseCompletion`), and healed on read for topics mastered earlier.
+// - Started courses (with a topic, or completed) are a fixed prefix of the list, so editing only
+//   ever touches the planned tail and "a started course is never locked" holds by construction.
+// - A topic belongs to at most one course; nothing here adopts an existing topic.
+// - No model calls and no fetching: starting a course goes through `addLibrarySourcesToTopic`.
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { z } from "zod";
+import {
+  GOAL_MAX_LENGTH,
+  MAX_COURSES,
+  PROGRAM_DEPTHS,
+  TITLE_MAX_LENGTH,
+  decideCourseState,
+  topicDepthFor,
+  type CourseState,
+  type ProgramDepth,
+} from "@/lib/course-state";
+import { describeTopicProgress } from "@/lib/next-step";
+import { SUBJECT_MAX_LENGTH, normalizeSubject } from "@/lib/subjects";
+import { db as defaultDb, type Db } from "@/server/db/client";
+import { learningTopics, programCourses, programs } from "@/server/db/schema";
+import { ServiceError } from "@/server/errors";
+import { addLibrarySourcesToTopic, approvedEntries } from "@/server/services/library";
+import { createTopic, deleteTopic, listTopicProgress } from "@/server/services/topics";
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+export type CourseView = {
+  id: string;
+  position: number;
+  title: string;
+  goal: string | null;
+  topicId: string | null;
+  completedAt: Date | null;
+  state: CourseState;
+  reasons: string[];
+  progress: {
+    moduleCount: number;
+    masteredCount: number;
+    label: string | null;
+    status: string;
+  } | null;
+};
+
+export type ProgramSummary = {
+  id: string;
+  title: string;
+  subject: string;
+  depth: ProgramDepth;
+  goal: string | null;
+  courseCount: number;
+  completedCount: number;
+  /** The first course that is not completed. */
+  current: Pick<CourseView, "id" | "position" | "title" | "state" | "topicId"> | null;
+};
+
+export type ProgramDetail = ProgramSummary & { courses: CourseView[]; createdAt: Date };
+
+/** Thrown by `startCourse` when the course started but a source could not be queued. */
+export class CourseStartedPartiallyError extends ServiceError {
+  constructor(
+    message: string,
+    readonly topicId: string,
+  ) {
+    super(message, "unavailable");
+    this.name = "CourseStartedPartiallyError";
+  }
+}
+
+const ALREADY_STARTED = "This course has already started.";
+const CANNOT_EDIT_STARTED = "That course has already started and cannot be edited.";
+
+// ─── Validation ──────────────────────────────────────────────────────────────
+
+const idSchema = z.uuid();
+
+function requireId(id: string, what: string): string {
+  if (!idSchema.safeParse(id).success)
+    throw new ServiceError(`That ${what} does not exist.`, "not_found");
+  return id;
+}
+
+const goalSchema = z
+  .string()
+  .trim()
+  .max(GOAL_MAX_LENGTH, `Keep the goal under ${GOAL_MAX_LENGTH} characters.`)
+  .nullish()
+  .transform((goal) => (goal ? goal : null));
+
+const programTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Give the program a title.")
+  .max(TITLE_MAX_LENGTH, `Keep the title under ${TITLE_MAX_LENGTH} characters.`);
+
+const subjectSchema = z
+  .string()
+  .transform(normalizeSubject)
+  .pipe(
+    z
+      .string()
+      .min(1, "Add a subject.")
+      .max(SUBJECT_MAX_LENGTH, `Keep the subject under ${SUBJECT_MAX_LENGTH} characters.`),
+  );
+
+const depthSchema = z.enum(PROGRAM_DEPTHS, { error: "Pick a depth: overview, working or deep." });
+
+const courseInputSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Give every course a title.")
+    .max(TITLE_MAX_LENGTH, `Keep each course title under ${TITLE_MAX_LENGTH} characters.`),
+  goal: goalSchema,
+});
+
+const programFieldsSchema = z.object({
+  title: programTitleSchema,
+  subject: subjectSchema,
+  depth: depthSchema,
+  goal: goalSchema,
+});
+
+const coursesSchema = z
+  .array(courseInputSchema)
+  .min(1, "Add at least one course.")
+  .max(MAX_COURSES, `Use at most ${MAX_COURSES} courses.`);
+
+const createInputSchema = programFieldsSchema.extend({ courses: coursesSchema });
+
+/** A ServiceError that also says which form field it belongs to (null for none). */
+export class ProgramFieldError extends ServiceError {
+  constructor(
+    message: string,
+    readonly field: "title" | "subject" | "depth" | "goal" | "courses" | null,
+  ) {
+    super(message, "invalid");
+    this.name = "ProgramFieldError";
+  }
+}
+
+const PROGRAM_FIELDS = ["title", "subject", "depth", "goal"] as const;
+
+/** Program fields keep their own name; everything else in the input is the course list. */
+function parseOrServiceError<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  const head = issue?.path[0];
+  const field = PROGRAM_FIELDS.find((name) => name === head) ?? "courses";
+  throw new ProgramFieldError(issue?.message ?? "Check the form.", field);
+}
+
+// ─── Reading programs ────────────────────────────────────────────────────────
+
+type CourseRow = typeof programCourses.$inferSelect;
+
+/**
+ * Programs with every course's state, from a fixed number of queries (no per-course reads). A
+ * course whose topic is fully mastered but has no `completed_at` yet is completed here, so a
+ * topic mastered before it was linked heals on the next read.
+ */
+async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
+  const programRows = await db
+    .select()
+    .from(programs)
+    .where(where)
+    .orderBy(desc(programs.updatedAt), asc(programs.createdAt));
+  if (programRows.length === 0) return [];
+
+  const courseRows = await db
+    .select()
+    .from(programCourses)
+    .where(
+      inArray(
+        programCourses.programId,
+        programRows.map((p) => p.id),
+      ),
+    )
+    .orderBy(asc(programCourses.programId), asc(programCourses.position));
+
+  const topicIds = courseRows.flatMap((c) => (c.topicId ? [c.topicId] : []));
+  const topicInfo = new Map<string, { generationStatus: string; sourceCount: number }>();
+  if (topicIds.length > 0) {
+    const rows = await db
+      .select({
+        id: learningTopics.id,
+        generationStatus: learningTopics.generationStatus,
+        sourceCount: sql<number>`(select count(*)::int from sources s where s.topic_id = "learning_topics"."id")`,
+      })
+      .from(learningTopics)
+      .where(inArray(learningTopics.id, topicIds));
+    for (const r of rows) topicInfo.set(r.id, r);
+  }
+  // One read for every topic's latest-path progress, shared with the Topics page.
+  const progressByTopic = topicIds.length > 0 ? await listTopicProgress() : new Map();
+  const now = new Date();
+
+  const byProgram = new Map<string, CourseRow[]>();
+  for (const row of courseRows) {
+    byProgram.set(row.programId, [...(byProgram.get(row.programId) ?? []), row]);
+  }
+  const details: ProgramDetail[] = [];
+  for (const program of programRows) {
+    const rows = byProgram.get(program.id) ?? [];
+    const courses: CourseView[] = [];
+    let previous: { position: number; title: string; completedAt: Date | null } | null = null;
+    for (const row of rows) {
+      const topicProgress = row.topicId ? (progressByTopic.get(row.topicId) ?? null) : null;
+      const counts = topicProgress
+        ? { moduleCount: topicProgress.moduleCount, masteredCount: topicProgress.masteredCount }
+        : null;
+
+      let completedAt = row.completedAt;
+      if (
+        !completedAt &&
+        counts &&
+        counts.moduleCount > 0 &&
+        counts.masteredCount === counts.moduleCount
+      ) {
+        completedAt = await healCompletion(db, row, now);
+      }
+      const { state, reasons } = decideCourseState({
+        position: row.position,
+        title: row.title,
+        completedAt,
+        topicId: row.topicId,
+        previous,
+        topicProgress: counts,
+      });
+
+      let progress: CourseView["progress"] = null;
+      const info = row.topicId ? topicInfo.get(row.topicId) : undefined;
+      if (info) {
+        const described = describeTopicProgress(
+          {
+            generationStatus: info.generationStatus as
+              "idle" | "mapping" | "pathing" | "ready" | "failed",
+            sourceCount: info.sourceCount,
+            moduleCount: counts?.moduleCount ?? 0,
+            masteredCount: counts?.masteredCount ?? 0,
+            currentPosition: topicProgress?.current?.position ?? null,
+            assessment: topicProgress?.assessment ?? null,
+          },
+          now,
+        );
+        progress = {
+          moduleCount: counts?.moduleCount ?? 0,
+          masteredCount: counts?.masteredCount ?? 0,
+          label: described.progress,
+          status: described.status,
+        };
+      }
+
+      courses.push({
+        id: row.id,
+        position: row.position,
+        title: row.title,
+        goal: row.goal,
+        topicId: row.topicId,
+        completedAt,
+        state,
+        reasons,
+        progress,
+      });
+      previous = { position: row.position, title: row.title, completedAt };
+    }
+
+    const current = courses.find((c) => c.state !== "completed") ?? null;
+    details.push({
+      id: program.id,
+      title: program.title,
+      subject: program.subject,
+      depth: program.depth,
+      goal: program.goal,
+      courseCount: courses.length,
+      completedCount: courses.filter((c) => c.state === "completed").length,
+      current: current
+        ? {
+            id: current.id,
+            position: current.position,
+            title: current.title,
+            state: current.state,
+            topicId: current.topicId,
+          }
+        : null,
+      courses,
+      createdAt: program.createdAt,
+    });
+  }
+  return details;
+}
+
+/** Writes the missing completion time (once) and returns what is stored. */
+async function healCompletion(db: Db, course: CourseRow, now: Date): Promise<Date> {
+  const updated = await db
+    .update(programCourses)
+    .set({ completedAt: now })
+    .where(and(eq(programCourses.id, course.id), sql`${programCourses.completedAt} is null`))
+    .returning({ completedAt: programCourses.completedAt });
+  if (updated[0]?.completedAt) return updated[0].completedAt;
+  // Someone else completed it first: read their time.
+  const [row] = await db
+    .select({ completedAt: programCourses.completedAt })
+    .from(programCourses)
+    .where(eq(programCourses.id, course.id));
+  return row?.completedAt ?? now;
+}
+
+export async function listPrograms(): Promise<ProgramSummary[]> {
+  const details = await loadDetails(defaultDb);
+  return details.map(({ courses: _courses, createdAt: _createdAt, ...summary }) => summary);
+}
+
+export async function getProgram(id: string): Promise<ProgramDetail> {
+  requireId(id, "program");
+  const [detail] = await loadDetails(defaultDb, eq(programs.id, id));
+  if (!detail) throw new ServiceError("That program does not exist.", "not_found");
+  return detail;
+}
+
+// ─── Writing programs ────────────────────────────────────────────────────────
+
+export async function createProgram(input: {
+  title: string;
+  subject: string;
+  depth: ProgramDepth;
+  goal?: string;
+  courses: { title: string; goal?: string }[];
+}): Promise<{ programId: string }> {
+  const parsed = parseOrServiceError(createInputSchema, input);
+  const programId = await defaultDb.transaction(async (tx) => {
+    const [program] = await tx
+      .insert(programs)
+      .values({
+        title: parsed.title,
+        subject: parsed.subject,
+        depth: parsed.depth,
+        goal: parsed.goal,
+      })
+      .returning({ id: programs.id });
+    if (!program) throw new Error("Insert into programs returned no row.");
+    await tx.insert(programCourses).values(
+      parsed.courses.map((course, index) => ({
+        programId: program.id,
+        position: index + 1,
+        title: course.title,
+        goal: course.goal,
+      })),
+    );
+    return program.id;
+  });
+  return { programId };
+}
+
+export async function updateProgram(
+  id: string,
+  input: { title: string; subject: string; depth: ProgramDepth; goal?: string },
+): Promise<void> {
+  requireId(id, "program");
+  const parsed = parseOrServiceError(programFieldsSchema, input);
+  const updated = await defaultDb
+    .update(programs)
+    .set(parsed)
+    .where(eq(programs.id, id))
+    .returning({ id: programs.id });
+  if (updated.length === 0) throw new ServiceError("That program does not exist.", "not_found");
+}
+
+/** Serializes edits and starts of one program; not_found when the program is gone. */
+async function lockProgram(tx: Tx, programId: string): Promise<void> {
+  const locked = await tx.execute(sql`select id from programs where id = ${programId} for update`);
+  if ((locked as unknown as { rows: unknown[] }).rows.length === 0) {
+    throw new ServiceError("That program does not exist.", "not_found");
+  }
+}
+
+const isStarted = (c: Pick<CourseRow, "topicId" | "completedAt">) =>
+  c.topicId !== null || c.completedAt !== null;
+
+/**
+ * Replaces the planned tail: the courses after the started prefix. Entries with an `id` keep that
+ * course (renamed and moved as needed), entries without one are new, and planned courses left out
+ * are removed. An id must belong to a planned course of this program; started courses cannot be
+ * edited, moved or removed. Positions are renumbered in two steps so the unique (program, position)
+ * constraint never trips mid-update.
+ */
+export async function updatePlannedCourses(
+  programId: string,
+  planned: { id?: string; title: string; goal?: string }[],
+): Promise<void> {
+  requireId(programId, "program");
+  const items = parseOrServiceError(
+    z
+      .array(courseInputSchema.extend({ id: z.string().optional() }))
+      .max(MAX_COURSES, `Use at most ${MAX_COURSES} courses.`),
+    planned,
+  );
+
+  await defaultDb.transaction(async (tx) => {
+    await lockProgram(tx, programId);
+    const courses = await tx
+      .select()
+      .from(programCourses)
+      .where(eq(programCourses.programId, programId))
+      .orderBy(asc(programCourses.position));
+
+    const prefixLength = courses.findIndex((c) => !isStarted(c));
+    const started = prefixLength === -1 ? courses : courses.slice(0, prefixLength);
+    const plannedRows = prefixLength === -1 ? [] : courses.slice(prefixLength);
+    const startedIds = new Set(started.map((c) => c.id));
+    const plannedIds = new Set(plannedRows.map((c) => c.id));
+
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (item.id === undefined) continue;
+      if (startedIds.has(item.id)) throw new ServiceError(CANNOT_EDIT_STARTED);
+      if (!plannedIds.has(item.id) || seen.has(item.id)) {
+        throw new ServiceError("That course does not exist.", "not_found");
+      }
+      seen.add(item.id);
+    }
+    if (started.length + items.length < 1) throw new ServiceError("Keep at least one course.");
+    if (started.length + items.length > MAX_COURSES) {
+      throw new ServiceError(`Use at most ${MAX_COURSES} courses.`);
+    }
+
+    const removed = plannedRows.filter((c) => !seen.has(c.id)).map((c) => c.id);
+    if (removed.length > 0) {
+      await tx.delete(programCourses).where(inArray(programCourses.id, removed));
+    }
+    // Step 1: park the kept courses on negative positions, out of everyone's way.
+    for (const [index, item] of items.entries()) {
+      if (item.id === undefined) continue;
+      await tx
+        .update(programCourses)
+        .set({ position: -(index + 1) })
+        .where(eq(programCourses.id, item.id));
+    }
+    // Step 2: final positions, titles and goals; new courses are inserted.
+    for (const [index, item] of items.entries()) {
+      const position = started.length + index + 1;
+      if (item.id === undefined) {
+        await tx
+          .insert(programCourses)
+          .values({ programId, position, title: item.title, goal: item.goal });
+      } else {
+        await tx
+          .update(programCourses)
+          .set({ position, title: item.title, goal: item.goal })
+          .where(eq(programCourses.id, item.id));
+      }
+    }
+    await tx.update(programs).set({ updatedAt: new Date() }).where(eq(programs.id, programId));
+  });
+}
+
+/** Deletes the program and its courses. The topics of started courses are kept. */
+export async function deleteProgram(id: string): Promise<void> {
+  requireId(id, "program");
+  const deleted = await defaultDb
+    .delete(programs)
+    .where(eq(programs.id, id))
+    .returning({ id: programs.id });
+  if (deleted.length === 0) throw new ServiceError("That program does not exist.", "not_found");
+}
+
+// ─── Starting a course ───────────────────────────────────────────────────────
+
+/**
+ * Starts a ready course from approved library sources: checks the gate and the sources, creates
+ * the topic, links it with a conditional update (so two simultaneous starts leave exactly one
+ * topic), then adds the sources through the normal ingest path. If a source fails to queue the
+ * course stays started and `CourseStartedPartiallyError` (with its `topicId`) says so.
+ */
+export async function startCourse(
+  courseId: string,
+  input: { librarySourceIds: string[] },
+): Promise<{ topicId: string }> {
+  requireId(courseId, "course");
+  const [row] = await defaultDb
+    .select({ programId: programCourses.programId })
+    .from(programCourses)
+    .where(eq(programCourses.id, courseId));
+  if (!row) throw new ServiceError("That course does not exist.", "not_found");
+
+  const [detail] = await loadDetails(defaultDb, eq(programs.id, row.programId));
+  const course = detail?.courses.find((c) => c.id === courseId);
+  if (!detail || !course) throw new ServiceError("That course does not exist.", "not_found");
+  if (course.state === "locked")
+    throw new ServiceError(course.reasons[0] ?? "This course is locked.");
+  if (course.state !== "ready") throw new ServiceError(ALREADY_STARTED);
+
+  const ids = [...new Set(input.librarySourceIds ?? [])];
+  if (ids.length === 0) throw new ServiceError("Pick at least one source.");
+  ids.forEach((id) => requireId(id, "library source"));
+  // Every pick must be approved before anything is created.
+  await approvedEntries(ids);
+
+  const topic = await createTopic({
+    title: course.title,
+    depth: topicDepthFor(detail.depth),
+    goal: course.goal ?? undefined,
+  });
+  // The same program row lock as `updatePlannedCourses`, so an edit and a start cannot
+  // interleave and break the started prefix. The conditional update still decides a start race.
+  const outcome = await defaultDb.transaction(async (tx) => {
+    await lockProgram(tx, row.programId);
+    const linked = await tx
+      .update(programCourses)
+      .set({ topicId: topic.id })
+      .where(and(eq(programCourses.id, courseId), sql`${programCourses.topicId} is null`))
+      .returning({ id: programCourses.id });
+    if (linked.length > 0) return "linked" as const;
+    const [still] = await tx
+      .select({ id: programCourses.id })
+      .from(programCourses)
+      .where(eq(programCourses.id, courseId));
+    return still ? ("started" as const) : ("removed" as const);
+  });
+  if (outcome !== "linked") {
+    // Someone else started this course, or an edit removed it, between the check and the link.
+    await deleteTopic(topic.id).catch((error) => {
+      console.error("[programs] could not remove the losing topic:", error);
+    });
+    throw outcome === "started"
+      ? new ServiceError(ALREADY_STARTED)
+      : new ServiceError("That course does not exist.", "not_found");
+  }
+
+  try {
+    await addLibrarySourcesToTopic(topic.id, ids);
+  } catch (error) {
+    const reason =
+      error instanceof ServiceError ? error.message : "Something went wrong queueing it.";
+    throw new CourseStartedPartiallyError(
+      `The course started, but a source could not be added. ${reason} Open the topic to add it again.`,
+      topic.id,
+    );
+  }
+  return { topicId: topic.id };
+}
+
+// ─── Course context for other pages ──────────────────────────────────────────
+
+export type CourseContext = {
+  programId: string;
+  programTitle: string;
+  courseId: string;
+  position: number;
+  courseCount: number;
+  completed: boolean;
+  next: { id: string; position: number; title: string; state: CourseState } | null;
+};
+
+/** Where a topic sits in its program, or null when it is not a course. */
+export async function getCourseContextForTopic(topicId: string): Promise<CourseContext | null> {
+  if (!idSchema.safeParse(topicId).success) return null;
+  const [row] = await defaultDb
+    .select({ programId: programCourses.programId, courseId: programCourses.id })
+    .from(programCourses)
+    .where(eq(programCourses.topicId, topicId));
+  if (!row) return null;
+  const [detail] = await loadDetails(defaultDb, eq(programs.id, row.programId));
+  const course = detail?.courses.find((c) => c.id === row.courseId);
+  if (!detail || !course) return null;
+  const next = detail.courses.find((c) => c.position === course.position + 1) ?? null;
+  return {
+    programId: detail.id,
+    programTitle: detail.title,
+    courseId: course.id,
+    position: course.position,
+    courseCount: detail.courseCount,
+    completed: course.state === "completed",
+    next: next
+      ? { id: next.id, position: next.position, title: next.title, state: next.state }
+      : null,
+  };
+}
+
+export type StartableCourse = {
+  programId: string;
+  programTitle: string;
+  courseId: string;
+  position: number;
+  courseCount: number;
+  title: string;
+};
+
+const startableIn = (details: ProgramDetail[]): StartableCourse[] =>
+  details.flatMap((program) =>
+    program.courses
+      .filter((c) => c.state === "ready")
+      .map((c) => ({
+        programId: program.id,
+        programTitle: program.title,
+        courseId: c.id,
+        position: c.position,
+        courseCount: program.courseCount,
+        title: c.title,
+      })),
+  );
+
+/** Courses that are ready to start (unlocked, no topic yet), one per program at most. */
+export async function listStartableCourses(): Promise<StartableCourse[]> {
+  return startableIn(await loadDetails(defaultDb));
+}
+
+/**
+ * What the Today page needs from programs, from one read: the startable courses and, for every
+ * topic that is a course, where it sits in its program.
+ */
+export async function getProgramsForToday(): Promise<{
+  startableCourses: StartableCourse[];
+  courseTopics: Map<string, { title: string; position: number; count: number }>;
+}> {
+  const details = await loadDetails(defaultDb);
+  const courseTopics = new Map<string, { title: string; position: number; count: number }>();
+  for (const program of details) {
+    for (const course of program.courses) {
+      if (course.topicId) {
+        courseTopics.set(course.topicId, {
+          title: program.title,
+          position: course.position,
+          count: program.courseCount,
+        });
+      }
+    }
+  }
+  return { startableCourses: startableIn(details), courseTopics };
+}
+
+// ─── Completion ──────────────────────────────────────────────────────────────
+
+/**
+ * Records a course as completed when its topic's latest path has modules and every one is
+ * mastered. Call inside the transaction that sets `path_modules.mastered_at`. Idempotent: returns
+ * true only the first time it writes `completed_at`.
+ */
+export async function syncCourseCompletion(
+  tx: Db | Tx,
+  topicId: string,
+  now: Date,
+): Promise<boolean> {
+  const [course] = await tx
+    .select({ id: programCourses.id, completedAt: programCourses.completedAt })
+    .from(programCourses)
+    .where(eq(programCourses.topicId, topicId));
+  if (!course || course.completedAt) return false;
+
+  const result = await tx.execute(sql`
+    select count(*)::int as module_count, count(m.mastered_at)::int as mastered_count
+    from path_modules m
+    where m.path_id = (
+      select id from learning_paths where topic_id = ${topicId} order by version desc limit 1
+    )
+  `);
+  const [counts] = (
+    result as unknown as { rows: { module_count: number; mastered_count: number }[] }
+  ).rows;
+  if (!counts || counts.module_count === 0 || counts.mastered_count !== counts.module_count) {
+    return false;
+  }
+  const updated = await tx
+    .update(programCourses)
+    .set({ completedAt: now })
+    .where(and(eq(programCourses.id, course.id), sql`${programCourses.completedAt} is null`))
+    .returning({ id: programCourses.id });
+  return updated.length > 0;
+}

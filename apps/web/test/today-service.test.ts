@@ -2,10 +2,23 @@
 // next step, then the pure plan accepts the input. Other topics in the development database are
 // ignored by filtering on the fixture's id. Skipped when Postgres is down.
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const programsFailing = vi.hoisted(() => ({ on: false }));
+vi.mock("@/server/services/programs", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/server/services/programs")>();
+  return {
+    ...original,
+    getProgramsForToday: async () => {
+      if (programsFailing.on) throw new Error("programs are down");
+      return original.getProgramsForToday();
+    },
+  };
+});
 import { db, pool } from "@/server/db/client";
-import { learningTopics } from "@/server/db/schema";
+import { learningTopics, programCourses, programs } from "@/server/db/schema";
 import { planToday } from "@/lib/today-plan";
+import { createProgram, getProgram } from "@/server/services/programs";
 import { getTodayPlanInput } from "@/server/services/today";
 import { seedTopicWithQuiz } from "./helpers/seed-topic";
 
@@ -70,6 +83,64 @@ describe.skipIf(!dbUp)("today plan input", () => {
       expect(input.pending?.some((t) => t.topicId === seed.topicId)).toBe(false);
     } finally {
       await db.delete(learningTopics).where(eq(learningTopics.id, bare!.id));
+    }
+  });
+
+  it("offers the first ready course and labels a course topic with its program", async () => {
+    const tag = crypto.randomUUID().slice(0, 8);
+    const { programId } = await createProgram({
+      title: `Today program ${tag}`,
+      subject: `today${tag}`,
+      depth: "working",
+      courses: [{ title: `First ${tag}` }, { title: `Second ${tag}` }],
+    });
+    try {
+      const before = await getTodayPlanInput({ clock: () => now }, db);
+      expect(before.startableCourses?.filter((c) => c.programId === programId)).toEqual([
+        {
+          programId,
+          programTitle: `Today program ${tag}`,
+          courseId: expect.any(String),
+          position: 1,
+          courseCount: 2,
+          title: `First ${tag}`,
+        },
+      ]);
+
+      // Link the fixture topic as course 1: it is no longer startable and carries its program.
+      const course = (await getProgram(programId)).courses[0]!;
+      await db
+        .update(programCourses)
+        .set({ topicId: seed.topicId })
+        .where(eq(programCourses.id, course.id));
+      const after = await getTodayPlanInput({ clock: () => now }, db);
+      expect(after.startableCourses?.some((c) => c.programId === programId)).toBe(false);
+      const topic = after.topics.find((t) => t.topicId === seed.topicId);
+      expect(topic?.program).toEqual({
+        title: `Today program ${tag}`,
+        position: 1,
+        count: 2,
+      });
+      const plan = planToday(after);
+      expect(plan.steps.length).toBeLessThanOrEqual(3);
+    } finally {
+      await db.delete(programs).where(eq(programs.id, programId));
+    }
+  });
+
+  it("plans without programs when reading them fails", async () => {
+    programsFailing.on = true;
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const input = await getTodayPlanInput({ clock: () => now }, db);
+      expect(input.startableCourses).toEqual([]);
+      expect(input.topics.some((t) => t.topicId === seed.topicId)).toBe(true);
+      expect(input.topics.every((t) => t.program === undefined)).toBe(true);
+      expect(spy).toHaveBeenCalledWith("[today] skipped programs:", expect.any(Error));
+      expect(planToday(input).steps.length).toBeGreaterThan(0);
+    } finally {
+      programsFailing.on = false;
+      spy.mockRestore();
     }
   });
 

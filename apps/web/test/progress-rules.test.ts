@@ -111,6 +111,55 @@ describe("decideModuleState", () => {
     });
   });
 
+  it("locks every unmastered module of a locked course with the course reason alone", () => {
+    const reason = "Finish Course 1: Foundations first.";
+    // Module 1 would otherwise be open; a later module would also have module reasons.
+    expect(
+      decideModuleState({
+        position: 1,
+        masteredAt: null,
+        previousModule: null,
+        crossModulePrereqs: [],
+        courseLockReason: reason,
+      }),
+    ).toEqual({ state: "locked", reasons: [reason] });
+    expect(
+      decideModuleState({
+        position: 3,
+        masteredAt: null,
+        previousModule: { title: "B", masteredAt: null },
+        crossModulePrereqs: [{ conceptName: "Scope", satisfied: false }],
+        courseLockReason: reason,
+      }),
+    ).toEqual({ state: "locked", reasons: [reason] });
+  });
+
+  it("keeps a mastered module mastered whatever the course says (sticky)", () => {
+    expect(
+      decideModuleState({
+        position: 1,
+        masteredAt: long,
+        previousModule: null,
+        crossModulePrereqs: [],
+        courseLockReason: "Finish Course 1: Foundations first.",
+      }),
+    ).toEqual({ state: "mastered", reasons: [] });
+  });
+
+  it("ignores a null or missing course lock", () => {
+    for (const courseLockReason of [null, undefined]) {
+      expect(
+        decideModuleState({
+          position: 1,
+          masteredAt: null,
+          previousModule: null,
+          crossModulePrereqs: [],
+          courseLockReason,
+        }),
+      ).toEqual({ state: "open", reasons: [] });
+    }
+  });
+
   it("opens a module once the previous one is mastered", () => {
     expect(
       decideModuleState({

@@ -92,6 +92,8 @@ export const libraryStatusEnum = pgEnum("library_status", [
 export const libraryOriginEnum = pgEnum("library_origin", ["owner", "starter_pack", "research"]);
 export const libraryKindEnum = pgEnum("library_kind", ["article", "youtube", "pdf"]);
 
+export const programDepthEnum = pgEnum("program_depth", ["overview", "working", "deep"]);
+
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true })
@@ -128,6 +130,50 @@ export const learningTopics = pgTable(
       "learning_topics_code_language_source_check",
       sql`${t.codeLanguageSource} is null or ${t.codeLanguageSource} in ('detected', 'user')`,
     ),
+  ],
+);
+
+// ─── Programs and courses ─────────────────────────────────────────────────────
+
+/** A subject taught as an ordered list of gated courses. Each course becomes an ordinary topic. */
+export const programs = pgTable("programs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull(),
+  /** Normalized tag (lib/subjects.ts). */
+  subject: text("subject").notNull(),
+  depth: programDepthEnum("depth").notNull(),
+  goal: text("goal"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * One course of a program, numbered from 1. `topic_id` is null until the course is started; it is
+ * cleared if the topic is deleted. `completed_at` is written once (when the topic's last module is
+ * mastered) and is sticky, like `path_modules.mastered_at`. Started courses always form a prefix
+ * of the list: course N cannot start before N-1 is completed.
+ */
+export const programCourses = pgTable(
+  "program_courses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    goal: text("goal"),
+    topicId: uuid("topic_id").references(() => learningTopics.id, { onDelete: "set null" }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("program_courses_program_position_uq").on(t.programId, t.position),
+    // A topic belongs to at most one course.
+    uniqueIndex("program_courses_topic_id_uq")
+      .on(t.topicId)
+      .where(sql`${t.topicId} is not null`),
+    index("program_courses_program_id_idx").on(t.programId),
   ],
 );
 

@@ -24,6 +24,7 @@ import {
   pathModules,
 } from "@/server/db/schema";
 import { getModuleProgress } from "@/server/services/assessments";
+import { getProgramsForToday } from "@/server/services/programs";
 import { getReviewQueue } from "@/server/services/review";
 import { listTopicProgress, listTopics } from "@/server/services/topics";
 
@@ -70,6 +71,16 @@ function pendingStatus(topic: { generationStatus: string; sourceCount: number })
   return topic.sourceCount === 0 ? "needs-sources" : "needs-map";
 }
 
+/** Programs are an extra on Today: if they cannot be read, plan without them. */
+async function programsForToday(): Promise<Awaited<ReturnType<typeof getProgramsForToday>>> {
+  try {
+    return await getProgramsForToday();
+  } catch (error) {
+    console.error("[today] skipped programs:", error);
+    return { startableCourses: [], courseTopics: new Map() };
+  }
+}
+
 export async function getTodayPlanInput(
   options: { clock?: () => Date } = {},
   db: Db = defaultDb,
@@ -77,12 +88,13 @@ export async function getTodayPlanInput(
   const clock = options.clock ?? (() => new Date());
   const now = clock();
 
-  const [queue, topics, progress, lastAnswers, needsWork] = await Promise.all([
+  const [queue, topics, progress, lastAnswers, needsWork, programData] = await Promise.all([
     getReviewQueue({ clock }, db),
     listTopics(),
     listTopicProgress(),
     lastAnswerByTopic(db),
     needsWorkConcepts(db),
+    programsForToday(),
   ]);
 
   const planTopics = await Promise.all(
@@ -92,9 +104,11 @@ export async function getTodayPlanInput(
       try {
         const moduleProgress = await getModuleProgress(row.current.id, { db, clock });
         const step = await nextStepFor(moduleProgress);
+        const program = programData.courseTopics.get(topic.id);
         return {
           topicId: topic.id,
           title: topic.title,
+          ...(program ? { program } : {}),
           lastActiveAt: lastAnswers.get(topic.id) ?? topic.updatedAt,
           moduleId: row.current.id,
           modulePosition: row.current.position,
@@ -140,5 +154,6 @@ export async function getTodayPlanInput(
     needsWork,
     topics: planTopics.filter((t): t is PlanTopic => t !== null),
     pending,
+    startableCourses: programData.startableCourses,
   };
 }

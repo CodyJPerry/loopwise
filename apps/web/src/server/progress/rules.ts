@@ -63,6 +63,11 @@ export type ModuleGateInput = {
    * concept itself meets evaluateConcept.
    */
   crossModulePrereqs: { conceptName: string; satisfied: boolean }[];
+  /**
+   * Set when the module's course is locked by an earlier course of its program. It locks every
+   * unmastered module of the course with this reason alone.
+   */
+  courseLockReason?: string | null;
 };
 
 export type ModuleState = "locked" | "open" | "mastered";
@@ -70,6 +75,8 @@ export type ModuleState = "locked" | "open" | "mastered";
 export function decideModuleState(i: ModuleGateInput): { state: ModuleState; reasons: string[] } {
   // Sticky: a recorded pass is never undone by later score drift or changed prerequisites.
   if (i.masteredAt !== null) return { state: "mastered", reasons: [] };
+
+  if (i.courseLockReason) return { state: "locked", reasons: [i.courseLockReason] };
 
   const reasons: string[] = [];
   if (i.previousModule !== null && i.previousModule.masteredAt === null) {

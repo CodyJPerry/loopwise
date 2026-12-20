@@ -45,6 +45,8 @@ export type PlanTopic = {
   step: Pick<NextStep, "kind" | "status" | "action" | "href">;
   /** When a Not Yet retake opens, if the module is cooling down. */
   retakeAvailableAt: Date | null;
+  /** Set when the topic is a course: the program's title, the course number and the total. */
+  program?: { title: string; position: number; count: number };
 };
 
 /** Why a topic has no current module yet. A fully mastered topic is not pending. */
@@ -58,6 +60,16 @@ export type PlanPendingTopic = {
   status: PendingStatus;
 };
 
+/** A course that is unlocked and not started yet. */
+export type PlanStartableCourse = {
+  programId: string;
+  programTitle: string;
+  courseId: string;
+  position: number;
+  courseCount: number;
+  title: string;
+};
+
 export type PlanTodayInput = {
   now: Date;
   timezone: string;
@@ -66,11 +78,13 @@ export type PlanTodayInput = {
   topics: PlanTopic[];
   /** Topics with no current module. Shown only when no topic has a next step. */
   pending?: PlanPendingTopic[];
+  /** Courses ready to start, in the order to offer them. Only the first becomes a step. */
+  startableCourses?: PlanStartableCourse[];
 };
 
 // ─── Output ──────────────────────────────────────────────────────────────────
 
-export type TodayStepKind = "review" | "continue" | "refresher" | "add-topic";
+export type TodayStepKind = "review" | "continue" | "refresher" | "start-course" | "add-topic";
 
 export type TodayStep = {
   kind: TodayStepKind;
@@ -111,6 +125,7 @@ const CONTINUE_MINUTES: Record<NextStep["kind"], number> = {
   "wait-retake": 10,
 };
 const REFRESHER_MINUTES = 5;
+const START_COURSE_MINUTES = 5;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -178,7 +193,10 @@ const isCoolingDown = (t: PlanTopic, now: Date): boolean =>
   (t.retakeAvailableAt === null || t.retakeAvailableAt.getTime() > now.getTime());
 
 function continueStep(topic: PlanTopic, now: Date): TodayStep {
-  const where = `${topic.title}, module ${topic.modulePosition} of ${topic.moduleCount}`;
+  const place = `${topic.title}, module ${topic.modulePosition} of ${topic.moduleCount}`;
+  const where = topic.program
+    ? `${topic.program.title} · Course ${topic.program.position} of ${topic.program.count}. ${place}`
+    : place;
   if (isCoolingDown(topic, now)) {
     const title =
       topic.retakeAvailableAt === null
@@ -222,6 +240,20 @@ function refresherStep(needsWork: PlanNeedsWork[]): TodayStep | null {
     minutes: REFRESHER_MINUTES,
     href: refresherHref(first.topicId, first.moduleId),
     actionLabel: "Open refresher",
+  };
+}
+
+/** The next unlocked course, to be started by picking sources from the library. */
+function startCourseStep(courses: PlanStartableCourse[]): TodayStep | null {
+  const course = courses[0];
+  if (!course) return null;
+  return {
+    kind: "start-course",
+    title: `Start Course ${course.position}: ${course.title}`,
+    detail: `${course.programTitle} · pick sources from your library`,
+    minutes: START_COURSE_MINUTES,
+    href: `/programs/${course.programId}?start=${course.courseId}`,
+    actionLabel: "Start course",
   };
 }
 
@@ -281,6 +313,15 @@ const ADD_TOPIC: TodayStep = {
 };
 
 function subline(steps: TodayStep[], topicTitle: string | null): string {
+  const base = sublineWithoutCourse(steps, topicTitle);
+  const course = steps.some((s) => s.kind === "start-course");
+  if (!course) return base ?? "A short refresher for what slipped.";
+  return base === null
+    ? "Your next course is ready to start."
+    : `${base} Then start your next course.`;
+}
+
+function sublineWithoutCourse(steps: TodayStep[], topicTitle: string | null): string | null {
   const has = (kind: TodayStepKind) => steps.some((s) => s.kind === kind && s.minutes > 0);
   const review = has("review");
   const forward = has("continue");
@@ -296,7 +337,8 @@ function subline(steps: TodayStep[], topicTitle: string | null): string {
   if (review) return "A short review keeps what you have learned from fading.";
   if (forward && refresher) return `One step forward in ${topic}, then a refresher.`;
   if (forward) return `One step forward in ${topic}.`;
-  return "A short refresher for what slipped.";
+  if (refresher) return "A short refresher for what slipped.";
+  return null;
 }
 
 // ─── The plan ────────────────────────────────────────────────────────────────
@@ -310,9 +352,12 @@ export function planToday(input: PlanTodayInput): TodayPlan {
   const pending = topic ? null : pickPending(input.pending ?? []);
   const forward = topic ? continueStep(topic, now) : pending ? pendingStep(pending) : null;
   const forwardTitle = topic?.title ?? pending?.title ?? null;
-  const candidates = [reviewStep(input.review), forward, refresherStep(input.needsWork)].filter(
-    (s): s is TodayStep => s !== null,
-  );
+  const candidates = [
+    reviewStep(input.review),
+    forward,
+    refresherStep(input.needsWork),
+    startCourseStep(input.startableCourses ?? []),
+  ].filter((s): s is TodayStep => s !== null);
   const totalMinutes = candidates.reduce((sum, s) => sum + s.minutes, 0);
 
   if (totalMinutes > 0) {

@@ -44,6 +44,7 @@ import {
 } from "@/server/progress/rules";
 import { enqueueGenerationJob, type JobEnqueuer } from "./assessment-jobs";
 import { applyAttemptToMastery } from "./mastery";
+import { syncCourseCompletion } from "./programs";
 import { enrollPassedModule } from "./review-enroll";
 import {
   gradeAndStoreAttempt,
@@ -853,6 +854,14 @@ export async function submitAssessment(
         })
         .where(eq(assessments.id, assessmentId));
       await tx.update(pathModules).set({ masteredAt: now }).where(eq(pathModules.id, row.moduleId));
+      // The last module of a course topic completes the course (and so opens the next one) in
+      // the same transaction as the Pass.
+      const [owner] = await tx
+        .select({ topicId: learningPaths.topicId })
+        .from(pathModules)
+        .innerJoin(learningPaths, eq(learningPaths.id, pathModules.pathId))
+        .where(eq(pathModules.id, row.moduleId));
+      if (owner) await syncCourseCompletion(tx, owner.topicId, now);
       // The module's concepts join spaced review in the same transaction as the Pass, so a
       // mastered module is never left without a schedule.
       await enrollPassedModule(

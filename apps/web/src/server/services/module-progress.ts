@@ -1,7 +1,7 @@
 // Module gate state (locked / open / mastered) for a learning path, plus the guard other
 // services call before they touch a module. Kept free of generation and grading imports so
 // attempts, quizzes and generation can all depend on it without import cycles.
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getConfig } from "@/config";
 import { db as defaultDb, type Db } from "@/server/db/client";
@@ -11,7 +11,9 @@ import {
   learningPaths,
   moduleConcepts,
   pathModules,
+  programCourses,
 } from "@/server/db/schema";
+import { decideCourseState } from "@/lib/course-state";
 import { ServiceError } from "@/server/errors";
 import { getConceptEvidence } from "@/server/progress/evidence";
 import { decideModuleState, evaluateConcept, type ModuleState } from "@/server/progress/rules";
@@ -24,6 +26,50 @@ export type ModuleStateInfo = {
   state: ModuleState;
   reasons: string[];
 };
+
+/**
+ * Why the path's topic cannot be studied yet because its course is locked, or null when the topic
+ * is not a course or its course is open. One lookup per call. In practice a course only starts
+ * once it is unlocked and completion is sticky, so this is a guard against hand-edited data.
+ */
+async function getCourseLockReason(db: Db, pathId: string): Promise<string | null> {
+  const [course] = await db
+    .select({
+      programId: programCourses.programId,
+      position: programCourses.position,
+      title: programCourses.title,
+      topicId: programCourses.topicId,
+      completedAt: programCourses.completedAt,
+    })
+    .from(learningPaths)
+    .innerJoin(programCourses, eq(programCourses.topicId, learningPaths.topicId))
+    .where(eq(learningPaths.id, pathId));
+  if (!course || course.completedAt !== null) return null;
+  const [previous] = await db
+    .select({
+      position: programCourses.position,
+      title: programCourses.title,
+      completedAt: programCourses.completedAt,
+    })
+    .from(programCourses)
+    .where(
+      and(
+        eq(programCourses.programId, course.programId),
+        lt(programCourses.position, course.position),
+      ),
+    )
+    .orderBy(desc(programCourses.position))
+    .limit(1);
+  const { state, reasons } = decideCourseState({
+    position: course.position,
+    title: course.title,
+    completedAt: course.completedAt,
+    topicId: course.topicId,
+    previous: previous ?? null,
+    topicProgress: null,
+  });
+  return state === "locked" ? (reasons[0] ?? null) : null;
+}
 
 /**
  * Gate state of every module in a path.
@@ -87,6 +133,7 @@ export async function getPathModuleStates(
     );
   });
 
+  const courseLockReason = await getCourseLockReason(db, pathId);
   const config = getConfig();
   const evidence = await getConceptEvidence(
     db,
@@ -111,6 +158,7 @@ export async function getPathModuleStates(
       masteredAt: m.masteredAt,
       previousModule: previous ? { title: previous.title, masteredAt: previous.masteredAt } : null,
       crossModulePrereqs: prereqs,
+      courseLockReason,
     });
     result.set(m.id, {
       moduleId: m.id,

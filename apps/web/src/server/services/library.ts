@@ -440,7 +440,7 @@ export async function librarySourcesForTopic(
 }
 
 /** Loads entries for adding to a topic; every one must exist and be approved. */
-async function approvedEntries(ids: string[]): Promise<LibraryEntry[]> {
+export async function approvedEntries(ids: string[]): Promise<LibraryEntry[]> {
   const entries = await selectEntries(inArray(librarySources.id, ids));
   const byId = new Map(entries.map((e) => [e.id, e]));
   const ordered = ids.map((id) => byId.get(id));
