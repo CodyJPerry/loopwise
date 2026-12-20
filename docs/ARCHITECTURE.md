@@ -31,7 +31,7 @@ regenerating quizzes without re-ingesting).
 | Course    | Paste, upload, or exported files per lesson; no scraping behind logins                                               | Lesson + timestamp or section      |
 
 **Chunking.** Split on natural boundaries (headings, transcript pauses, lessons) into chunks of
-about 500–1,500 tokens, each with an `anchor`, `position` and `source_id`.
+about 500 to 1,500 tokens, each with an `anchor`, `position` and `source_id`.
 
 **Long sources.** Generate the concept map in two passes: summarize each section into candidate
 concepts, then merge and dedupe across sections. Use prompt caching for the chunk text when
@@ -67,13 +67,45 @@ concept_mastery   concept_id, score (0-1), stability, difficulty, due_at, last_r
 
 ## Mastery and spaced review
 
-- Each graded attempt updates `concept_mastery` for every concept the activity covers.
-- Scheduling: start with SM-2 because it's simple, with FSRS as an upgrade path. The fields above
-  support both.
-- A daily review queue pulls concepts that are due, weakest first, and picks an activity mode the
-  learner hasn't used recently for that concept.
-- A concept under a threshold (for example 0.5) after several attempts sends its module back into
-  the active path.
+Mastery and review are separate on purpose. Mastery (`concept_mastery.score`) answers "does the
+learner know this now", and gates modules. Review answers "when should this come back".
+
+- Each graded attempt updates `concept_mastery.score` for every concept the activity covers.
+- **Enrollment.** A concept joins the schedule when its module is passed: `enrollPassedModule` runs
+  inside the assessment hand-in transaction, seeded by the concept's mean in that assessment.
+  `enrollMasteredModules` backfills modules mastered before review existed (worker startup sweep).
+  Both are idempotent (`enrolled_at` is write-once).
+- **Scheduler.** FSRS through `ts-fsrs` 6.x, pinned to FSRS-6 (`review/schedule.ts`). Target recall
+  `FSRS_REQUEST_RETENTION` (0.9), longest interval `FSRS_MAXIMUM_INTERVAL_DAYS` (365). Short-term
+  steps and fuzz are off, so intervals are whole days. A score maps to a rating: below 0.5 Again,
+  0.5 to below 0.7 Hard, 0.7 to below 0.9 Good, 0.9 and above Easy. (The lapse rule below counts
+  its own misses, below 0.7.)
+- **Only reviews move the schedule.** `due_at`, `stability`, `difficulty`, `reps` and
+  `last_reviewed_at` change on enrollment and on review-session answers. Practice and refresher
+  answers update the score (and so the gate) but never the schedule of an enrolled concept.
+- **Queue.** "Due today" means `due_at` before the start of the next local day in
+  `LOOPWISE_TIMEZONE`. Needs-work concepts come first, then the most overdue. A session takes up to
+  `REVIEW_SESSION_SIZE` (10) and at most `REVIEW_DAILY_LIMIT` (30) concepts are reviewed per day;
+  the rest show as debt (overdue, needs work) instead of piling into one session.
+- **Reuse, no generation.** `review/select.ts` picks one saved question per due concept from the
+  practice and initial-quiz containers, never an assessment item (they stay unseen for the next
+  assessment). Preference: predict_output, then written kinds, then multiple choice, then code
+  challenges; never-answered first, then least recently answered; nothing answered in the last
+  `REVIEW_REUSE_MIN_DAYS` (3) local days. Concepts with no usable question are "starved", and the
+  learner can queue one review question set (one Opus call per module, only on request).
+- **Answering.** `submitReviewAnswer` goes through `gradeAndStoreAttempt` with the `afterInsert`
+  hook, so the attempt, the mastery update, the schedule update, the lapse rule and
+  `review_items.attempt_id` commit in one transaction.
+- **Lapse rule.** A review score below 0.7 is a miss. `REVIEW_LAPSE_MISSES` (2) consecutive misses
+  set `needs_work_since`; any attempt scoring at least the mastery threshold clears it. It never
+  touches `mastered_at`: a mastered module stays mastered and the next one stays open. The learner
+  gets a module refresher (re-read passages, plus an optional refresher practice set).
+- **Heatmap.** `getTopicHeatmap` gives every concept one state: not started, learning, in review,
+  needs work, in two statements per topic.
+- **Data.** `concept_mastery` gains `fsrs_state`, `lapses`, `enrolled_at`, `review_misses`,
+  `needs_work_since`; `review_sessions` and `review_items` record each session; `practice_sets.reason`
+  gains `refresher` and `review`. Service entry points: `services/review.ts`,
+  `services/review-enroll.ts`; the pure rules are in `review/`.
 
 ## Claude API usage
 

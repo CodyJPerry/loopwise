@@ -32,6 +32,9 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/generation/`          | Stage context, persistence of maps, paths and quizzes           |
 | `apps/web/src/server/mastery/compute.ts`   | `computeMastery`, written by the owner (do not rewrite)         |
 | `apps/web/src/server/progress/`            | Pure gate rules (`rules.ts`) and concept evidence queries       |
+| `apps/web/src/server/review/`              | Pure FSRS schedule (`schedule.ts`) and item selection (`select.ts`) |
+| `apps/web/src/server/services/review*.ts` | Review queue, sessions, refresher and heatmap; enrollment at Pass |
+| `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
 | `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
 | `apps/web/src/proxy.ts`                    | Origin guard and capture token check                            |
 | `packages/contracts/src/`                  | Validators, semantic checks, generated types                    |
@@ -64,7 +67,7 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 
 **Required for full functionality:** `DATABASE_URL`, `LOOPWISE_CAPTURE_TOKEN` (from `pnpm setup`), a logged-in `claude` CLI.
 
-**Optional:** `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000).
+**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000).
 
 ## Common Gotchas
 
@@ -88,13 +91,22 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - `runner` files import siblings with `.ts` extensions (Turbopack cannot map `.js` to `.ts`; the child runs under Node type stripping). The web app bundles it via `transpilePackages`, and `server/code/pool.ts` passes `packageDir` because a bundled file cannot find its own folder.
 - Hidden test data (`code.tests`) and the reference solution live in `activities.payload`; only `toLearnerView` may feed the UI before an attempt. Hidden runs never return guest stdout or error text.
 - Postgres cannot use a new enum value in the migration that adds it; compare `mode::text` in checks.
+- Review: only `submitReviewAnswer` and enrollment move `due_at`, `stability`, `difficulty`, `reps` and `last_reviewed_at`. `applyAttemptToMastery` skips them for enrolled concepts (`enrolled_at` set), so practice never reschedules. `enrolled_at` is write-once.
+- `ts-fsrs` 6 is async, defaults to FSRS-7 and needs `version: "FSRS-6"` pinned. Short-term steps and fuzz are off: intervals are whole days, and a miss shows as `lapses + 1` with a next-day due date.
+- "Needs work" (`needs_work_since`) is two consecutive review scores below 0.7, cleared by any attempt at or above the mastery threshold. It never touches `mastered_at`.
+- Review reuses saved practice questions only, never assessment items; an item answered in the last `REVIEW_REUSE_MIN_DAYS` local days is skipped. `predict_output` is graded by rule (no model call) and is not written evidence; its `expected_output` must never reach the UI (`toLearnerView` drops it).
+- Float scores: compare with `atLeast` from `progress/rules.ts` (tolerance `SCORE_EPSILON`), never `>=`, near a threshold.
+- CI sets `LOOPWISE_TIMEZONE=UTC`; tests that depend on local days must pin it (`vi.hoisted`).
 
 ## Workflows
 
 - Add a table or column: edit `db/schema.ts`, `pnpm db:generate`, `pnpm db:migrate`.
 - Change a generated shape: edit `schemas/*.json`, `pnpm --filter contracts schemas:types`, update `prompts/` and `docs/PROMPTS.md`.
-- Verify end to end after pipeline or gate changes: `pnpm smoke` (about 28 CLI calls, 4-6 min, simulated clock, includes the code challenge path).
+- Verify end to end after pipeline, gate or review changes: `pnpm smoke` (about 30 CLI calls, 5-6 min, simulated clock, includes the code challenge path).
 - Change runner behaviour: edit `packages/runner`, run `pnpm --filter runner test` (real children, about 1.5 min); the README there holds the threat model and limits.
+
+- Review flow: Pass -> `enrollPassedModule` -> concepts due on their FSRS date -> `startReviewSession` (reuses saved questions) -> `submitReviewAnswer` (attempt, mastery, schedule and lapse rule in one transaction) -> `completeReviewSession`. Needs work -> `requestRefresherSet`. Starved concepts -> `requestReviewSet`. Tests: `review-service.test.ts`, `heatmap.test.ts`, `review-schedule.test.ts`, `review-select.test.ts`.
+- Review tables: `review_sessions`, `review_items` (per question, `attempt_id` set when answered); `concept_mastery` holds the FSRS state.
 
 ## Notes
 

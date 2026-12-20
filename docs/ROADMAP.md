@@ -58,13 +58,18 @@ Exit: you've learned something real with it, and the schemas are stable.
 
 - [ ] Projects in three sizes with checklists
 - [ ] Teach-back (chat with a "confused student" persona, graded at the end)
-- [ ] Predict first, find the bug, misconception hunt
+- [ ] Find the bug, misconception hunt (predict-the-output shipped in Milestone 4)
 
 ### Milestone 4: retention
 
-- [ ] SM-2 scheduling, daily review queue
-- [ ] Mastery heatmap across concepts
-- [ ] Weak concepts send their module back into the path
+- [x] FSRS scheduling (`ts-fsrs`, pinned to FSRS-6): concepts enroll when their module is passed, due dates move only on review answers
+- [x] Daily review queue and review sessions: saved questions are reused, so a session costs no generation call
+- [x] Lapse rule: two consecutive review misses flag a concept "needs work"; an attempt at the mastery threshold clears it, and the module gate never moves
+- [x] Module refresher and review question sets (one generation call each, only when asked)
+- [x] Mastery heatmap across concepts (not started, learning, in review, needs work)
+- [x] `predict_output` quiz kind for code topics: graded by rule, verified in the sandbox at generation time, not written evidence
+- [x] CI: GitHub Actions runs typecheck, lint and all tests on Postgres 17 (the workflow is in the repo; the push needs the owner's go-ahead)
+- [ ] Drill the weakest concepts across topics with new question modes (later)
 
 ### Milestone 5: more sources
 
@@ -73,6 +78,5 @@ Exit: you've learned something real with it, and the schemas are stable.
 
 ## Later ideas
 
-- FSRS scheduling
 - Browser extension: "learn this page"
 - Export to Anki

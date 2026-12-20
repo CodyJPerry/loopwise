@@ -41,6 +41,16 @@ The Chrome extension sends the page you are reading (including logged-in pages) 
 8. Watch the mastery list update, weakest concepts first.
 9. On a topic about code (JavaScript, TypeScript or Python, detected from your sources and editable in Edit topic), quizzes and assessments include code challenges: write or fix a function, press Run to try the visible examples, Check (practice only) to see which hidden tests pass, and Submit with a short explanation of why it works. Your code runs in a sandbox on this computer. A submission scores from the hidden tests and the explanation together; failing code stays below the pass line.
 
+### Spaced review
+
+When you Pass a module assessment, its concepts join a spaced review schedule (FSRS, whole-day intervals). Open **Review** to see what is due today and how long it should take, then start a session. Review reuses questions you have already been given, so it costs no Claude generation call; multiple choice and predict-the-output answers are graded instantly, with no model call at all.
+
+- Only review answers move the schedule. Practice still changes your mastery score, but it does not reschedule a concept that is already in review.
+- Two review misses in a row mark a concept **needs work**. Your module stays mastered and the next one stays open; the module page shows a refresher (passages to re-read, and an optional practice set). Any practice answer scoring 0.8 or more clears the flag.
+- A concept with no unused question left shows as starved; you can ask for new review questions (one generation call, only when you press the button).
+- The topic page has a mastery heatmap: not started, learning, in review, needs work.
+- Tune it in `.env`: `REVIEW_SESSION_SIZE`, `REVIEW_DAILY_LIMIT`, `REVIEW_REUSE_MIN_DAYS`, `REVIEW_LAPSE_MISSES`, `FSRS_REQUEST_RETENTION`, `FSRS_MAXIMUM_INTERVAL_DAYS`.
+
 Regenerating the concept map is refused once any quiz attempt exists, so your history stays attached to the concepts it was recorded against.
 
 ## Project layout
@@ -70,7 +80,7 @@ Regenerating the concept map is refused once any quiz attempt exists, so your hi
 | `pnpm db:studio`                  | Drizzle Studio                                               |
 | `pnpm setup`                      | Create `.env` and the capture token                          |
 | `pnpm run doctor [--probe]`       | Check Docker, Postgres, pdftotext, yt-dlp and the Claude CLI |
-| `pnpm smoke [--keep]`             | End-to-end run, gates and code challenges (about 28 calls)   |
+| `pnpm smoke [--keep]`             | End-to-end run: gates, code, review (about 30 calls)         |
 | `pnpm --filter extension build`   | Build the extension into `apps/extension/dist`               |
 | `pnpm format`                     | Prettier over code directories only                          |
 

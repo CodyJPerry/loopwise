@@ -1,0 +1,72 @@
+# Typecheck, lint and every test except `pnpm smoke` (which needs a logged-in Claude CLI).
+# Postgres runs as a service on the port the app expects, so no test is skipped for lack of a database.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: loopwise
+          POSTGRES_PASSWORD: loopwise
+          POSTGRES_DB: loopwise
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U loopwise -d loopwise"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://loopwise:loopwise@127.0.0.1:5433/loopwise
+      # Pin the zone the day-boundary rules use, so a runner's clock setting cannot change a result.
+      LOOPWISE_TIMEZONE: UTC
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # PDF upload tests run the real pdftotext. The runner image may already have it; this is
+      # a no-op then, and a fresh image still gets the tests instead of failures.
+      - name: Install poppler (pdftotext)
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Apply database migrations
+        run: pnpm db:migrate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
