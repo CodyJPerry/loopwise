@@ -305,7 +305,8 @@ export class RunnerPool {
     }
 
     const result = buildResult(input, outcome, durationMs);
-    const dirty = outcome.status !== "ok" && outcome.status !== "error";
+    const dirty =
+      (outcome.status !== "ok" && outcome.status !== "error") || outcome.retire === true;
     // Python's interpreter state cannot be reset in place (learner code may have patched modules
     // or harness objects), so the child is replaced after every request; it boots in the
     // background while the learner reads the result.

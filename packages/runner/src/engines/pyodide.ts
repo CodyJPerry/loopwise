@@ -296,6 +296,12 @@ def run_case(h, run, mode, entry, args, calls, case_s, max_chars):
         return reply("too_much_output", "Too much output")
     except MemoryError:
         return reply("memory", "Ran out of memory")
+    except SystemExit as exc:
+        # A program may end itself cleanly with sys.exit(), sys.exit(None) or sys.exit(0).
+        if mode == "stdout" and (exc.code is None or exc.code == 0):
+            settrace(None)
+            return reply("ok")
+        return reply("case_error", h["_describe"](exc))
     except BaseException as exc:
         return reply("case_error", h["_describe"](exc))
     finally:
@@ -437,6 +443,9 @@ export async function createPyodideEngine(): Promise<Engine> {
           const message = reply.message ?? "Error";
           if (reply.state === "case_error") {
             cases.push({ index: test.index, error: message });
+            // The program IS the case in stdout mode: an uncaught exception ends the run as an
+            // error, keeping what it printed first (it must never pass on the lines before it).
+            if (request.mode === "stdout") return finish("error", cases, message);
             continue;
           }
           const status = reply.state === "entry" ? "error" : reply.state;

@@ -103,6 +103,11 @@ export type ChildResponse =
       cases: ChildCaseOutput[];
       stdout: string;
       error?: string;
+      /**
+       * The engine can serve no further request (a WebAssembly abort). The pool replaces the child
+       * after this answer, so the next request never meets a child that is about to exit.
+       */
+      retire?: true;
     };
 
 /** Hard cap on one NDJSON line in either direction. */

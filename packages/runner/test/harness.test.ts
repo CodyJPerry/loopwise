@@ -117,6 +117,45 @@ describe("stdout mode", () => {
     expect(wrong.results[0]).toMatchObject({ pass: false, got: ["a"], expected: ["b"] });
   });
 
+  it.each([
+    ["javascript", 'console.log("before");\nthrow new Error("boom");'],
+    ["typescript", 'console.log("before");\nthrow new Error("boom");'],
+    ["python", 'print("before")\nraise ValueError("boom")'],
+  ] as const)(
+    "%s: an uncaught exception after printing the expected lines is a failure, not a pass",
+    async (language, code) => {
+      const result = await pool.run(prog(language, code, ["before"]));
+      expect(result.status).toBe("error");
+      expect(result.error).toMatch(/boom/);
+      expect(result.results[0]?.pass).toBe(false);
+      expect(result.results[0]?.error).toMatch(/boom/);
+      // What it printed first is kept, for the learner's feedback.
+      expect(result.stdout.split("\n")).toContain("before");
+      // The pool still serves the next request.
+      const next = await pool.run(prog("javascript", 'console.log("ok")', ["ok"]));
+      expect(next.results[0]?.pass).toBe(true);
+    },
+  );
+
+  it.each([
+    ["sys.exit(0)", "sys.exit(0)", true],
+    ["sys.exit()", "sys.exit()", true],
+    ["sys.exit(1)", "sys.exit(1)", false],
+    ["sys.exit('bad')", "sys.exit('bad')", false],
+  ] as const)("python: %s after printing", async (_name, call, clean) => {
+    const result = await pool.run(
+      prog("python", `import sys\nprint("before")\n${call}`, ["before"]),
+    );
+    expect(result.stdout.split("\n")).toContain("before");
+    if (clean) {
+      expect(result.status).toBe("ok");
+      expect(result.results[0]?.pass).toBe(true);
+    } else {
+      expect(result.status).toBe("error");
+      expect(result.results[0]?.pass).toBe(false);
+    }
+  });
+
   it("every case sees the same single run of the program", async () => {
     const result = await pool.run({
       language: "javascript",

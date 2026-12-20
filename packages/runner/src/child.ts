@@ -109,12 +109,13 @@ async function handle(line: string): Promise<void> {
   } catch {
     process.exit(3);
   }
-  const failure = (message: string): ChildResponse => ({
+  const failure = (message: string, retire = false): ChildResponse => ({
     id: request.id,
     status: "error",
     cases: request.cases.map((c) => ({ index: c.index, error: message })),
     stdout: "",
     error: message,
+    ...(retire ? { retire: true as const } : {}),
   });
   let response: ChildResponse;
   try {
@@ -130,19 +131,15 @@ async function handle(line: string): Promise<void> {
     // Freeing or serialising a very deeply nested result overflows a stack: QuickJS aborts (its
     // WebAssembly module is then unusable) or this process throws a RangeError.
     const message = error instanceof Error ? error.message : "";
-    const tooDeep = error instanceof RangeError || message.startsWith("Aborted(");
+    const aborted = message.startsWith("Aborted(");
+    const tooDeep = error instanceof RangeError || aborted;
     response = failure(
       tooDeep
         ? "The result is too deeply nested to compare"
         : "The code runner failed on this request",
+      // An aborted module cannot serve another request: ask the pool to replace this child.
+      aborted,
     );
-    // An aborted WebAssembly module cannot serve another request: answer, then exit so the pool
-    // starts a fresh child.
-    if (message.startsWith("Aborted(")) {
-      send(response);
-      process.stdout.write("", () => process.exit(0));
-      return;
-    }
   }
   send(response);
 }
