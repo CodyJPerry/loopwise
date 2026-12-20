@@ -84,7 +84,14 @@ export interface PathModule {
 
 export type QuizItem = {
   id: string;
-  kind: "short_answer" | "explain_why" | "multiple_choice" | "predict" | "apply" | "code_challenge";
+  kind:
+    | "short_answer"
+    | "explain_why"
+    | "multiple_choice"
+    | "predict"
+    | "apply"
+    | "code_challenge"
+    | "predict_output";
   prompt: string;
   /**
    * @minItems 1
@@ -108,6 +115,7 @@ export type QuizItem = {
    */
   beyond_source?: boolean;
   code?: CodeChallenge;
+  predict?: PredictOutput;
 };
 
 export interface Quiz {
@@ -192,6 +200,24 @@ export interface CodeCase {
    * Optional one-line walkthrough, shown to the learner for examples only
    */
   explain?: string;
+}
+/**
+ * Required when kind is predict_output; omit for every other kind
+ */
+
+export interface PredictOutput {
+  language: "javascript" | "typescript" | "python";
+  /**
+   * At most 2 KB and 25 lines. No input, no randomness, no time. Prints only through console.log or print.
+   */
+  program: string;
+  /**
+   * The exact lines printed, one array entry per line, with no trailing whitespace and no trailing blank lines
+   *
+   * @minItems 1
+   * @maxItems 8
+   */
+  expected_output: string[];
 }
 
 export interface Project {

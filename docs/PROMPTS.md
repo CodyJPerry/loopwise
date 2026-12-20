@@ -76,7 +76,9 @@ practice. Beyond the quiz rules above, `checkAssessmentCoverage(quiz, moduleConc
 - Every concept in the module is covered by at least one item, and no item covers a concept from
   outside the module.
 - At least 70% of items are written: `short_answer`, `explain_why` or `code_challenge`.
-- At most 20% of items are `multiple_choice`. The rest are `predict` or `apply`.
+- At most 20% of items are `multiple_choice`, and `multiple_choice` plus `predict_output` together
+  at most 30%. `predict_output` (section 3f) is code topics only and does not count as written. The
+  rest are `predict` or `apply`.
 - Code topics (the topic has a code language): at least 1 and at most 40% of items are
   `code_challenge`. Non-code topics: none.
 
@@ -252,7 +254,8 @@ works. Fix tasks plant a bug taken from a misconception. Every multi-line code s
 the output goes in a fenced block with a language tag.
 
 **Generation** (prompt versions `quiz/v2`, `assessment/v2`, `practice-targeted/v2`, all with the
-shared partial `code-challenges/v1`, and `system/v2` for the fenced-code rule):
+shared partial `code-challenges/v1`, and `system/v2` for the fenced-code rule; v3 of the three
+stage prompts adds the `predict_output` slot, see 3f):
 
 - The partial is filled into the stage prompt's `{{code_challenges}}` placeholder with the topic's
   language and the stage's count rule. Topics without a code language get a fixed "no code
@@ -278,6 +281,83 @@ combined by the app; see the code challenges plan.
 **Envelope note.** Adding `code_challenge` and the `code` object changes the bytes of the `quiz`
 schema inside the shared envelope, so the first call per topic after this change re-writes the
 prompt cache; later calls hit it again.
+
+### 3f. Predict the output (`kind: "predict_output"` in `schemas/quiz.schema.json`)
+
+Code topics only. The model writes a short program and the exact lines it prints; the sandbox runs
+the program and the item is stored only if the real output matches. The learner types the exact
+output and is graded by comparison, with no grading call.
+
+```json
+"kind": "predict_output",
+"prompt": "What does this program print?",
+"predict": {
+  "language": "javascript",          // must equal the topic's code language
+  "program": "function make() {\n  let n = 0;\n  return () => ++n;\n}\nconst c = make();\nconsole.log(c());\nconsole.log(c());",
+  "expected_output": ["1", "2"]      // one entry per printed line
+},
+"answer": "Both calls share the one captured n, so it prints 1 then 2."   // explains WHY; shown after the attempt
+```
+
+- `predict` is required on `predict_output` items and forbidden on every other kind. `options`
+  is forbidden on `predict_output`. `answer` explains why the program prints that, with `anchors`
+  as for every item, and `rubric` is a single criterion naming the idea being tested.
+- **Limits** (`PREDICT_LIMITS`): program at most 2 KB and 25 lines; `expected_output` 1 to 8
+  lines of at most 160 characters; no line may contain a line break.
+- **Deterministic and input-free.** The program prints only through `console.log` (JavaScript,
+  TypeScript) or `print` (Python). `checkPredictOutputs` rejects these tokens as likely
+  nondeterministic or needing input: `Math.random`, `Date`, `performance`, `input(`, `prompt(`,
+  `random`, `time.`, `datetime`, `setTimeout`, `setInterval`, `await`, `async`, `process.argv`,
+  `process.env`, `process.stdin`, `os.environ`, `os.urandom`, `os.getpid`. When an error is the
+  point of the question, catch it and print `e.name` (or `type(e).__name__`).
+- **Static checks** (`checkPredictOutputs(quiz, { topicLanguage })`, after Ajv, before the
+  sandbox): language equals the topic's, a topic with no code language allows none, `predict`
+  only on `predict_output`, no `options`, the size and line limits, the token heuristic, and
+  `expected_output` already normalised (below) so what is stored is exactly what is compared.
+- **Normalisation, one source.** `normalizeOutputLines(input: string | string[]): string[]` from
+  `contracts`: CRLF becomes LF, trailing whitespace is trimmed from every line (all Unicode
+  whitespace), trailing blank lines are dropped; leading whitespace, case and quotes are kept
+  exactly; interior blank lines are kept. An array is treated as one entry per line. Apply it to
+  the learner's text, to `expected_output`, and to the sandbox's captured output. It is
+  byte-for-byte equivalent to the runner's stdout normalisation for the same input.
+- **Verification** (generation worker, not contracts): run `program` in the sandbox twice in stdout
+  mode with `expected_output` as the visible case. Both runs must finish ok and match; runs that
+  differ from each other are a nondeterminism error; an uncaught error fails the item. An end
+  marker is printed after the program and must be the last line of both runs, so a program that
+  stops early fails even when the engine does not report the error. A mismatch
+  goes into the one retry as `Item p3 says the output is [...], but the program prints [...]. Fix
+the program, the expected output and the explanation together.`
+- **Grading** (deterministic): normalise both sides, then score 1.0 when every line matches,
+  otherwise `0.5 * (lines equal in place / expected line count)`, so a partial answer never passes
+  0.7. Feedback is the per-line comparison plus `answer` and the reread anchor.
+- **Evidence and mix.** `predict_output` is recall, not articulation, so it is **not** written
+  evidence and does not count toward the 70% written share of an assessment. In an assessment,
+  `multiple_choice` plus `predict_output` together are at most 30% (`ASSESSMENT_MIX.maxRecallShare`),
+  `multiple_choice` alone still at most 20%, and non-code topics get none. Practice quizzes on code
+  topics include 1 or 2.
+- **Envelope note.** Adding the kind and the `predict` object changes the quiz schema bytes in the
+  shared envelope, so the first call per topic afterwards re-writes the prompt cache once.
+
+**Generation** (prompt versions `quiz/v3`, `assessment/v3`, `practice-targeted/v3`, with the shared
+partial `predict-output/v1` next to `code-challenges/v1`):
+
+- The partial fills the stage prompt's `{{predict_output}}` placeholder with the topic's language
+  and the stage's count rule. Topics without a code language get a fixed "do not write
+  `predict_output` items" paragraph instead, and the prompt version then omits
+  `predict-output/v1`. The partial has one worked JavaScript and one worked Python example, and
+  tells the model that the JavaScript sandbox prints arrays and objects as compact JSON, so programs
+  should join arrays or call `JSON.stringify` explicitly.
+- Counts enforced in code (`generation/predict-prompts.ts`): initial quiz 1 or 2; targeted,
+  prescription, refresher and review sets at least 1 and at most one per target concept;
+  assessments optional, at most 2 and within the 30% recall budget shared with multiple choice
+  (none when that budget is 0).
+- Order of checks per call: Ajv, `checkQuiz`, the stage's coverage and count checks,
+  `checkCodeChallenges`, `checkPredictOutputs`, then the sandbox (`verifyCodeChallenges` and
+  `verifyPredictOutputs` in `generation/verify-predict.ts`). All errors go into the one retry.
+- The "already seen" checks compare a `predict_output` item's prompt plus its program, since the
+  prompt alone is usually the same sentence.
+- `toLearnerView` adds `predict: { language, program, lineCount }` and never `expected_output`.
+  The learner answers with `{ output }` (not trimmed: leading spaces on the first line count).
 
 ## 4. Project → `schemas/project.schema.json`
 

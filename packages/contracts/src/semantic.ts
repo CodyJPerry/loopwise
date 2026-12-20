@@ -241,12 +241,18 @@ export function checkQuiz(quiz: Quiz, conceptSlugs: IdSet, allowedChunkIds: IdSe
   return errors;
 }
 
-/** Learner-facing rules for the kind mix of a module assessment (docs/PROMPTS.md). */
+/**
+ * Learner-facing rules for the kind mix of a module assessment (docs/PROMPTS.md).
+ * predict_output is NOT written: predicting a result is recall, not articulation. It appears on
+ * code topics only.
+ */
 export const ASSESSMENT_MIX = {
   /** Minimum share of written items: short_answer, explain_why and code_challenge. */
   minWrittenShare: 0.7,
   /** Maximum share of multiple_choice items. */
   maxMultipleChoiceShare: 0.2,
+  /** multiple_choice and predict_output together (recall and recognition, not explanation). */
+  maxRecallShare: 0.3,
   /** Code challenges: required on code topics (at least `minItems`, at most `maxShare`), never otherwise. */
   codeChallenge: { minItems: 1, maxShare: 0.4 },
 } as const;
@@ -347,6 +353,7 @@ export function checkAssessmentCoverage(
     const written = quiz.items.filter((i) => writtenKinds.has(i.kind)).length;
     const mc = quiz.items.filter((i) => i.kind === "multiple_choice").length;
     const code = quiz.items.filter((i) => i.kind === "code_challenge").length;
+    const predictOutput = quiz.items.filter((i) => i.kind === "predict_output").length;
     if (written / total < ASSESSMENT_MIX.minWrittenShare) {
       errors.push(
         `only ${written} of ${total} items are short_answer, explain_why or code_challenge; at least ${ASSESSMENT_MIX.minWrittenShare * 100}% must be written`,
@@ -355,6 +362,16 @@ export function checkAssessmentCoverage(
     if (mc / total > ASSESSMENT_MIX.maxMultipleChoiceShare) {
       errors.push(
         `${mc} of ${total} items are multiple_choice; at most ${ASSESSMENT_MIX.maxMultipleChoiceShare * 100}% may be`,
+      );
+    }
+    if ((mc + predictOutput) / total > ASSESSMENT_MIX.maxRecallShare) {
+      errors.push(
+        `${mc + predictOutput} of ${total} items are multiple_choice or predict_output; at most ${Math.round(ASSESSMENT_MIX.maxRecallShare * 100)}% may be`,
+      );
+    }
+    if (!options.topicLanguage && predictOutput > 0) {
+      errors.push(
+        `${predictOutput} items are predict_output but this topic has no code language; use other kinds`,
       );
     }
     const { minItems, maxShare } = ASSESSMENT_MIX.codeChallenge;

@@ -303,3 +303,31 @@ export const codeAssessmentQuiz = (): Quiz => {
   quiz.items[2] = { ...codeItem("javascript", "a3"), concepts: ["memory-leaks"] };
   return quiz;
 };
+
+/** A valid predict_output item. */
+export const predictItem = (
+  language: "javascript" | "typescript" | "python" = "javascript",
+  id = "p1",
+): Quiz["items"][number] => ({
+  id,
+  kind: "predict_output",
+  prompt: "What does this program print?",
+  concepts: ["closures"],
+  anchors: [anchor(2)],
+  answer: "Each call to the counter shares one captured variable, so it prints 1, 2, 3.",
+  rubric: { full: "Prints 1, 2, 3.", partial: "n/a", wrong: "Prints 1 three times." },
+  predict:
+    language === "python"
+      ? {
+          language,
+          program:
+            "def make():\n    n = 0\n    def inc():\n        nonlocal n\n        n += 1\n        return n\n    return inc\n\nc = make()\nprint(c())\nprint(c())\nprint(c())",
+          expected_output: ["1", "2", "3"],
+        }
+      : {
+          language,
+          program:
+            "function make() {\n  let n = 0;\n  return () => ++n;\n}\nconst c = make();\nconsole.log(c());\nconsole.log(c());\nconsole.log(c());",
+          expected_output: ["1", "2", "3"],
+        },
+});

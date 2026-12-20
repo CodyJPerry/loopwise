@@ -29,3 +29,9 @@ export {
   type CodeMode,
   type CodeTask,
 } from "./code-challenge";
+export {
+  checkPredictOutputs,
+  normalizeOutputLines,
+  PREDICT_LIMITS,
+  type PredictOutputCheckOptions,
+} from "./predict-output";

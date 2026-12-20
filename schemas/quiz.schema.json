@@ -29,7 +29,8 @@
               "multiple_choice",
               "predict",
               "apply",
-              "code_challenge"
+              "code_challenge",
+              "predict_output"
             ]
           },
           "prompt": {
@@ -104,6 +105,10 @@
           "code": {
             "$ref": "#/$defs/code_challenge",
             "description": "Required when kind is code_challenge; omit for every other kind"
+          },
+          "predict": {
+            "$ref": "#/$defs/predict_output",
+            "description": "Required when kind is predict_output; omit for every other kind"
           }
         },
         "allOf": [
@@ -137,6 +142,22 @@
             },
             "then": {
               "required": ["code"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "predict_output"
+                }
+              },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["predict"],
+              "properties": {
+                "options": false
+              }
             }
           }
         ]
@@ -242,6 +263,33 @@
             "$ref": "#/$defs/code_case"
           },
           "description": "Hidden from the learner; cover edge cases the examples do not. Function mode: 3 to 8. stdout mode: exactly 1 (the program has no input, so its output is fixed)."
+        }
+      }
+    },
+    "predict_output": {
+      "title": "PredictOutput",
+      "description": "A short deterministic program and the exact lines it prints. The sandbox verifies expected_output before the item is stored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "program", "expected_output"],
+      "properties": {
+        "language": {
+          "enum": ["javascript", "typescript", "python"]
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "description": "At most 2 KB and 25 lines. No input, no randomness, no time. Prints only through console.log or print."
+        },
+        "expected_output": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "description": "The exact lines printed, one array entry per line, with no trailing whitespace and no trailing blank lines"
         }
       }
     }
