@@ -82,6 +82,16 @@ export const assessmentStatusEnum = pgEnum("assessment_status", [
   "failed",
 ]);
 
+export const libraryStatusEnum = pgEnum("library_status", [
+  "proposed",
+  "approved",
+  "rejected",
+  "archived",
+]);
+/** `research` is reserved for the research agent; nothing writes it yet. */
+export const libraryOriginEnum = pgEnum("library_origin", ["owner", "starter_pack", "research"]);
+export const libraryKindEnum = pgEnum("library_kind", ["article", "youtube", "pdf"]);
+
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true })
@@ -121,6 +131,40 @@ export const learningTopics = pgTable(
   ],
 );
 
+// ─── Source library ───────────────────────────────────────────────────────────
+
+/**
+ * Sources the owner trusts. A row is a reference: topics copy a library source by adding it as a
+ * normal `sources` row (linked through `sources.library_source_id`) and ingest it as usual.
+ * `url` is the canonical form (lib/library-url.ts), unique across every status, so a rejected
+ * entry blocks a later import from proposing it again.
+ */
+export const librarySources = pgTable(
+  "library_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    url: text("url").notNull(),
+    title: text("title").notNull(),
+    kind: libraryKindEnum("kind").notNull(),
+    domain: text("domain").notNull(),
+    /** Normalized tags (lib/subjects.ts), at most 8. */
+    subjects: text("subjects")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    note: text("note"),
+    status: libraryStatusEnum("status").notNull(),
+    origin: libraryOriginEnum("origin").notNull(),
+    createdAt: createdAt(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("library_sources_url_uq").on(t.url),
+    index("library_sources_subjects_gin").using("gin", t.subjects),
+    index("library_sources_status_idx").on(t.status),
+  ],
+);
+
 export const sources = pgTable(
   "sources",
   {
@@ -139,8 +183,15 @@ export const sources = pgTable(
     meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     ingestedAt: timestamp("ingested_at", { withTimezone: true }),
+    /** The library entry this source was added from; cleared if that entry is ever deleted. */
+    librarySourceId: uuid("library_source_id").references(() => librarySources.id, {
+      onDelete: "set null",
+    }),
   },
-  (t) => [index("sources_topic_id_idx").on(t.topicId)],
+  (t) => [
+    index("sources_topic_id_idx").on(t.topicId),
+    index("sources_library_source_id_idx").on(t.librarySourceId),
+  ],
 );
 
 export const sourceChunks = pgTable(

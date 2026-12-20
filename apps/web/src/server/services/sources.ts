@@ -78,6 +78,8 @@ export type SourceSummary = {
   chunkCount: number;
   createdAt: Date;
   ingestedAt: Date | null;
+  /** The library entry this source was added from or saved to, if any. */
+  librarySourceId: string | null;
 };
 
 type SourceInsert = typeof sources.$inferInsert;
@@ -107,7 +109,12 @@ async function createAndEnqueue(values: SourceInsert, cleanup?: () => Promise<vo
   return { id: row.id };
 }
 
-export async function addUrlSource(topicId: string, url: string): Promise<{ id: string }> {
+export async function addUrlSource(
+  topicId: string,
+  url: string,
+  /** Set when the source comes from the library; ingestion is unchanged. */
+  options: { librarySourceId?: string } = {},
+): Promise<{ id: string }> {
   await requireTopic(topicId);
   const parsed = urlSourceSchema.safeParse({ url });
   if (!parsed.success || url.length > MAX_URL_LENGTH) {
@@ -119,6 +126,7 @@ export async function addUrlSource(topicId: string, url: string): Promise<{ id: 
     type: videoId ? "youtube" : "article",
     origin: "url",
     url: videoId ? canonicalYouTubeUrl(videoId) : parsed.data.url,
+    librarySourceId: options.librarySourceId ?? null,
   });
 }
 
@@ -332,6 +340,7 @@ export async function listSources(topicId: string): Promise<SourceSummary[]> {
       chunkCount: chunkCounts.chunkCount,
       createdAt: sources.createdAt,
       ingestedAt: sources.ingestedAt,
+      librarySourceId: sources.librarySourceId,
     })
     .from(sources)
     .leftJoin(chunkCounts, eq(chunkCounts.sourceId, sources.id))

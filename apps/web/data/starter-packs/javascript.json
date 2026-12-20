@@ -1,0 +1,41 @@
+{
+  "subject": "javascript",
+  "label": "JavaScript",
+  "entries": [
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide",
+      "title": "MDN JavaScript Guide",
+      "kind": "article",
+      "subjects": ["javascript", "web-apis"],
+      "note": "A structured walk through the language from basics to advanced features, kept current by Mozilla."
+    },
+    {
+      "url": "https://javascript.info/",
+      "title": "The Modern JavaScript Tutorial",
+      "kind": "article",
+      "subjects": ["javascript", "web-apis"],
+      "note": "A long, readable course on the language and the browser, with tasks after each part."
+    },
+    {
+      "url": "https://eloquentjavascript.net/",
+      "title": "Eloquent JavaScript",
+      "kind": "article",
+      "subjects": ["javascript", "programming"],
+      "note": "A book that teaches programming ideas through JavaScript, free to read online."
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference",
+      "title": "MDN JavaScript Reference",
+      "kind": "article",
+      "subjects": ["javascript"],
+      "note": "The reference for every built-in object, statement and operator. Good for looking things up."
+    },
+    {
+      "url": "https://nodejs.org/en/learn",
+      "title": "Node.js Learn",
+      "kind": "article",
+      "subjects": ["javascript", "node"],
+      "note": "The official introduction to running JavaScript outside the browser."
+    }
+  ]
+}

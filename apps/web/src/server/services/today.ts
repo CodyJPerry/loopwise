@@ -89,20 +89,27 @@ export async function getTodayPlanInput(
     topics.map(async (topic): Promise<PlanTopic | null> => {
       const row = progress.get(topic.id);
       if (!row?.current) return null;
-      const moduleProgress = await getModuleProgress(row.current.id, { db, clock });
-      const step = await nextStepFor(moduleProgress);
-      return {
-        topicId: topic.id,
-        title: topic.title,
-        lastActiveAt: lastAnswers.get(topic.id) ?? topic.updatedAt,
-        moduleId: row.current.id,
-        modulePosition: row.current.position,
-        moduleCount: row.moduleCount,
-        moduleTitle: row.current.title,
-        step: { kind: step.kind, status: step.status, action: step.action, href: step.href },
-        // The same view the step was decided from, so the two can never disagree.
-        retakeAvailableAt: moduleProgress.retake?.retakeAvailableAt ?? null,
-      };
+      try {
+        const moduleProgress = await getModuleProgress(row.current.id, { db, clock });
+        const step = await nextStepFor(moduleProgress);
+        return {
+          topicId: topic.id,
+          title: topic.title,
+          lastActiveAt: lastAnswers.get(topic.id) ?? topic.updatedAt,
+          moduleId: row.current.id,
+          modulePosition: row.current.position,
+          moduleCount: row.moduleCount,
+          moduleTitle: row.current.title,
+          step: { kind: step.kind, status: step.status, action: step.action, href: step.href },
+          // The same view the step was decided from, so the two can never disagree.
+          retakeAvailableAt: moduleProgress.retake?.retakeAvailableAt ?? null,
+        };
+      } catch (error) {
+        // One topic that changes under us (deleted or regenerated between the list read and this
+        // one) must not take the whole Today page down: plan without it.
+        console.error(`[today] skipped topic ${topic.id}:`, error);
+        return null;
+      }
     }),
   );
 

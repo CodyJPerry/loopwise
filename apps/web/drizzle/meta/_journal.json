@@ -43,6 +43,13 @@
       "when": 1797721081482,
       "tag": "0005_broad_cobalt_man",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797739505034,
+      "tag": "0006_shallow_scorpion",
+      "breakpoints": true
     }
   ]
 }

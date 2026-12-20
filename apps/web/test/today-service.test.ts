@@ -43,6 +43,21 @@ describe.skipIf(!dbUp)("today plan input", () => {
     expect(input.review.dueCount).toBeGreaterThanOrEqual(0);
   });
 
+  it("still lists the fixture topic when other topics exist in other states", async () => {
+    // The development database is shared: other topics (scratch ones, failed builds) come and go.
+    const [odd] = await db
+      .insert(learningTopics)
+      .values({ title: "Neighbour fixture", depth: "skim", generationStatus: "failed" })
+      .returning();
+    try {
+      const input = await getTodayPlanInput({ clock: () => now }, db);
+      expect(input.topics.some((t) => t.topicId === seed.topicId)).toBe(true);
+      expect(input.pending?.find((t) => t.topicId === odd!.id)?.status).toBe("failed");
+    } finally {
+      await db.delete(learningTopics).where(eq(learningTopics.id, odd!.id));
+    }
+  });
+
   it("lists a topic with no path as pending, and one without sources needs sources", async () => {
     const [bare] = await db
       .insert(learningTopics)
