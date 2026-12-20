@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BookMarked } from "lucide-react";
+import { SaveToLibrary } from "@/components/library/save-to-library";
 import { RetryButton, TranscriptForm } from "@/components/sources/source-actions";
 import { StatusBadge } from "@/components/sources/status-badge";
 import { plural } from "@/lib/format";
@@ -19,6 +21,10 @@ function hostname(url: string): string | null {
     return null;
   }
 }
+
+/** Only web sources can become library entries, and only once. */
+const canSaveToLibrary = (source: SourceSummary): boolean =>
+  source.origin === "url" && source.url !== null && source.librarySourceId === null;
 
 function displayTitle(source: SourceSummary): string {
   return source.title ?? source.url ?? "Untitled source";
@@ -72,7 +78,20 @@ export function SourceList({ sources }: { sources: SourceSummary[] }) {
                     </a>
                   </>
                 ) : null}
+                {source.librarySourceId ? (
+                  <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 align-[1px] text-xs font-semibold text-teal-ink">
+                    <BookMarked aria-hidden className="size-3" />
+                    In your library
+                  </span>
+                ) : null}
               </p>
+              {canSaveToLibrary(source) ? (
+                <SaveToLibrary
+                  topicId={source.topicId}
+                  sourceId={source.id}
+                  title={displayTitle(source)}
+                />
+              ) : null}
               {source.status === "failed" ? (
                 <>
                   <p className="mt-1 text-sm text-destructive">

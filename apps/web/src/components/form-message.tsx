@@ -22,7 +22,9 @@ export function FormMessage({ state, className }: { state: ActionState; classNam
 export function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
-    <p id={id} className="mt-1.5 text-sm text-destructive">
+    // role="alert" announces the message when it appears or changes; an unchanged re-render
+    // leaves the DOM alone, so it is not read again.
+    <p id={id} role="alert" className="mt-1.5 text-sm text-destructive">
       {message}
     </p>
   );

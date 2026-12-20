@@ -12,6 +12,7 @@ import { MasteryList } from "@/components/mastery/mastery-list";
 import { LearningPath } from "@/components/path/learning-path";
 import { SourceList } from "@/components/sources/source-list";
 import { SourcesPanel } from "@/components/sources/sources-panel";
+import { LibraryPicker } from "@/components/library/library-picker";
 import { nextStepFor } from "@/components/topic/next-step-data";
 import { WhereYouAre, type WhereState } from "@/components/topic/where-you-are";
 import { TopicHeader } from "@/components/topics/topic-header";
@@ -28,6 +29,7 @@ import {
 import { getTopicMastery } from "@/server/services/mastery";
 import { getReviewQueue, getTopicHeatmap } from "@/server/services/review";
 import { listSources } from "@/server/services/sources";
+import { librarySourcesForTopic } from "@/server/services/library";
 import { getTopicStatus } from "@/server/services/status";
 import { getTopic } from "@/server/services/topics";
 
@@ -141,7 +143,7 @@ export default async function TopicPage(props: TopicPageProps) {
 
   const now = new Date();
   const clock = () => now;
-  const [sources, status, map, path, mastery, heatmap, queue] = await Promise.all([
+  const [sources, status, map, path, mastery, heatmap, queue, library] = await Promise.all([
     listSources(topic.id),
     getTopicStatus(topic.id),
     settled(getConceptMap(topic.id), "concept map"),
@@ -149,6 +151,7 @@ export default async function TopicPage(props: TopicPageProps) {
     settled(getTopicMastery(topic.id), "mastery"),
     settled(getTopicHeatmap(topic.id, clock), "mastery heatmap"),
     settled(getReviewQueue({ topicId: topic.id, clock }), "review queue"),
+    settled(librarySourcesForTopic(topic.id), "library sources"),
   ]);
 
   const readySources = sources.filter((s) => s.status === "ready").length;
@@ -295,6 +298,13 @@ export default async function TopicPage(props: TopicPageProps) {
           >
             <div className="space-y-4">
               <SourceList sources={sources} />
+              {library ? (
+                <LibraryPicker
+                  topicId={topic.id}
+                  suggested={library.suggested}
+                  other={library.other}
+                />
+              ) : null}
               {sourcesInCard ? null : (
                 <details className="group border-t border-border pt-3">
                   <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:text-primary-hover [&::-webkit-details-marker]:hidden">

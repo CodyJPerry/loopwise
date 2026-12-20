@@ -19,6 +19,7 @@ describe("header nav", () => {
     expect(activeNavHref("/topics")).toBe("/topics");
     expect(activeNavHref("/topics/t1/modules/m1")).toBe("/topics");
     expect(activeNavHref("/sources/s1")).toBe("/topics");
+    expect(activeNavHref("/library")).toBe("/library");
     expect(activeNavHref("/progress")).toBe("/progress");
     expect(activeNavHref("/nowhere")).toBeUndefined();
   });

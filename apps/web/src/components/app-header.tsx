@@ -14,6 +14,7 @@ const NAV: NavItem[] = [
     label: "Topics",
     matches: (p) => p.startsWith("/topics") || p.startsWith("/sources"),
   },
+  { href: "/library", label: "Library", matches: (p) => p.startsWith("/library") },
   { href: "/progress", label: "Progress", matches: (p) => p.startsWith("/progress") },
 ];
 
@@ -23,7 +24,7 @@ export function activeNavHref(pathname: string): string | undefined {
 }
 
 /**
- * Wordmark plus the Today, Topics and Progress pills. Renders nothing on focus routes (quiz,
+ * Wordmark plus the Today, Topics, Library and Progress pills. Renders nothing on focus routes (quiz,
  * practice, assessment, an open review session): the runner shows its own Exit link there.
  */
 export function AppHeader({ appName }: { appName: string }) {
