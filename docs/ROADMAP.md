@@ -79,6 +79,25 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Coach tokens, Plus Jakarta Sans, a teal heatmap ramp and a matching dark palette (no toggle yet)
 - [ ] A dark mode toggle (later)
 
+### Milestone 4c: source library (learning programs, milestone 1 of 8)
+
+- [x] Library of owner-approved sources by URL, tagged with subjects (1 to 8), with a Library page in the nav
+- [x] Review states: owner adds are approved at once; starter pack imports are proposed; rejected entries stay so they are not proposed again; archived entries are hidden
+- [x] Starter pack for JavaScript (five suggested sources, imported as proposed for the owner to approve)
+- [x] "Add from library" on a topic's Sources card, "Save to library" on web sources, and Start a topic from selected library sources
+- [ ] Follow-up: the topic's Link and Paste source forms still lose what was typed when the server returns an error (see `lib/submit-keeping-values.ts`, which the library forms use)
+
+### Learning programs (eight milestones, decided 2026-12-19)
+
+1. [x] Source library
+2. [ ] Programs and courses: a program with a size (Overview, Working, Deep), ordered courses that are ordinary topics, and course gates that work like module gates (sticky). Includes deleting the Closures test topic once a real program replaces it
+3. [ ] Drafted outlines and the research agent: Claude drafts a course outline marked beyond-source; for each course the library is checked first, then a research agent proposes new sources (origin research, status proposed) for owner approval
+4. [ ] Coverage check: planned outline concepts compared with the concepts the map found, with gaps linking back to the research agent
+5. [ ] Hours-based plan: total hours from the modules, weeks at the weekly goal, and Today picking steps from the current course
+6. [ ] Shared concepts across courses: one concept and one mastery score across courses, prerequisites that span courses, no duplicate reviews
+7. [ ] Placement check: skip a course's modules by passing their assessments up front
+8. [ ] Capstones: a project per course in the code sandbox, graded with a rubric
+
 ### Milestone 5: more sources
 
 - [ ] Docs-site crawler, PDF, repo, course upload

@@ -34,6 +34,8 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/progress/`            | Pure gate rules (`rules.ts`) and concept evidence queries       |
 | `apps/web/src/server/review/`              | Pure FSRS schedule (`schedule.ts`) and item selection (`select.ts`) |
 | `apps/web/src/server/services/review*.ts` | Review queue, sessions, refresher and heatmap; enrollment at Pass |
+| `apps/web/src/server/services/library.ts`  | Source library: entries, review, starter packs, add to topic    |
+| `apps/web/data/starter-packs/`             | Starter pack JSON (suggested sources per subject)               |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
 | `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
 | `apps/web/src/lib/today-plan.ts`          | Pure Today plan (`planToday`); data from `services/today.ts`    |
@@ -100,6 +102,11 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - Review reuses saved practice questions only, never assessment items; an item answered in the last `REVIEW_REUSE_MIN_DAYS` local days is skipped. `predict_output` is graded by rule (no model call) and is not written evidence; its `expected_output` must never reach the UI (`toLearnerView` drops it).
 - Float scores: compare with `atLeast` from `progress/rules.ts` (tolerance `SCORE_EPSILON`), never `>=`, near a threshold.
 - CI sets `LOOPWISE_TIMEZONE=UTC`; tests that depend on local days must pin it (`vi.hoisted`).
+- Library URLs are canonical (`canonicalLibraryUrl`) and unique across every status; compare and store only the canonical form. Only `approved` entries reach topics, pickers and Start a topic. `sources.library_source_id` is set null if a library row is deleted, and archiving keeps it.
+- Library services never call a model or fetch pages. Adding to a topic always goes through `addUrlSource`.
+- A drizzle select inside a single-table query renders columns unqualified: a raw `sql` subquery that refers to an outer column must write it qualified (`"library_sources"."id"`), or it silently matches the inner table's column.
+- React 19 resets uncontrolled form fields after every form action, including a failed one, so `<form action>` wipes what the learner typed on a server error. Use `submitKeepingValues` (`lib/submit-keeping-values.ts`) on forms that can fail. The topic Link and Paste source forms do not yet (follow-up in ROADMAP).
+- `getTodayPlanInput` skips a topic whose reads throw (it may have been deleted mid-call) instead of failing Today; the dev database is shared, so tests must scope assertions to their own fixture ids.
 
 ## Workflows
 
@@ -109,6 +116,7 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - Change runner behaviour: edit `packages/runner`, run `pnpm --filter runner test` (real children, about 1.5 min); the README there holds the threat model and limits.
 
 - Review flow: Pass -> `enrollPassedModule` -> concepts due on their FSRS date -> `startReviewSession` (reuses saved questions) -> `submitReviewAnswer` (attempt, mastery, schedule and lapse rule in one transaction) -> `completeReviewSession`. Needs work -> `requestRefresherSet`. Starved concepts -> `requestReviewSet`. Tests: `review-service.test.ts`, `heatmap.test.ts`, `review-schedule.test.ts`, `review-select.test.ts`.
+- Source library: edit `data/starter-packs/<subject>.json` (schema in `lib/starter-pack.ts`) and register the file in `services/library.ts`; imports land as proposed. Pure helpers in `lib/library-url.ts` and `lib/subjects.ts`.
 - Review tables: `review_sessions`, `review_items` (per question, `attempt_id` set when answered); `concept_mastery` holds the FSRS state.
 
 ## Notes

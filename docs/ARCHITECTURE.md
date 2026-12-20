@@ -115,8 +115,9 @@ learner know this now", and gates modules. Review answers "when should this come
   face), IBM Plex Mono for code. Tokens sit on the shadcn variable names in
   `apps/web/src/app/globals.css`, so `components/ui/*` follows; a matching `.dark` palette exists
   but nothing toggles it yet.
-- **Navigation.** `components/app-header.tsx` has three places: Today (`/`, also `/review`),
-  Topics (`/topics`, also topic, module and source pages) and Progress (`/progress`).
+- **Navigation.** `components/app-header.tsx` has four places: Today (`/`, also `/review`),
+  Topics (`/topics`, also topic, module and source pages), Library (`/library`) and Progress
+  (`/progress`).
 - **Today.** `services/today.ts` gathers the review queue, each topic's next step and the
   needs-work concepts; `lib/today-plan.ts` (`planToday`, pure) turns them into at most three
   ordered steps with a minutes estimate: due review first, then one step forward in the most
@@ -140,6 +141,38 @@ learner know this now", and gates modules. Review answers "when should this come
   (validated as an ordinal ramp, labels at least 4.5:1); never-answered cells are hatched, due
   cells ringed and needs-work cells get an amber corner. It appears on the topic page and, per
   topic, on Progress.
+
+## Source library
+
+- **Tables.** `library_sources` has one row per canonical URL (unique index): `title`, `kind`
+  (article, youtube, pdf, inferred from the URL), `domain`, `subjects` (normalized tags, 1 to 8,
+  GIN index), `note`, `status`, `origin` (owner, starter_pack, and `research`, reserved for the
+  research agent) and `reviewed_at`. `sources.library_source_id` is a nullable link back, indexed,
+  `on delete set null`.
+- **Reference versus copy.** A library row is a reference. Adding it to a topic calls the normal
+  `addUrlSource`, so fetching, the network guard, chunking and citations are unchanged and each
+  topic keeps its own copy of the content. The library never fetches a page and never calls a
+  model; titles are entered by the owner or come from a starter pack.
+- **Review states.** `proposed` (starter pack imports), `approved` (owner adds, and anything the
+  owner approves), `rejected` (kept, so a later import or research run does not propose it
+  again) and `archived` (hidden everywhere; topic links stay). Only approved entries reach the
+  topic picker, the subject list and Start a topic. Adding an existing URL by hand approves it.
+- **Canonical URLs.** `lib/library-url.ts` lowercases the host, drops the fragment and tracking
+  parameters (`utm_*`, `ref`, `fbclid`, `gclid`), sorts the rest, removes a trailing slash except
+  on the root, and turns every YouTube form into the watch URL. The same page added twice is one
+  entry.
+- **Subjects.** `lib/subjects.ts` normalizes tags ("Web APIs" becomes `web-apis`) and
+  `subjectsMatch` ranks entries for a topic by whole-word matches in its title or goal; matching
+  entries are "suggested" in the picker.
+- **Starter packs.** Checked-in JSON in `apps/web/data/starter-packs/` (validated by
+  `lib/starter-pack.ts`, registered in `services/library.ts`). Import adds entries as proposed and
+  skips any URL already present in any state, so it is idempotent.
+- **Services and actions.** All logic is in `services/library.ts`; `actions/library.ts` is thin.
+  Start a topic checks every pick first, then creates the topic; if a source then fails to queue
+  the topic is kept (`TopicPartiallyCreatedError`) and the action still opens it.
+- **UI.** `/library` (nav item after Topics) has the filter, cards, review list, starter packs and
+  Start a topic; the topic Sources card has "Add from library" and "Save to library", and a source
+  with a link shows the badge "In your library".
 
 ## Claude API usage
 
