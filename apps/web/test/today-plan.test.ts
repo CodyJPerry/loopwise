@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dayLabel,
+  hasLearning,
   planToday,
   type PlanStartableCourse,
   type PlanTodayInput,
@@ -69,13 +70,20 @@ const course = (over: Partial<PlanStartableCourse> = {}): PlanStartableCourse =>
 const kinds = (steps: TodayStep[]) => steps.map((s) => s.kind);
 
 describe("planToday: empty and caught up", () => {
-  it("offers only Add a topic when there is nothing at all", () => {
+  it("points only to Learn when there is nothing at all", () => {
     const plan = planToday(input());
     expect(kinds(plan.steps)).toEqual(["add-topic"]);
-    expect(plan.headline).toBe("Start with a topic.");
+    expect(plan.headline).toBe("Nothing on the agenda yet.");
+    expect(plan.subline).toMatch(/in Learn, and its first steps land here\.$/);
+    expect(hasLearning(input())).toBe(false);
     expect(plan.totalMinutes).toBe(0);
     expect(plan.caughtUp).toBe(true);
-    expect(plan.steps[0]).toMatchObject({ href: "/topics", actionLabel: "Add a topic" });
+    expect(plan.steps[0]).toMatchObject({
+      title: "Nothing on the agenda yet",
+      href: "/learn",
+      actionLabel: "Add something to learn",
+      minutes: 0,
+    });
   });
 
   it("says all caught up, with the next review day, when topics exist but nothing is due", () => {
@@ -85,13 +93,14 @@ describe("planToday: empty and caught up", () => {
       }),
     );
     expect(plan.headline).toBe("All caught up.");
+    expect(hasLearning(input({ review: review({ enrolledCount: 6 }) }))).toBe(true);
     expect(plan.subline).toBe("Nothing is due. Your next review is tomorrow.");
     expect(kinds(plan.steps)).toEqual(["add-topic"]);
   });
 
   it("handles caught up with no scheduled review", () => {
     const plan = planToday(input({ review: review({ enrolledCount: 3 }) }));
-    expect(plan.subline).toBe("Nothing is due. Add a topic to keep learning.");
+    expect(plan.subline).toBe("Nothing is due. Start something new in Learn to keep going.");
   });
 });
 
@@ -99,7 +108,7 @@ describe("planToday: single sources", () => {
   it("plans review only", () => {
     const plan = planToday(input({ review: review({ dueCount: 6, estimatedMinutes: 9 }) }));
     expect(kinds(plan.steps)).toEqual(["review"]);
-    expect(plan.headline).toBe("About 9 minutes today.");
+    expect(plan.headline).toBe("About 9 minutes on the agenda.");
     expect(plan.subline).toBe("A short review keeps what you have learned from fading.");
     expect(plan.steps[0]).toMatchObject({
       title: "Review 6 concepts",
@@ -125,7 +134,7 @@ describe("planToday: single sources", () => {
   it("never shows zero minutes for a review", () => {
     const plan = planToday(input({ review: review({ dueCount: 1, estimatedMinutes: 0 }) }));
     expect(plan.steps[0]!.minutes).toBe(1);
-    expect(plan.headline).toBe("About 1 minute today.");
+    expect(plan.headline).toBe("About 1 minute on the agenda.");
   });
 
   it("plans continue only, using the topic's next step", () => {
@@ -167,7 +176,7 @@ describe("planToday: ordering and limits", () => {
     expect(kinds(all.steps)).toEqual(["review", "continue", "refresher"]);
     expect(all.steps.length).toBeLessThanOrEqual(3);
     expect(all.totalMinutes).toBe(9 + 10 + 5);
-    expect(all.headline).toBe("About 24 minutes today.");
+    expect(all.headline).toBe("About 24 minutes on the agenda.");
     expect(all.subline).toBe(
       "Review first while it is cheap, then one step forward in Closures, then a refresher.",
     );
@@ -257,7 +266,7 @@ describe("planToday: cooling down", () => {
       input({ review: review({ dueCount: 3, estimatedMinutes: 5 }), topics: [cooling] }),
     );
     expect(kinds(plan.steps)).toEqual(["review", "continue"]);
-    expect(plan.headline).toBe("About 5 minutes today.");
+    expect(plan.headline).toBe("About 5 minutes on the agenda.");
     expect(plan.steps[1]!.href).toBeNull();
   });
 
@@ -302,7 +311,7 @@ describe("planToday: a retake whose time is stale or missing", () => {
       href: "/topics/t1/modules/m1#section-3",
       actionLabel: "See what is left",
     });
-    expect(plan.headline).toBe("About 10 minutes today.");
+    expect(plan.headline).toBe("About 10 minutes on the agenda.");
     expect(plan.caughtUp).toBe(false);
   });
 
@@ -353,7 +362,7 @@ describe("planToday: topics with no current module", () => {
       href: "/topics/t9",
       actionLabel: "Open topic",
     });
-    expect(plan.headline).toBe(`About ${minutes} minutes today.`);
+    expect(plan.headline).toBe(`About ${minutes} minutes on the agenda.`);
     expect(plan.caughtUp).toBe(false);
   });
 
@@ -429,7 +438,7 @@ describe("planToday: a lesson to read", () => {
       actionLabel: "Read lesson",
     });
     expect(plan.totalMinutes).toBe(8);
-    expect(plan.headline).toBe("About 8 minutes today.");
+    expect(plan.headline).toBe("About 8 minutes on the agenda.");
   });
 
   it("falls back to a one minute look at the module when no lesson can be opened", () => {
@@ -480,7 +489,7 @@ describe("planToday: start a course", () => {
       },
     ]);
     expect(plan.totalMinutes).toBe(5);
-    expect(plan.headline).toBe("About 5 minutes today.");
+    expect(plan.headline).toBe("About 5 minutes on the agenda.");
     expect(plan.subline).toBe("Your next course is ready to start.");
     expect(plan.caughtUp).toBe(false);
   });

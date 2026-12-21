@@ -9,8 +9,8 @@ export default function SourceNotFound() {
       <p className="text-lg text-muted-foreground">
         That source does not exist, or its topic was deleted.
       </p>
-      <Link href="/topics" className="font-semibold text-primary hover:underline">
-        Back to all topics
+      <Link href="/learn" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );

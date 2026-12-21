@@ -8,17 +8,17 @@ const course = { programId: "p1", programTitle: "JavaScript", position: 2 };
 const text = (markup: string) => markup.replace(/<[^>]+>/g, "");
 
 describe("topic crumbs", () => {
-  it("keeps Topics / {title} for a standalone topic", () => {
+  it("starts Learn / {title} for a standalone topic", () => {
     expect(topicCrumbs(topic)).toEqual([
-      { label: "Topics", href: "/topics" },
+      { label: "Learn", href: "/learn" },
       { label: "Closures", href: "/topics/t1" },
     ]);
     expect(topicCrumbs(topic, null)).toEqual(topicCrumbs(topic));
   });
 
-  it("starts from the program for a course topic", () => {
+  it("reads Learn / program / course for a course topic", () => {
     expect(topicCrumbs(topic, course)).toEqual([
-      { label: "Programs", href: "/programs" },
+      { label: "Learn", href: "/learn" },
       { label: "JavaScript", href: "/programs/p1" },
       { label: "Course 2", href: "/topics/t1" },
     ]);
@@ -30,7 +30,7 @@ describe("topic crumbs", () => {
         items: [...topicCrumbs(topic, course), { label: "Module 1 of 7" }],
       }),
     );
-    expect(text(html)).toBe("Programs/JavaScript/Course 2/Module 1 of 7");
+    expect(text(html)).toBe("Learn/JavaScript/Course 2/Module 1 of 7");
     expect(html).toContain('href="/programs/p1"');
     expect(html).toContain('href="/topics/t1"');
     expect(html).toMatch(/aria-current="page"[^>]*>Module 1 of 7</);

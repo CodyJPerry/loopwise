@@ -16,14 +16,19 @@ describe("header nav", () => {
   it("marks the section a page belongs to", () => {
     expect(activeNavHref("/")).toBe("/");
     expect(activeNavHref("/review")).toBe("/");
-    expect(activeNavHref("/topics")).toBe("/topics");
-    expect(activeNavHref("/topics/t1/modules/m1")).toBe("/topics");
-    expect(activeNavHref("/sources/s1")).toBe("/topics");
-    expect(activeNavHref("/library")).toBe("/library");
+    for (const path of [
+      "/learn",
+      "/topics/t1",
+      "/topics/t1/modules/m1",
+      "/sources/s1",
+      "/programs/new",
+      "/programs/p1",
+      "/library",
+    ]) {
+      expect(activeNavHref(path)).toBe("/learn");
+    }
     expect(activeNavHref("/progress")).toBe("/progress");
-    expect(activeNavHref("/programs")).toBe("/programs");
-    expect(activeNavHref("/programs/new")).toBe("/programs");
-    expect(activeNavHref("/programs/p1")).toBe("/programs");
+    expect(activeNavHref("/learning")).toBeUndefined();
     expect(activeNavHref("/nowhere")).toBeUndefined();
   });
 });

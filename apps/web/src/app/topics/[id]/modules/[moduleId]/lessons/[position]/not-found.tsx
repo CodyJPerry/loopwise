@@ -7,8 +7,8 @@ export default function LessonNotFound() {
       <p className="text-lg text-muted-foreground">
         That lesson does not exist in this module, or its lessons are still being written.
       </p>
-      <Link href="/topics" className="font-semibold text-primary hover:underline">
-        Back to all topics
+      <Link href="/learn" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );

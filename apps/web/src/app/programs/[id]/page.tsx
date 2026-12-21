@@ -50,11 +50,11 @@ export default async function ProgramPage({
     <div className="space-y-10">
       <header className="reveal space-y-4">
         <Link
-          href="/programs"
+          href="/learn?show=programs"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline"
         >
           <ArrowLeft aria-hidden className="size-4" />
-          Programs
+          Learn
         </Link>
         <div className="space-y-2">
           <h1 className="text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance sm:text-[3.25rem]">

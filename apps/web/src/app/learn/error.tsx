@@ -3,18 +3,18 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-export default function LibraryError({ reset }: { error: Error; reset: () => void }) {
+export default function LearnError({ reset }: { error: Error; reset: () => void }) {
   return (
     <div className="space-y-4" role="alert">
       <h1 className="text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.035em]">
-        Your library did not load
+        Learn did not load
       </h1>
       <p className="text-[1.0625rem] text-muted-foreground">
-        Something went wrong reading your library. The server log has the details.
+        Something went wrong reading what you are learning. The server log has the details.
       </p>
       <div className="flex items-center gap-4">
         <Button type="button" onClick={reset}>
-          Try again
+          Reload Learn
         </Button>
         <Link
           href="/"

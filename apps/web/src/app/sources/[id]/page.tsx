@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ExternalLink } from "lucide-react";
 import { notFound } from "next/navigation";
-import { Breadcrumbs } from "@/components/breadcrumbs";
+import { Breadcrumbs, LEARN_CRUMB } from "@/components/breadcrumbs";
 import { Placeholder } from "@/components/page-section";
 import { HashTarget } from "@/components/reader/hash-target";
 import { RichMarkdown } from "@/components/rich-markdown";
@@ -46,7 +46,7 @@ export default async function SourcePage(props: SourcePageProps) {
       <header className="reveal space-y-3">
         <Breadcrumbs
           items={[
-            { label: "Topics", href: "/topics" },
+            LEARN_CRUMB,
             { label: source.topicTitle, href: `/topics/${source.topicId}` },
             { label: "Source" },
           ]}

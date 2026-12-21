@@ -9,8 +9,8 @@ export default function AssessmentNotFound() {
       <p className="text-lg text-muted-foreground">
         That assessment does not belong to this module.
       </p>
-      <Link href="/topics" className="font-semibold text-primary hover:underline">
-        Back to your topics
+      <Link href="/learn" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );

@@ -17,10 +17,10 @@ export default function ProgramError({ reset }: { error: Error; reset: () => voi
           Try again
         </Button>
         <Link
-          href="/programs"
+          href="/learn?show=programs"
           className="text-sm font-semibold text-primary underline-offset-4 hover:underline"
         >
-          Back to programs
+          Back to Learn
         </Link>
       </div>
     </div>

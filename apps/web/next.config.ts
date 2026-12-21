@@ -16,6 +16,17 @@ const nextConfig: NextConfig = {
   transpilePackages: ["contracts", "runner", "shiki"],
   // Server-only packages that must not be bundled.
   serverExternalPackages: ["pg", "pg-boss"],
+  // Learn replaced the Programs, Topics and Library list pages. Old bookmarks land on the matching
+  // Learn view. 307 (not permanent) so no browser caches them forever. Exact paths only: detail
+  // and create pages under these prefixes keep their routes. The incoming query string is merged
+  // into the destination, so /library?subject=x&q=y keeps its filters.
+  async redirects() {
+    return [
+      { source: "/topics", destination: "/learn", permanent: false },
+      { source: "/programs", destination: "/learn?show=programs", permanent: false },
+      { source: "/library", destination: "/learn?tab=sources", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

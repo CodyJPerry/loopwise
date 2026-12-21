@@ -10,8 +10,17 @@ import { Button } from "@/components/ui/button";
 import { IDLE } from "@/lib/action-state";
 import { submitKeepingValues } from "@/lib/submit-keeping-values";
 
-/** Create a program by hand: its fields, then the ordered course titles. Redirects on success. */
-export function NewProgramForm({ subjects }: { subjects: string[] }) {
+/**
+ * Create a program by hand: its fields, then the ordered course titles. Redirects on success.
+ * `initialSubject` (from `?subject=`) prefills the subject, and the title follows it.
+ */
+export function NewProgramForm({
+  subjects,
+  initialSubject = "",
+}: {
+  subjects: string[];
+  initialSubject?: string;
+}) {
   const id = useId();
   const [state, action, pending] = useActionState(createProgramAction, IDLE);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
@@ -22,7 +31,17 @@ export function NewProgramForm({ subjects }: { subjects: string[] }) {
       className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-12"
     >
       <div className="space-y-5">
-        <ProgramFields id={id} subjects={subjects} errors={errors} follow />
+        <ProgramFields
+          id={id}
+          subjects={subjects}
+          errors={errors}
+          follow
+          defaults={
+            initialSubject
+              ? { title: "", subject: initialSubject, depth: "working", goal: null }
+              : undefined
+          }
+        />
       </div>
 
       <div className="space-y-6">
@@ -33,7 +52,7 @@ export function NewProgramForm({ subjects }: { subjects: string[] }) {
             {pending ? "Creating..." : "Create program"}
           </Button>
           <Link
-            href="/programs"
+            href="/learn?show=programs"
             className="px-2 text-sm font-semibold text-primary underline-offset-4 hover:underline"
           >
             Cancel

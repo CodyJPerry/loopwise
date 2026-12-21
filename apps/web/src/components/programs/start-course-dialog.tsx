@@ -164,7 +164,7 @@ export function StartCourseDialog({
               <p className="rounded-xl border-[1.5px] border-dashed border-locked px-4 py-4 text-sm text-muted-foreground">
                 No approved sources for {subjectName} yet.{" "}
                 <Link
-                  href={`/library?subject=${encodeURIComponent(subject)}`}
+                  href={`/learn?tab=sources&subject=${encodeURIComponent(subject)}`}
                   className="font-semibold text-primary underline-offset-4 hover:underline"
                 >
                   Add sources for {subjectName} in your library first

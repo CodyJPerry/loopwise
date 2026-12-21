@@ -18,7 +18,7 @@ import {
 import type { TopicInput } from "@/server/services/topics";
 import { textField, toActionError } from "./result";
 
-const refreshLibrary = () => revalidatePath("/library");
+const refreshLibrary = () => revalidatePath("/learn");
 const refreshTopic = (topicId: string) => revalidatePath(`/topics/${topicId}`);
 
 /** Subjects arrive as one comma or newline separated field; the service normalizes them. */
@@ -181,7 +181,7 @@ export async function startTopicFromLibraryAction(
     topicId = error.topicId;
   }
   refreshLibrary();
-  revalidatePath("/topics");
+  revalidatePath("/learn");
   revalidatePath("/");
   redirect(`/topics/${topicId}`);
 }

@@ -172,10 +172,10 @@ export function LibraryPicker({
                   Nothing left to add: every approved source is already here, or the library is
                   empty.{" "}
                   <Link
-                    href="/library"
+                    href="/learn?tab=sources"
                     className="font-semibold text-primary underline-offset-4 hover:underline"
                   >
-                    Open the library
+                    Open Sources in Learn
                   </Link>
                 </p>
               ) : (

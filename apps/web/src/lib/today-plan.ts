@@ -100,7 +100,7 @@ export type TodayStep = {
 export type TodayPlan = {
   /** "Saturday evening". */
   dayLabel: string;
-  /** "About 14 minutes today." or "All caught up." */
+  /** "About 14 minutes on the agenda." or "All caught up." */
   headline: string;
   subline: string;
   /** At most 3. */
@@ -313,13 +313,14 @@ function pendingStep(topic: PlanPendingTopic): TodayStep {
 const pickPending = (pending: PlanPendingTopic[]): PlanPendingTopic | null =>
   pending.toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())[0] ?? null;
 
+/** Adding content lives in Learn; Today only points there. The page renders this as a panel. */
 const ADD_TOPIC: TodayStep = {
   kind: "add-topic",
-  title: "Add a topic",
-  detail: "A link, an upload or pasted text becomes a concept map and a learning path.",
+  title: "Nothing on the agenda yet",
+  detail: "Add a link, a file, some pasted text or a subject in Learn, and its first steps land here.",
   minutes: 0,
-  href: "/topics",
-  actionLabel: "Add a topic",
+  href: "/learn",
+  actionLabel: "Add something to learn",
 };
 
 function subline(steps: TodayStep[], topicTitle: string | null): string {
@@ -353,6 +354,13 @@ function sublineWithoutCourse(steps: TodayStep[], topicTitle: string | null): st
 
 // ─── The plan ────────────────────────────────────────────────────────────────
 
+/**
+ * Whether the learner has anything set up at all: a topic with a module to continue, or concepts
+ * enrolled for review. Without either, Today has nothing to plan and only points to Learn.
+ */
+export const hasLearning = (input: PlanTodayInput): boolean =>
+  input.topics.length > 0 || input.review.enrolledCount > 0;
+
 export function planToday(input: PlanTodayInput): TodayPlan {
   const { now, timezone } = input;
   const day = dayLabel(now, timezone);
@@ -375,7 +383,7 @@ export function planToday(input: PlanTodayInput): TodayPlan {
     const minutes = steps.reduce((sum, s) => sum + s.minutes, 0);
     return {
       dayLabel: day,
-      headline: `About ${plural(minutes, "minute")} today.`,
+      headline: `About ${plural(minutes, "minute")} on the agenda.`,
       subline: subline(steps, forwardTitle),
       steps,
       totalMinutes: minutes,
@@ -405,12 +413,11 @@ export function planToday(input: PlanTodayInput): TodayPlan {
       caughtUp: true,
     };
   }
-  const hasLearning = input.topics.length > 0 || input.review.enrolledCount > 0;
-  if (!hasLearning) {
+  if (!hasLearning(input)) {
     return {
       dayLabel: day,
-      headline: "Start with a topic.",
-      subline: "Add something you want to learn and Loopwise builds your first path.",
+      headline: "Nothing on the agenda yet.",
+      subline: ADD_TOPIC.detail,
       steps: [ADD_TOPIC],
       totalMinutes: 0,
       caughtUp: true,
@@ -422,7 +429,7 @@ export function planToday(input: PlanTodayInput): TodayPlan {
     headline: "All caught up.",
     subline: next
       ? `Nothing is due. Your next review is ${nextReviewDay(next, now, timezone)}.`
-      : "Nothing is due. Add a topic to keep learning.",
+      : "Nothing is due. Start something new in Learn to keep going.",
     steps: [ADD_TOPIC],
     totalMinutes: 0,
     caughtUp: true,

@@ -7,8 +7,8 @@ export default function TopicNotFound() {
         This page is blank
       </h1>
       <p className="text-lg text-muted-foreground">That topic does not exist, or it was deleted.</p>
-      <Link href="/topics" className="font-semibold text-primary hover:underline">
-        Back to all topics
+      <Link href="/learn" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );

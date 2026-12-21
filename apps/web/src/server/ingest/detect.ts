@@ -9,6 +9,11 @@ const YOUTUBE_HOSTS = new Set([
   "www.youtube-nocookie.com",
 ]);
 
+/** True for the YouTube hostnames that serve videos and playlists (not youtu.be short links). */
+export function isYouTubeHost(hostname: string): boolean {
+  return YOUTUBE_HOSTS.has(hostname.toLowerCase());
+}
+
 /** The 11-character video id for watch, youtu.be, shorts, embed and live URLs, else null. */
 export function parseYouTubeVideoId(rawUrl: string): string | null {
   let url: URL;

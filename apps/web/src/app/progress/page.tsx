@@ -51,7 +51,7 @@ export default async function ProgressPage() {
           <Placeholder>
             No topics yet.{" "}
             <Link
-              href="/topics"
+              href="/learn"
               className="font-semibold text-primary underline-offset-4 hover:underline"
             >
               Add one

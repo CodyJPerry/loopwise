@@ -31,9 +31,8 @@ function toProgramError(error: unknown): ActionState {
 }
 
 function refreshPrograms(programId?: string) {
-  revalidatePath("/programs");
+  revalidatePath("/learn");
   revalidatePath("/");
-  revalidatePath("/topics");
   if (programId) revalidatePath(`/programs/${programId}`);
 }
 
@@ -152,5 +151,5 @@ export async function deleteProgramAction(
     return toActionError(error);
   }
   refreshPrograms();
-  redirect("/programs");
+  redirect("/learn?show=programs");
 }

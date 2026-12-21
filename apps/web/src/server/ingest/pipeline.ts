@@ -1,11 +1,13 @@
 // The ingest pipeline: pending -> fetching -> chunking -> ready, or needs_transcript / failed.
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { validate } from "contracts";
 import { db } from "@/server/db/client";
-import { sourceChunks, sources } from "@/server/db/schema";
+import { learningTopics, sourceChunks, sources } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
+import { classifyIntake, provisionalTitle } from "@/lib/intake";
 import { detectAndStoreCodeLanguage } from "@/server/services/code-language";
+import { TITLE_MAX } from "@/server/services/topics";
 import { chunkPieces, type DraftChunk } from "../chunking/chunk";
 import { extractSource, type ExtractOptions } from "./extract";
 import { NeedsTranscriptError } from "./youtube";
@@ -14,6 +16,48 @@ const GENERIC_FAILURE =
   "Something went wrong while reading this source. Try again, or add it another way.";
 
 type SourceStatus = (typeof sources.$inferSelect)["status"];
+type SourceRow = typeof sources.$inferSelect;
+type TitleWriter = Pick<typeof db, "update">;
+
+/**
+ * The title the Learn add box gave the topic when this source started it, recomputed from the
+ * source so no column has to remember it. Null for sources the add box never creates (capture).
+ */
+function provisionalTitleFor(source: SourceRow): string | null {
+  if (source.origin === "url" && source.url) return provisionalTitle(classifyIntake(source.url));
+  if (source.origin === "upload") {
+    const name = source.meta.originalName;
+    return typeof name === "string" ? provisionalTitle({ kind: "file", filename: name }) : null;
+  }
+  if (source.origin === "paste") return source.title;
+  return null;
+}
+
+/**
+ * Replaces a provisional topic title with the title found in the source. One guarded UPDATE: it
+ * matches only while the topic still has the provisional title (the owner has not edited it) and
+ * this is its only source, so a title the owner chose, or a topic that grew a second source, is
+ * never touched.
+ */
+async function renameTopicToExtractedTitle(
+  writer: TitleWriter,
+  source: SourceRow,
+  extractedTitle: string | null | undefined,
+): Promise<void> {
+  const provisional = provisionalTitleFor(source);
+  const next = extractedTitle?.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
+  if (!provisional || !next || next === provisional) return;
+  await writer
+    .update(learningTopics)
+    .set({ title: next })
+    .where(
+      and(
+        eq(learningTopics.id, source.topicId),
+        eq(learningTopics.title, provisional),
+        sql`(select count(*) from sources s where s.topic_id = ${source.topicId}) = 1`,
+      ),
+    );
+}
 
 async function setStatus(
   sourceId: string,
@@ -80,6 +124,7 @@ export async function ingestSource(
         error: error.message,
         title: source.title ?? error.title,
       });
+      await renameQuietly(source, error.title);
       return { status: "needs_transcript", error: error.message };
     }
     return fail(sourceId, error);
@@ -109,6 +154,7 @@ export async function ingestSource(
           ingestedAt: new Date(),
         })
         .where(eq(sources.id, sourceId));
+      await renameTopicToExtractedTitle(tx, source, extraction.title);
     });
     await detectLanguageQuietly(source.topicId);
     return { status: "ready", chunkCount: rows.length };
@@ -123,6 +169,15 @@ async function detectLanguageQuietly(topicId: string): Promise<void> {
     await detectAndStoreCodeLanguage(topicId);
   } catch (error) {
     console.error(`[ingest] code language detection failed for topic ${topicId}:`, error);
+  }
+}
+
+/** Used outside a transaction (the needs-transcript path); a failed rename must not fail ingest. */
+async function renameQuietly(source: SourceRow, title: string | null | undefined): Promise<void> {
+  try {
+    await renameTopicToExtractedTitle(db, source, title);
+  } catch (error) {
+    console.error(`[ingest] could not rename topic ${source.topicId}:`, error);
   }
 }
 

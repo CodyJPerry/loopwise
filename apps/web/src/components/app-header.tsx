@@ -8,16 +8,17 @@ import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; matches: (path: string) => boolean };
 
+/** Pages that belong to Learn: the hub itself plus every topic, source and program page under it. */
+const LEARN_PATH = /^\/(learn|topics|sources|programs|library)(\/|$)/;
+
 const NAV: NavItem[] = [
   { href: "/", label: "Today", matches: (p) => p === "/" || p.startsWith("/review") },
-  { href: "/programs", label: "Programs", matches: (p) => p.startsWith("/programs") },
   {
-    href: "/topics",
-    label: "Topics",
-    matches: (p) => p.startsWith("/topics") || p.startsWith("/sources"),
+    href: "/learn",
+    label: "Learn",
+    matches: (p) => LEARN_PATH.test(p),
   },
   { href: "/progress", label: "Progress", matches: (p) => p.startsWith("/progress") },
-  { href: "/library", label: "Library", matches: (p) => p.startsWith("/library") },
 ];
 
 /** The current nav item for a path, or undefined (for example on the not-found page). */
@@ -26,7 +27,7 @@ export function activeNavHref(pathname: string): string | undefined {
 }
 
 /**
- * Wordmark plus the Today, Programs, Topics, Progress and Library pills. Renders nothing on focus routes (quiz,
+ * Wordmark plus the Today, Learn and Progress pills. Renders nothing on focus routes (quiz,
  * practice, assessment, an open review session): the runner shows its own Exit link there.
  */
 export function AppHeader({ appName }: { appName: string }) {
@@ -44,7 +45,7 @@ export function AppHeader({ appName }: { appName: string }) {
         {appName}
       </Link>
       {/*
-        Five pills fit a 390 px screen with the tighter mobile padding; narrower ones scroll.
+        Three pills fit a 390 px screen with room to spare; narrower ones scroll.
         Below sm the nav takes its own row, so the theme switch sits beside the wordmark.
       */}
       <nav

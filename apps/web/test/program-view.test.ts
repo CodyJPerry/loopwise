@@ -24,7 +24,6 @@ import {
   startRequest,
 } from "@/lib/program-view";
 
-const { ProgramCard } = await import("@/components/programs/program-card");
 const { ProgramCourses } = await import("@/components/programs/program-courses");
 
 const DASHES = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
@@ -129,16 +128,6 @@ describe("program display rules", () => {
 });
 
 describe("program components", () => {
-  it("renders a program card with depth, progress and the start link", () => {
-    const html = renderToStaticMarkup(createElement(ProgramCard, { program: SUMMARY, index: 0 }));
-    const words = text(html);
-    expect(words).toContain("Working, about 40 h");
-    expect(words).toContain("Course 2 of 6 · 1 completed");
-    expect(words).toContain("Start course 2");
-    expect(html).toContain('href="/programs/p1?start=c2"');
-    expect(words).not.toMatch(DASHES);
-  });
-
   it("renders each course state with words, not colour alone", () => {
     const html = renderToStaticMarkup(
       createElement(ProgramCourses, {

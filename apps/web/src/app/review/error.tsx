@@ -17,8 +17,8 @@ export default function ReviewError({ reset }: { error: Error; reset: () => void
         <Button type="button" onClick={reset}>
           Try again
         </Button>
-        <Link href="/topics" className="font-semibold text-primary hover:underline">
-          Back to your topics
+        <Link href="/learn" className="font-semibold text-primary hover:underline">
+          Back to Learn
         </Link>
       </div>
     </div>

@@ -28,6 +28,7 @@ export async function createTopicAction(
     return toActionError(error);
   }
   revalidatePath("/");
+  revalidatePath("/learn");
   redirect(`/topics/${topicId}`);
 }
 
@@ -42,6 +43,7 @@ export async function updateTopicAction(
     return toActionError(error);
   }
   revalidatePath("/");
+  revalidatePath("/learn");
   revalidatePath(`/topics/${topicId}`);
   return { status: "success", message: "Saved." };
 }
@@ -53,5 +55,6 @@ export async function deleteTopicAction(topicId: string): Promise<ActionState> {
     return toActionError(error);
   }
   revalidatePath("/");
+  revalidatePath("/learn");
   redirect("/");
 }

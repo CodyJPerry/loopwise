@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Breadcrumbs, type Crumb } from "@/components/breadcrumbs";
+import { Breadcrumbs, LEARN_CRUMB, type Crumb } from "@/components/breadcrumbs";
 import { StatusPill } from "@/components/coach/status-pill";
 import { Section } from "@/components/page-section";
 import { settled } from "@/lib/settled";
@@ -145,7 +145,7 @@ export default async function ReviewPage(props: ReviewPageProps) {
   const allStarved = queue.dueCount > 0 && queue.starved.length === queue.dueCount;
   const crumbs: Crumb[] = topic
     ? [
-        { label: "Topics", href: "/topics" },
+        LEARN_CRUMB,
         { label: topic.title, href: `/topics/${topic.id}` },
         { label: "Review" },
       ]

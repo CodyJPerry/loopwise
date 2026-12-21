@@ -9,8 +9,8 @@ export default function ProgramNotFound() {
       <p className="text-lg text-muted-foreground">
         That program does not exist, or it was deleted.
       </p>
-      <Link href="/programs" className="font-semibold text-primary hover:underline">
-        Back to all programs
+      <Link href="/learn?show=programs" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );

@@ -4,12 +4,12 @@ import type { SubjectCount } from "@/lib/library-view";
 import { displaySubject } from "@/lib/subjects";
 import { cn } from "@/lib/utils";
 
-function libraryHref(subject: string | null, query: string): string {
-  const params = new URLSearchParams();
+/** The Sources tab of Learn, with the subject and search kept in the URL. */
+export function libraryHref(subject: string | null, query: string): string {
+  const params = new URLSearchParams({ tab: "sources" });
   if (subject) params.set("subject", subject);
   if (query) params.set("q", query);
-  const qs = params.toString();
-  return qs ? `/library?${qs}` : "/library";
+  return `/learn?${params.toString()}`;
 }
 
 const CHIP =
@@ -32,7 +32,8 @@ export function SubjectFilter({
 }) {
   return (
     <div className="space-y-4">
-      <form action="/library" method="get" role="search" className="relative">
+      <form action="/learn" method="get" role="search" className="relative">
+        <input type="hidden" name="tab" value="sources" />
         {active ? <input type="hidden" name="subject" value={active} /> : null}
         <label htmlFor="library-q" className="sr-only">
           Search the library

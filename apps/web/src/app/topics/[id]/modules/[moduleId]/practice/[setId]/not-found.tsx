@@ -9,8 +9,8 @@ export default function PracticeSetNotFound() {
       <p className="text-lg text-muted-foreground">
         That practice set does not belong to this module, or it was removed.
       </p>
-      <Link href="/topics" className="font-semibold text-primary hover:underline">
-        Back to your topics
+      <Link href="/learn" className="font-semibold text-primary hover:underline">
+        Back to Learn
       </Link>
     </div>
   );
