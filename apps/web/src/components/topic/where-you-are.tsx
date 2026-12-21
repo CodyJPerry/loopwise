@@ -174,7 +174,7 @@ function NextCourse({ course }: { course: WhereCourse }) {
             ? `Course ${next.position}: ${next.title}`
             : `That was the last of ${course.count} courses.`}
         </h2>
-        <p className="mt-1 text-sm text-teal-ink/80">
+        <p className="mt-1 text-sm text-teal-ink/85">
           {copy ? copy.detail : "Every course in the program is behind you."}
         </p>
       </div>

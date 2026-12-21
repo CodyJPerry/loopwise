@@ -85,8 +85,8 @@ export function WeekChart({ study, tone = "panel", headingId, className }: WeekC
                 "w-full rounded-md",
                 panel
                   ? day.isToday
-                    ? "bg-[#5eead4]"
-                    : "bg-[#3e5a55]"
+                    ? "bg-ink-panel-accent"
+                    : "bg-ink-panel-track"
                   : day.isToday
                     ? "bg-primary"
                     : "bg-teal-mid",

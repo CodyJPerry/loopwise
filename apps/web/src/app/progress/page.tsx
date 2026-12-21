@@ -1,3 +1,4 @@
+import { ThemeWord } from "@/components/theme-word";
 import Link from "next/link";
 import { WeekChart } from "@/components/coach/week-chart";
 import { MasteryHeatmap } from "@/components/mastery/heatmap";
@@ -29,7 +30,8 @@ export default async function ProgressPage() {
           Progress
         </h1>
         <p className="max-w-[40rem] text-[1.0625rem] text-muted-foreground">
-          Time spent this week, and how well each concept is holding up. Darker tiles are stronger.
+          Time spent this week, and how well each concept is holding up.{" "}
+          <ThemeWord light="Darker" dark="Brighter" /> tiles are stronger.
         </p>
       </header>
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { isFocusRoute } from "@/lib/focus-route";
 import { cn } from "@/lib/utils";
 
@@ -42,10 +43,13 @@ export function AppHeader({ appName }: { appName: string }) {
       >
         {appName}
       </Link>
-      {/* Five pills fit a 390 px screen with the tighter mobile padding; narrower ones scroll. */}
+      {/*
+        Five pills fit a 390 px screen with the tighter mobile padding; narrower ones scroll.
+        Below sm the nav takes its own row, so the theme switch sits beside the wordmark.
+      */}
       <nav
         aria-label="Main"
-        className="-m-0.5 flex max-w-[calc(100%+0.25rem)] min-w-0 gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none] sm:gap-1.5"
+        className="order-last -m-0.5 flex w-full sm:order-none sm:w-auto max-w-[calc(100%+0.25rem)] min-w-0 gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none] sm:gap-1.5"
       >
         {NAV.map((item) => {
           const current = item.href === active;
@@ -66,6 +70,7 @@ export function AppHeader({ appName }: { appName: string }) {
           );
         })}
       </nav>
+      <ThemeSwitch className="ml-auto" />
     </header>
   );
 }

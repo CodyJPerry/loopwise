@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AppHeader } from "@/components/app-header";
 import { getConfig } from "@/config";
+import { THEME_SCRIPT } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 
@@ -21,7 +22,19 @@ export function generateMetadata(): Metadata {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const { appName } = getConfig();
   return (
-    <html lang="en" className={cn(sans.variable, mono.variable)}>
+    // suppressHydrationWarning covers only <html>'s own attributes: the head script adds the
+    // `dark` class and `data-theme-pref` before React hydrates.
+    <html lang="en" className={cn(sans.variable, mono.variable)} suppressHydrationWarning>
+      <head>
+        {/*
+          Must stay a plain inline script in <head>. React hoists the stylesheet link above it,
+          which is fine: the script waits for that render-blocking stylesheet, then runs before
+          first paint. next/script beforeInteractive is not used because
+          its execution does not block hydration and is queued by the Next runtime, which can
+          paint the light theme first (Next 16 guide: preventing flash before hydration).
+        */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex flex-col">
         <a
           href="#main"

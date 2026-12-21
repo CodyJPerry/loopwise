@@ -188,7 +188,7 @@ export default async function LessonPage(props: LessonPageProps) {
         <ul className="space-y-2 [&_code]:bg-white/12 [&_code]:text-ink-panel-foreground [&_strong]:text-ink-panel-foreground">
           {lesson.clearOn.map((point) => (
             <li key={point} className="flex gap-2.5 text-[0.9375rem] leading-relaxed">
-              <Check aria-hidden className="mt-1 size-4 shrink-0 text-teal-mid" />
+              <Check aria-hidden className="mt-1 size-4 shrink-0 text-ink-panel-link" />
               <span>
                 <InlineMarkdown text={point} />
               </span>

@@ -88,7 +88,7 @@ export function DeleteProgram({
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
-        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card p-0 text-foreground shadow-[0_24px_60px_-20px_rgb(23_32_30/0.45)] backdrop:bg-foreground/40 backdrop:backdrop-blur-[2px]"
+        className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card p-0 text-foreground shadow-[0_24px_60px_-20px_rgb(23_32_30/0.45)] backdrop:bg-scrim backdrop:backdrop-blur-[2px]"
       >
         {open ? (
           <form onSubmit={submitKeepingValues(action)} className="space-y-4 p-5 sm:p-6">

@@ -101,7 +101,7 @@ export function LibraryBrowser({
               ref={opener}
               type="button"
               onClick={() => setDialogOpen(true)}
-              className="w-full bg-[#5eead4] text-[#04201c] hover:bg-[#99f6e4] focus-visible:ring-offset-ink-panel sm:w-auto"
+              className="w-full bg-ink-panel-accent text-ink-panel-accent-foreground hover:bg-ink-panel-accent-hover focus-visible:ring-offset-ink-panel sm:w-auto"
             >
               Start a topic with {count} {count === 1 ? "source" : "sources"}
             </Button>

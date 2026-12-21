@@ -1,3 +1,4 @@
+import { ThemeWord } from "@/components/theme-word";
 import { useId } from "react";
 import { Check, Clock3, RotateCcw } from "lucide-react";
 import { ageLabel, heatmapCellLabel, scoreStep } from "@/lib/review";
@@ -46,7 +47,9 @@ function Legend() {
               </span>
             ))}
           </span>
-          <span className="sr-only">Darker cells have higher scores, from 0 to 100%.</span>
+          <span className="sr-only">
+            <ThemeWord light="Darker" dark="Brighter" /> cells have higher scores, from 0 to 100%.
+          </span>
         </span>
       </li>
       <li className={item}>

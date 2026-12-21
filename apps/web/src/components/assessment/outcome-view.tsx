@@ -1,3 +1,4 @@
+import { ThemeWord } from "@/components/theme-word";
 import Link from "next/link";
 import { PrescriptionPanel, ReasonList } from "@/components/assessment/prescription-panel";
 import { StartAssessment } from "@/components/module/start-assessment";
@@ -97,7 +98,7 @@ function ConceptBreakdown({ view, rules }: Pick<OutcomeViewProps, "view" | "rule
         })}
       </ul>
       <p className="mt-3 text-xs text-muted-foreground">
-        The dark tick is the floor, {percentLabel(rules.conceptFloor)}, that every concept needs.
+        The <ThemeWord light="dark" dark="light" /> tick is the floor, {percentLabel(rules.conceptFloor)}, that every concept needs.
       </p>
     </div>
   );

@@ -5,7 +5,7 @@ type MeterProps = {
   value: number;
   /** Accessible name, for example "Lexical scoping mastery". */
   label: string;
-  /** A dark tick at this value (0 to 1), for example the mastery threshold from config. */
+  /** A tick in the foreground colour at this value (0 to 1), for example the mastery threshold from config. */
   threshold?: number;
   /** Spoken value; defaults to "53%" plus the threshold when there is one. */
   valueText?: string;
