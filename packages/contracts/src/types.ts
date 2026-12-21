@@ -91,7 +91,8 @@ export type QuizItem = {
     | "predict"
     | "apply"
     | "code_challenge"
-    | "predict_output";
+    | "predict_output"
+    | "multi_select";
   prompt: string;
   /**
    * @minItems 1
@@ -100,18 +101,20 @@ export type QuizItem = {
    */
   concepts: string[];
   /**
-   * @minItems 1
+   * Chunks the item is based on. May be empty only when beyond_source is true.
+   *
+   * @minItems 0
    */
   anchors: Anchor[];
   /**
-   * Required for multiple_choice (exactly one correct); wrong options should come from misconceptions
+   * Required for multiple_choice (exactly one correct) and multi_select (4 to 6 options, at least 2 correct and at least 1 incorrect); wrong options should come from misconceptions
    */
   options?: QuizOption[];
   answer: string;
   rubric: Rubric;
   difficulty?: number;
   /**
-   * True when the question goes beyond what the source covers
+   * True when the question goes beyond what the source covers (for example, on lesson material written from general knowledge). Only such items may have no anchors.
    */
   beyond_source?: boolean;
   code?: CodeChallenge;
@@ -369,4 +372,58 @@ export interface ExpectedQuestionType {
 export interface ReadingPointer {
   anchor: Anchor;
   why: string;
+}
+
+export interface Lessons {
+  /**
+   * @minItems 2
+   * @maxItems 6
+   */
+  lessons: Lesson[];
+}
+
+export interface Lesson {
+  title: string;
+  /**
+   * Slugs of the module concepts this lesson teaches
+   *
+   * @minItems 1
+   */
+  concept_slugs: string[];
+  /**
+   * The 'In this lesson' list: what the learner will be able to do
+   *
+   * @minItems 2
+   * @maxItems 6
+   */
+  objectives: string[];
+  estimated_minutes: number;
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  sections: LessonSection[];
+  /**
+   * The 'Be sure you're clear on' list
+   *
+   * @minItems 2
+   * @maxItems 6
+   */
+  clear_on: string[];
+}
+
+export interface LessonSection {
+  heading: string;
+  /**
+   * Markdown with fenced code blocks (always tagged with a language). Aim for 6000 characters at most.
+   */
+  body_markdown: string;
+  /**
+   * Chunk ids this section is based on. May be empty only when beyond_source is true.
+   */
+  anchors: string[];
+  /**
+   * True when the section is written from general knowledge, not from the sources
+   */
+  beyond_source: boolean;
 }

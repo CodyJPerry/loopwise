@@ -5,6 +5,7 @@ import { dereferenceFor, SCHEMA_IDS, validate, type SchemaId } from "../src/inde
 import * as f from "./fixtures";
 
 const fixtures: Record<SchemaId, () => unknown> = {
+  lessons: f.lessons,
   "concept-map": f.conceptMap,
   "learning-path": f.learningPath,
   quiz: f.quiz,

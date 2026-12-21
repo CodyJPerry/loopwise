@@ -4,6 +4,7 @@ import type {
   ConceptMap,
   GradingResult,
   LearningPath,
+  Lessons,
   Project,
   Quiz,
   StudyGuide,
@@ -330,4 +331,65 @@ export const predictItem = (
             "function make() {\n  let n = 0;\n  return () => ++n;\n}\nconst c = make();\nconsole.log(c());\nconsole.log(c());\nconsole.log(c());",
           expected_output: ["1", "2", "3"],
         },
+});
+
+/** A valid multi_select item with `optionCount` options (first half correct, at least 2 correct and 1 incorrect). */
+export const multiSelectItem = (optionCount = 5, id = "ms1"): Quiz["items"][number] => {
+  const correctCount = Math.max(2, Math.floor(optionCount / 2));
+  return {
+    id,
+    kind: "multi_select",
+    prompt: "Which keywords declare a variable? Select all that apply.",
+    concepts: ["closures"],
+    anchors: [anchor(2)],
+    options: Array.from({ length: optionCount }, (_, i) => ({
+      text: `option ${i + 1}`,
+      correct: i < correctCount,
+      ...(i >= correctCount ? { misconception: `wrong ${i + 1}` } : {}),
+    })),
+    answer: "const, let and var declare variables.",
+    rubric: { full: "all right", partial: "some right", wrong: "none right" },
+  };
+};
+
+export const lessons = (): Lessons => ({
+  lessons: [
+    {
+      title: "What a closure is",
+      concept_slugs: ["lexical-scope", "closures"],
+      objectives: ["Explain lexical scope", "Write a function that keeps state"],
+      estimated_minutes: 8,
+      sections: [
+        {
+          heading: "Scope first",
+          body_markdown:
+            "A function sees the variables where it was written.\n\n```js\nconst a = 1;\n```",
+          anchors: ["c1"],
+          beyond_source: false,
+        },
+      ],
+      clear_on: ["Scope follows where code is written", "A closure keeps its variables alive"],
+    },
+    {
+      title: "Closures and memory",
+      concept_slugs: ["memory-leaks"],
+      objectives: ["Explain how captured variables stay alive", "Spot a leak"],
+      estimated_minutes: 6,
+      sections: [
+        {
+          heading: "Garbage collection",
+          body_markdown: "Memory is freed when nothing refers to it.",
+          anchors: [],
+          beyond_source: true,
+        },
+        {
+          heading: "Captured variables",
+          body_markdown: "A closure keeps the variables it uses reachable.",
+          anchors: ["c3"],
+          beyond_source: false,
+        },
+      ],
+      clear_on: ["Reachable memory is kept", "Closures keep what they use reachable"],
+    },
+  ],
 });

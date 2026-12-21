@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lessons.schema.json",
+  "title": "Lessons",
+  "description": "Ordered, Claude-written lessons for one module. Cites the sources where they cover the material; sections written from general knowledge are flagged beyond_source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["lessons"],
+  "properties": {
+    "lessons": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": {
+        "title": "Lesson",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "concept_slugs",
+          "objectives",
+          "estimated_minutes",
+          "sections",
+          "clear_on"
+        ],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "concept_slugs": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "Slugs of the module concepts this lesson teaches"
+          },
+          "objectives": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "The 'In this lesson' list: what the learner will be able to do"
+          },
+          "estimated_minutes": { "type": "integer", "minimum": 3, "maximum": 30 },
+          "sections": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "title": "LessonSection",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["heading", "body_markdown", "anchors", "beyond_source"],
+              "properties": {
+                "heading": { "type": "string", "minLength": 1, "maxLength": 120 },
+                "body_markdown": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000,
+                  "description": "Markdown with fenced code blocks (always tagged with a language). Aim for 6000 characters at most."
+                },
+                "anchors": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Chunk ids this section is based on. May be empty only when beyond_source is true."
+                },
+                "beyond_source": {
+                  "type": "boolean",
+                  "description": "True when the section is written from general knowledge, not from the sources"
+                }
+              }
+            }
+          },
+          "clear_on": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "The 'Be sure you're clear on' list"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,15 @@
 // Layer 2 validation: rules JSON Schema cannot express. Every function returns a list of
 // human-readable error strings (empty list = OK) written so they can be pasted into a retry prompt.
 import type { CodeLanguage } from "./code-challenge";
-import type { Anchor, ConceptEdge, ConceptMap, LearningPath, Quiz, StudyGuide } from "./types";
+import type {
+  Anchor,
+  ConceptEdge,
+  ConceptMap,
+  LearningPath,
+  Lessons,
+  Quiz,
+  StudyGuide,
+} from "./types";
 
 type IdSet = ReadonlySet<string> | readonly string[];
 
@@ -207,6 +215,9 @@ export function checkLearningPath(
   return errors;
 }
 
+/** Option counts for `multi_select` (select all that apply) items. */
+export const MULTI_SELECT_OPTIONS = { min: 4, max: 6, minCorrect: 2, minIncorrect: 1 } as const;
+
 /** Concept slugs and citations resolve; ids unique; multiple choice has options with exactly one correct. */
 export function checkQuiz(quiz: Quiz, conceptSlugs: IdSet, allowedChunkIds: IdSet): string[] {
   const slugs = toSet(conceptSlugs);
@@ -223,6 +234,33 @@ export function checkQuiz(quiz: Quiz, conceptSlugs: IdSet, allowedChunkIds: IdSe
       if (!slugs.has(slug)) errors.push(`${label} references unknown concept '${slug}'`);
     }
     errors.push(...checkAnchors(label, item.anchors, allowed));
+    if (item.anchors.length === 0 && !item.beyond_source) {
+      errors.push(
+        `${label} has no citation; cite the chunk it is based on, or set beyond_source to true if it goes past the sources`,
+      );
+    }
+
+    if (item.kind === "multi_select") {
+      const options = item.options ?? [];
+      const correct = options.filter((o) => o.correct).length;
+      const incorrect = options.length - correct;
+      if (options.length < MULTI_SELECT_OPTIONS.min || options.length > MULTI_SELECT_OPTIONS.max) {
+        errors.push(
+          `${label} is multi_select and needs ${MULTI_SELECT_OPTIONS.min} to ${MULTI_SELECT_OPTIONS.max} options but has ${options.length}`,
+        );
+      } else {
+        if (correct < MULTI_SELECT_OPTIONS.minCorrect) {
+          errors.push(
+            `${label} is multi_select and needs at least ${MULTI_SELECT_OPTIONS.minCorrect} correct options but has ${correct}; use multiple_choice for a single right answer`,
+          );
+        }
+        if (incorrect < MULTI_SELECT_OPTIONS.minIncorrect) {
+          errors.push(
+            `${label} is multi_select and needs at least 1 incorrect option but all ${options.length} are correct`,
+          );
+        }
+      }
+    }
 
     if (item.kind === "multiple_choice") {
       const options = item.options ?? [];
@@ -251,7 +289,7 @@ export const ASSESSMENT_MIX = {
   minWrittenShare: 0.7,
   /** Maximum share of multiple_choice items. */
   maxMultipleChoiceShare: 0.2,
-  /** multiple_choice and predict_output together (recall and recognition, not explanation). */
+  /** multiple_choice, multi_select and predict_output together (recall and recognition, not explanation). */
   maxRecallShare: 0.3,
   /** Code challenges: required on code topics (at least `minItems`, at most `maxShare`), never otherwise. */
   codeChallenge: { minItems: 1, maxShare: 0.4 },
@@ -354,6 +392,7 @@ export function checkAssessmentCoverage(
     const mc = quiz.items.filter((i) => i.kind === "multiple_choice").length;
     const code = quiz.items.filter((i) => i.kind === "code_challenge").length;
     const predictOutput = quiz.items.filter((i) => i.kind === "predict_output").length;
+    const multiSelect = quiz.items.filter((i) => i.kind === "multi_select").length;
     if (written / total < ASSESSMENT_MIX.minWrittenShare) {
       errors.push(
         `only ${written} of ${total} items are short_answer, explain_why or code_challenge; at least ${ASSESSMENT_MIX.minWrittenShare * 100}% must be written`,
@@ -364,9 +403,10 @@ export function checkAssessmentCoverage(
         `${mc} of ${total} items are multiple_choice; at most ${ASSESSMENT_MIX.maxMultipleChoiceShare * 100}% may be`,
       );
     }
-    if ((mc + predictOutput) / total > ASSESSMENT_MIX.maxRecallShare) {
+    const recall = mc + multiSelect + predictOutput;
+    if (recall / total > ASSESSMENT_MIX.maxRecallShare) {
       errors.push(
-        `${mc + predictOutput} of ${total} items are multiple_choice or predict_output; at most ${Math.round(ASSESSMENT_MIX.maxRecallShare * 100)}% may be`,
+        `${recall} of ${total} items are multiple_choice, multi_select or predict_output; at most ${Math.round(ASSESSMENT_MIX.maxRecallShare * 100)}% may be`,
       );
     }
     if (!options.topicLanguage && predictOutput > 0) {
@@ -391,6 +431,63 @@ export function checkAssessmentCoverage(
         `${code} items are code_challenge but this topic has no code language; use other kinds`,
       );
     }
+  }
+  return errors;
+}
+
+/**
+ * Lessons for one module: every module concept is taught by at least one lesson and no lesson
+ * names a concept from outside the module, every cited chunk is allowed, a section that is not
+ * beyond_source cites at least one chunk (a beyond_source section may cite none), and lesson
+ * titles are unique (ignoring case).
+ */
+export function checkLessons(
+  lessons: Lessons,
+  moduleConceptSlugs: IdSet,
+  allowedChunkIds: IdSet,
+): string[] {
+  const module = toSet(moduleConceptSlugs);
+  const allowed = toSet(allowedChunkIds);
+  const errors: string[] = [];
+  const taught = new Set<string>();
+  const titles = new Set<string>();
+
+  for (const [i, lesson] of lessons.lessons.entries()) {
+    const label = `lesson ${i + 1} ('${lesson.title}')`;
+    const key = lesson.title.trim().toLowerCase();
+    if (titles.has(key))
+      errors.push(`${label} repeats an earlier lesson title; titles must be unique`);
+    titles.add(key);
+
+    for (const slug of lesson.concept_slugs) {
+      if (module.has(slug)) taught.add(slug);
+      else {
+        errors.push(
+          `${label} lists concept '${slug}' which is not in this module; valid slugs are ${[...module].join(", ")}`,
+        );
+      }
+    }
+
+    for (const section of lesson.sections) {
+      const where = `section '${section.heading}' of ${label}`;
+      for (const chunkId of section.anchors) {
+        if (!allowed.has(chunkId)) {
+          errors.push(
+            `${where} cites unknown chunk ${chunkId}; valid ids are ${describeValidIds(allowed)}`,
+          );
+        }
+      }
+      if (section.anchors.length === 0 && !section.beyond_source) {
+        errors.push(
+          `${where} has no citation; cite the chunk it is based on, or set beyond_source to true if it is written from general knowledge`,
+        );
+      }
+    }
+  }
+
+  const missing = [...module].filter((slug) => !taught.has(slug));
+  if (missing.length > 0) {
+    errors.push(`no lesson teaches these module concepts: ${missing.join(", ")}`);
   }
   return errors;
 }

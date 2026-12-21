@@ -11,6 +11,8 @@ export {
   checkLearningPath,
   checkQuiz,
   checkStudyGuide,
+  checkLessons,
+  MULTI_SELECT_OPTIONS,
   checkAssessmentCoverage,
   ASSESSMENT_MIX,
   type AssessmentCoverageOptions,

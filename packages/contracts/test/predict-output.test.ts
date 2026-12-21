@@ -237,7 +237,7 @@ describe("checkAssessmentCoverage with predict_output", () => {
   it("flags more than 30% multiple_choice plus predict_output", () => {
     const errors = checkAssessmentCoverage(mixed(6, 2, 2), slugs, code);
     expect(errors).toContain(
-      "4 of 10 items are multiple_choice or predict_output; at most 30% may be",
+      "4 of 10 items are multiple_choice, multi_select or predict_output; at most 30% may be",
     );
   });
 

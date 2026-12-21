@@ -30,7 +30,8 @@
               "predict",
               "apply",
               "code_challenge",
-              "predict_output"
+              "predict_output",
+              "multi_select"
             ]
           },
           "prompt": {
@@ -46,14 +47,15 @@
           },
           "anchors": {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0,
             "items": {
               "$ref": "concept-map.schema.json#/$defs/anchor"
-            }
+            },
+            "description": "Chunks the item is based on. May be empty only when beyond_source is true."
           },
           "options": {
             "type": "array",
-            "description": "Required for multiple_choice (exactly one correct); wrong options should come from misconceptions",
+            "description": "Required for multiple_choice (exactly one correct) and multi_select (4 to 6 options, at least 2 correct and at least 1 incorrect); wrong options should come from misconceptions",
             "items": {
               "title": "QuizOption",
               "type": "object",
@@ -100,7 +102,7 @@
           "beyond_source": {
             "type": "boolean",
             "default": false,
-            "description": "True when the question goes beyond what the source covers"
+            "description": "True when the question goes beyond what the source covers (for example, on lesson material written from general knowledge). Only such items may have no anchors."
           },
           "code": {
             "$ref": "#/$defs/code_challenge",
@@ -157,6 +159,26 @@
               "required": ["predict"],
               "properties": {
                 "options": false
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "multi_select"
+                }
+              },
+              "required": ["kind"]
+            },
+            "then": {
+              "required": ["options"],
+              "properties": {
+                "options": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 6
+                }
               }
             }
           }

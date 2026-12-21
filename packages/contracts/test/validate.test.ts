@@ -3,6 +3,7 @@ import { validate, type SchemaId } from "../src/index.js";
 import * as f from "./fixtures";
 
 const valid: Record<SchemaId, () => unknown> = {
+  lessons: f.lessons,
   "concept-map": f.conceptMap,
   "learning-path": f.learningPath,
   quiz: f.quiz,
@@ -71,13 +72,21 @@ describe("quiz", () => {
     );
   });
 
-  it("requires anchors (minItems 1) and rejects the old single `anchor`", () => {
+  it("requires the anchors property (empty is a semantic matter) and rejects the old single `anchor`", () => {
     const quiz = f.quiz();
-    quiz.items[0]!.anchors = [];
-    expect(errorsOf("quiz", quiz).some((e) => e.includes("/items/0/anchors"))).toBe(true);
+    delete (quiz.items[0] as unknown as Record<string, unknown>).anchors;
+    expect(errorsOf("quiz", quiz).join("\n")).toContain(
+      '/items/0: missing required property "anchors"',
+    );
     const legacy = f.quiz() as unknown as { items: Record<string, unknown>[] };
     legacy.items[0]!.anchor = { chunk_id: "c1", label: "x" };
     expect(errorsOf("quiz", legacy).join("\n")).toContain('unexpected property "anchor"');
+  });
+
+  it("accepts an empty anchors array in the schema (checkQuiz decides whether it is allowed)", () => {
+    const quiz = f.quiz();
+    quiz.items[0]!.anchors = [];
+    expect(errorsOf("quiz", quiz)).toEqual([]);
   });
 
   it("requires options when kind is multiple_choice", () => {
@@ -203,5 +212,102 @@ describe("study-guide", () => {
     const g = f.studyGuide();
     g.concepts = [];
     expect(errorsOf("study-guide", g).join("\n")).toContain("/concepts");
+  });
+});
+
+describe("quiz schema: multi_select", () => {
+  const quizOf = (...items: ReturnType<typeof f.multiSelectItem>[]) => ({ module: 1, items });
+
+  it("accepts 4 to 6 options", () => {
+    for (const n of [4, 5, 6]) {
+      const item = f.multiSelectItem(n);
+      expect(errorsOf("quiz", quizOf(item))).toEqual([]);
+    }
+  });
+
+  it("rejects 3 and 7 options and a missing options property", () => {
+    expect(errorsOf("quiz", quizOf(f.multiSelectItem(3))).join("\n")).toContain("/items/0/options");
+    expect(errorsOf("quiz", quizOf(f.multiSelectItem(7))).join("\n")).toContain("/items/0/options");
+    const item = f.multiSelectItem(4);
+    delete item.options;
+    expect(errorsOf("quiz", quizOf(item)).join("\n")).toContain(
+      'missing required property "options"',
+    );
+  });
+});
+
+describe("lessons schema", () => {
+  const withLessons = (n: number) => {
+    const set = f.lessons();
+    const base = set.lessons[0]!;
+    set.lessons = Array.from({ length: n }, (_, i) => ({ ...base, title: `Lesson ${i + 1}` }));
+    return set;
+  };
+
+  it("accepts 2 to 6 lessons and rejects 1 and 7", () => {
+    for (const n of [2, 6]) expect(errorsOf("lessons", withLessons(n))).toEqual([]);
+    for (const n of [1, 7])
+      expect(errorsOf("lessons", withLessons(n)).join("\n")).toContain("/lessons");
+  });
+
+  it("enforces 1 to 8 sections", () => {
+    const none = f.lessons();
+    none.lessons[0]!.sections = [];
+    expect(errorsOf("lessons", none).join("\n")).toContain("/lessons/0/sections");
+    const nine = f.lessons();
+    nine.lessons[0]!.sections = Array.from({ length: 9 }, () => ({
+      ...f.lessons().lessons[0]!.sections[0]!,
+    }));
+    expect(errorsOf("lessons", nine).join("\n")).toContain("/lessons/0/sections");
+    const eight = f.lessons();
+    eight.lessons[0]!.sections = nine.lessons[0]!.sections.slice(0, 8);
+    expect(errorsOf("lessons", eight)).toEqual([]);
+  });
+
+  it("enforces 2 to 6 objectives and 2 to 6 clear_on items", () => {
+    for (const field of ["objectives", "clear_on"] as const) {
+      const set = f.lessons();
+      set.lessons[0]![field] = ["one"];
+      expect(errorsOf("lessons", set).join("\n")).toContain(`/lessons/0/${field}`);
+      set.lessons[0]![field] = Array(7).fill("x");
+      expect(errorsOf("lessons", set).join("\n")).toContain(`/lessons/0/${field}`);
+      set.lessons[0]![field] = ["a", "b"];
+      expect(errorsOf("lessons", set)).toEqual([]);
+      set.lessons[0]![field] = Array(6).fill("x");
+      expect(errorsOf("lessons", set)).toEqual([]);
+    }
+  });
+
+  it("enforces estimated_minutes 3 to 30 as an integer", () => {
+    const set = f.lessons();
+    for (const [minutes, ok] of [
+      [2, false],
+      [3, true],
+      [30, true],
+      [31, false],
+      [4.5, false],
+    ] as const) {
+      set.lessons[0]!.estimated_minutes = minutes;
+      expect(errorsOf("lessons", set).length === 0, String(minutes)).toBe(ok);
+    }
+  });
+
+  it("caps body_markdown at 8000 characters and requires text", () => {
+    const set = f.lessons();
+    set.lessons[0]!.sections[0]!.body_markdown = "x".repeat(8000);
+    expect(errorsOf("lessons", set)).toEqual([]);
+    set.lessons[0]!.sections[0]!.body_markdown = "x".repeat(8001);
+    expect(errorsOf("lessons", set).join("\n")).toContain("body_markdown");
+    set.lessons[0]!.sections[0]!.body_markdown = "";
+    expect(errorsOf("lessons", set).join("\n")).toContain("body_markdown");
+  });
+
+  it("requires beyond_source and anchors on every section and rejects extra properties", () => {
+    const set = f.lessons() as unknown as { lessons: { sections: Record<string, unknown>[] }[] };
+    delete set.lessons[0]!.sections[0]!.beyond_source;
+    set.lessons[0]!.sections[0]!.extra = 1;
+    const errors = errorsOf("lessons", set).join("\n");
+    expect(errors).toContain('missing required property "beyond_source"');
+    expect(errors).toContain('unexpected property "extra"');
   });
 });
