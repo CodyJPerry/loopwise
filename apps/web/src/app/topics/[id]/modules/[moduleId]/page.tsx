@@ -8,6 +8,7 @@ import { buildLegend } from "@/components/concepts/citation-chip";
 import { ModuleNeighbours, NextStepLine } from "@/components/module/module-wayfinding";
 import { nextStepFor } from "@/components/topic/next-step-data";
 import { LiveRefresh } from "@/components/live-refresh";
+import { LessonsSection } from "@/components/lesson/lessons-section";
 import { AssessmentSection } from "@/components/module/assessment-section";
 import { ModuleStateBadge } from "@/components/module/module-state";
 import { MorePractice } from "@/components/module/more-practice";
@@ -34,6 +35,7 @@ import { getLearningPath } from "@/server/services/generation";
 import { listPracticeSets } from "@/server/services/practice-sets";
 import { listSources } from "@/server/services/sources";
 import { getTopicStatus } from "@/server/services/status";
+import { getLessons } from "@/server/services/lessons";
 import { getModuleRefresher } from "@/server/services/review";
 import { getStudyGuide } from "@/server/services/study-guides";
 import { getTopic } from "@/server/services/topics";
@@ -86,6 +88,23 @@ function ModuleHeader({
         <p className="max-w-prose text-base text-muted-foreground">{module.goal}</p>
       </div>
     </header>
+  );
+}
+
+/** A section closed by the reading gate: the gate's reason and the way to the Lessons list. */
+function ReadingLocked({ gate, title }: { gate: { reasons: string[] }; title: string }) {
+  return (
+    <LockedCard
+      title={title}
+      reason={
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span>{gate.reasons[0] ?? "Read the lessons first."}</span>
+          <a href="#lessons" className="font-semibold text-primary hover:underline">
+            Go to the lessons
+          </a>
+        </span>
+      }
+    />
   );
 }
 
@@ -191,6 +210,13 @@ export default async function ModulePage(props: ModulePageProps) {
     progress.state === "mastered" ? Promise.resolve(null) : nextStepFor(progress),
     settled(getModuleRefresher(moduleId), "refresher"),
   ]);
+  // Kept out of the Promise.all above so this section stays a self-contained insertion.
+  const lessonsState = await settled(getLessons(moduleId), "lessons");
+  // The reading gate: while lessons are unread the quiz, practice and assessment refuse to start,
+  // so their sections say why instead of offering buttons that would fail. Mastered modules are
+  // exempt (the service reports the gate open). If the lessons read failed, nothing is gated here;
+  // the services still refuse on their own.
+  const readingGate = lessonsState && !lessonsState.gate.open ? lessonsState.gate : null;
   const position = path?.modules.findIndex((m) => m.id === moduleId) ?? -1;
   const nextModule = position >= 0 ? path?.modules[position + 1] : undefined;
   const rules = getConfig().mastery;
@@ -202,8 +228,11 @@ export default async function ModulePage(props: ModulePageProps) {
   const lang = topicCodeLang(topic);
   const moduleHref = `/topics/${topic.id}/modules/${moduleId}`;
   // "Start with the study guide" points at this page; on this page, jump to the guide itself.
+  // A read step with no lesson to open points at the Lessons list instead.
   const pageStep =
-    step && step.href === moduleHref ? { ...step, href: `${moduleHref}#study-guide` } : step;
+    step && step.href === moduleHref
+      ? { ...step, href: `${moduleHref}#${step.kind === "read" ? "lessons" : "study-guide"}` }
+      : step;
   const guide = guideState?.status === "ready" ? guideState.guide : null;
 
   return (
@@ -214,6 +243,8 @@ export default async function ModulePage(props: ModulePageProps) {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:gap-12">
         <div className="min-w-0 space-y-6">
+          <LessonsSection state={lessonsState} topicId={topic.id} moduleId={moduleId} />
+
           {refresher && refresher.concepts.length > 0 ? (
             <RefresherBlock
               refresher={refresher}
@@ -249,7 +280,7 @@ export default async function ModulePage(props: ModulePageProps) {
             topicId={topic.id}
             needsWork={refresher?.concepts.length ?? 0}
           >
-            {notReady.length > 0 ? (
+            {notReady.length > 0 && !readingGate ? (
               <MorePractice
                 topicId={topic.id}
                 moduleId={moduleId}
@@ -261,39 +292,53 @@ export default async function ModulePage(props: ModulePageProps) {
           </NextStepLine>
 
           <Section plain number={2} anchor="section-2" title="Practice">
-            <div className="space-y-4">
-              <p className="max-w-prose text-sm text-muted-foreground">
-                Practise from memory. A concept is ready when its score reaches{" "}
-                {rules.scoreThreshold.toFixed(2)}
-                {rules.requireWritten ? ", you have written at least one answer" : ""}, and you have
-                answered on {rules.minDays} different days.
-              </p>
-              {initialQuiz ? (
-                <div className="flex flex-wrap items-center gap-3 rounded-[0.875rem] border border-border bg-card px-4 py-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[0.9375rem] font-semibold">First quiz</span>
-                    <span className="block text-[0.8125rem] text-muted-foreground">
-                      The module&apos;s opening questions
+            {readingGate ? (
+              <ReadingLocked
+                gate={readingGate}
+                title="The quiz and practice open once the lessons are read"
+              />
+            ) : (
+              <div className="space-y-4">
+                <p className="max-w-prose text-sm text-muted-foreground">
+                  Practise from memory. A concept is ready when its score reaches{" "}
+                  {rules.scoreThreshold.toFixed(2)}
+                  {rules.requireWritten ? ", you have written at least one answer" : ""}, and you
+                  have answered on {rules.minDays} different days.
+                </p>
+                {initialQuiz ? (
+                  <div className="flex flex-wrap items-center gap-3 rounded-[0.875rem] border border-border bg-card px-4 py-3">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.9375rem] font-semibold">First quiz</span>
+                      <span className="block text-[0.8125rem] text-muted-foreground">
+                        The module&apos;s opening questions
+                      </span>
                     </span>
-                  </span>
-                  <StartQuiz
-                    topicId={topic.id}
-                    moduleId={moduleId}
-                    quizStatus={initialQuiz.quizStatus}
-                    itemCount={initialQuiz.itemCount}
-                  />
-                </div>
-              ) : null}
-              {sets === null ? (
-                <SectionError what="practice sets" />
-              ) : (
-                <PracticeSetList topicId={topic.id} moduleId={moduleId} sets={sets} />
-              )}
-            </div>
+                    <StartQuiz
+                      topicId={topic.id}
+                      moduleId={moduleId}
+                      quizStatus={initialQuiz.quizStatus}
+                      itemCount={initialQuiz.itemCount}
+                    />
+                  </div>
+                ) : null}
+                {sets === null ? (
+                  <SectionError what="practice sets" />
+                ) : (
+                  <PracticeSetList topicId={topic.id} moduleId={moduleId} sets={sets} />
+                )}
+              </div>
+            )}
           </Section>
 
           <Section plain number={3} anchor="section-3" title="Assessment">
-            <AssessmentSection progress={progress} notYet={notYet} />
+            {readingGate ? (
+              <ReadingLocked
+                gate={readingGate}
+                title="The assessment opens once the lessons are read"
+              />
+            ) : (
+              <AssessmentSection progress={progress} notYet={notYet} />
+            )}
           </Section>
 
           <Section number={4} anchor="study-guide" title="Study guide">

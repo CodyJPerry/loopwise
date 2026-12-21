@@ -12,6 +12,7 @@ import type { QuestionItem } from "@/lib/quiz";
 
 const HINT: Record<QuestionItem["kind"], string> = {
   multiple_choice: "Choose one answer.",
+  multi_select: "Select all that apply.",
   short_answer: "Answer in a sentence or two, from memory.",
   explain_why: "Explain the reasoning, not just the result.",
   predict: "Say what happens, then why.",
@@ -20,9 +21,27 @@ const HINT: Record<QuestionItem["kind"], string> = {
   predict_output: "Type exactly what the program prints, one line per printed line.",
 };
 
+/** multi_select drafts are the ticked option indexes, sorted, joined with commas ("0,2"). */
+export function parsePicks(draft: string): number[] {
+  if (draft.trim() === "") return [];
+  return [...new Set(draft.split(",").map(Number))]
+    .filter((n) => Number.isInteger(n) && n >= 0)
+    .toSorted((a, b) => a - b);
+}
+
+/** Ticks or unticks one option in a multi_select draft. */
+export function togglePick(draft: string, index: number): string {
+  const picks = parsePicks(draft);
+  const next = picks.includes(index) ? picks.filter((p) => p !== index) : [...picks, index];
+  return next.toSorted((a, b) => a - b).join(",");
+}
+
 type QuestionFormProps = {
   item: QuestionItem;
-  /** Written answer text, or the chosen option index as a string. Owned by the parent. */
+  /**
+   * Written answer text, the chosen option index as a string, or for select-all the ticked
+   * indexes joined with commas. Owned by the parent.
+   */
   draft: string;
   onDraftChange: (draft: string) => void;
   onSubmit: (response: AttemptResponse) => void;
@@ -56,22 +75,34 @@ export function QuestionForm({
   const textRef = useRef<HTMLTextAreaElement>(null);
   const firstOptionRef = useRef<HTMLInputElement>(null);
   const isChoice = item.kind === "multiple_choice";
+  const isMulti = item.kind === "multi_select";
+  /** Either option list: number keys pick (or tick) and the first option takes focus. */
+  const hasOptions = isChoice || isMulti;
   const predict = item.kind === "predict_output" ? item.predict : undefined;
   /** Graded by rule, instantly: no "Claude is reading" wait. */
-  const instant = isChoice || predict !== undefined;
+  const instant = hasOptions || predict !== undefined;
+  const picks = isMulti ? parsePicks(draft) : [];
   const trimmed = draft.trim();
   const tooLong = draft.length > ANSWER_MAX;
-  const canSubmit = !pending && (isChoice ? draft !== "" : trimmed.length > 0 && !tooLong);
+  const canSubmit =
+    !pending &&
+    (isMulti ? picks.length > 0 : isChoice ? draft !== "" : trimmed.length > 0 && !tooLong);
 
   useEffect(() => {
-    (isChoice ? firstOptionRef.current : textRef.current)?.focus({ preventScroll: true });
-  }, [item.activityId, isChoice]);
+    (hasOptions ? firstOptionRef.current : textRef.current)?.focus({ preventScroll: true });
+  }, [item.activityId, hasOptions]);
 
   function submit() {
     if (!canSubmit) return;
     // predict_output sends the raw text: leading spaces on the first line are part of the output.
     onSubmit(
-      isChoice ? { optionIndex: Number(draft) } : predict ? { output: draft } : { text: trimmed },
+      isMulti
+        ? { optionIndexes: picks }
+        : isChoice
+          ? { optionIndex: Number(draft) }
+          : predict
+            ? { output: draft }
+            : { text: trimmed },
     );
   }
 
@@ -82,11 +113,11 @@ export function QuestionForm({
       submit();
       return;
     }
-    if (isChoice && /^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey) {
+    if (hasOptions && /^[1-9]$/.test(event.key) && !event.metaKey && !event.ctrlKey) {
       const index = Number(event.key) - 1;
       if (item.options?.some((o) => o.index === index)) {
         event.preventDefault();
-        onDraftChange(String(index));
+        onDraftChange(isMulti ? togglePick(draft, index) : String(index));
       }
     }
   }
@@ -132,6 +163,59 @@ export function QuestionForm({
               </span>
             </label>
           ))}
+        </fieldset>
+      ) : isMulti ? (
+        <fieldset disabled={pending} className="space-y-2" aria-describedby={`${id}-picked`}>
+          <legend className="mb-2 text-sm font-semibold">{HINT.multi_select}</legend>
+          {item.options?.map((option, i) => {
+            const ticked = picks.includes(option.index);
+            return (
+              <label
+                key={option.index}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-[0.875rem] border border-border bg-card px-4 py-3.5 text-[0.9375rem] transition-colors motion-reduce:transition-none",
+                  "hover:border-primary/50 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+                  // From state, not :has(:checked): keyboard toggles must restyle every card at once.
+                  ticked && "border-[1.5px] border-primary bg-teal-soft",
+                )}
+              >
+                <input
+                  ref={i === 0 ? firstOptionRef : undefined}
+                  type="checkbox"
+                  name={`${id}-option`}
+                  value={option.index}
+                  checked={ticked}
+                  onChange={() => onDraftChange(togglePick(draft, option.index))}
+                  className="sr-only"
+                />
+                {/* A square box, so it reads as "tick any" rather than "choose one". */}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[0.3rem] border-[1.5px] text-[0.75rem] font-bold leading-none",
+                    ticked
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-locked bg-card",
+                  )}
+                >
+                  {ticked ? "✓" : ""}
+                </span>
+                <span className="kbd mt-0.5 shrink-0">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  {item.rich.options?.[i] ? (
+                    <RichTextView value={item.rich.options[i]} inline />
+                  ) : (
+                    option.text
+                  )}
+                </span>
+              </label>
+            );
+          })}
+          <p id={`${id}-picked`} aria-live="polite" className="text-xs text-muted-foreground">
+            {picks.length === 0
+              ? "Nothing ticked yet. More than one can be right."
+              : `${picks.length} ticked.`}
+          </p>
         </fieldset>
       ) : predict ? (
         <PredictAnswer
@@ -190,10 +274,10 @@ export function QuestionForm({
         </Button>
         <span className="text-[0.8125rem] text-muted-foreground">
           <span className="kbd">{isMac ? "⌘" : "Ctrl"}</span> <span className="kbd">Enter</span>
-          {isChoice ? (
+          {hasOptions ? (
             <>
               {" "}
-              or pick with <span className="kbd">1</span> to{" "}
+              or {isMulti ? "tick" : "pick"} with <span className="kbd">1</span> to{" "}
               <span className="kbd">{item.options?.length ?? 4}</span>
             </>
           ) : null}
@@ -212,7 +296,7 @@ export function QuestionForm({
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
-          {isChoice ? null : " Your answer is still here."}
+          {hasOptions ? null : " Your answer is still here."}
         </p>
       ) : null}
     </form>

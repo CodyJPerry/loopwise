@@ -84,6 +84,89 @@ function ChoiceReveal({ item, result }: { item: QuestionItem; result: RichAttemp
   );
 }
 
+/**
+ * A graded select-all answer: every option with what the learner did and what was right, said in
+ * words as well as marks, so nothing depends on colour.
+ */
+function MultiSelectReveal({ item, result }: { item: QuestionItem; result: RichAttemptResult }) {
+  const details = result.multiSelect;
+  if (!details) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm">
+        <span className="font-bold">
+          {details.correctPicks} of {details.correctCount} right options ticked
+        </span>
+        {details.wrongPicks > 0 ? (
+          <span className="text-muted-foreground">
+            , {details.wrongPicks} wrong {details.wrongPicks === 1 ? "tick" : "ticks"} taken off
+          </span>
+        ) : null}
+      </p>
+      <ul className="space-y-1.5">
+        {details.options.map((option) => {
+          const position = item.options?.findIndex((o) => o.index === option.index) ?? -1;
+          const rich = position >= 0 ? item.rich.options?.[position] : undefined;
+          const mark = option.picked
+            ? option.correct
+              ? { icon: "✓", text: "Ticked, correct", tone: "right" as const }
+              : { icon: "✗", text: "Ticked, not correct", tone: "wrong" as const }
+            : option.correct
+              ? { icon: "○", text: "Missed, this one is correct", tone: "missed" as const }
+              : { icon: "", text: "Left out, correctly", tone: "none" as const };
+          return (
+            <li
+              key={option.index}
+              className={cn(
+                "flex items-start gap-3 rounded-[0.875rem] border px-4 py-2.5 text-[0.9375rem]",
+                mark.tone === "right" && "border-[1.5px] border-primary bg-teal-soft",
+                mark.tone === "wrong" &&
+                  "border-[1.5px] border-status-action/50 bg-status-action/5",
+                mark.tone === "missed" && "border-[1.5px] border-dashed border-primary",
+                mark.tone === "none" && "border-transparent text-muted-foreground",
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "w-4 shrink-0 font-bold",
+                  mark.tone === "wrong" ? "text-status-action" : "text-primary",
+                )}
+              >
+                {mark.icon}
+              </span>
+              <span className="min-w-0 flex-1">
+                {rich ? <RichTextView value={rich} inline /> : option.text}
+                <span
+                  className={cn(
+                    "ml-2 text-xs font-semibold",
+                    mark.tone === "none" ? "opacity-70" : "opacity-85",
+                  )}
+                >
+                  {mark.text}
+                </span>
+                {option.misconception ? (
+                  <span className="mt-1.5 block text-sm text-muted-foreground">
+                    <span className="font-semibold text-foreground">Why it is tempting: </span>
+                    {option.misconception.statement}
+                    {option.misconception.correction ? (
+                      <>
+                        {" "}
+                        <span className="font-semibold text-foreground">In fact: </span>
+                        {option.misconception.correction}
+                      </>
+                    ) : null}
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const label = "text-[0.8125rem] font-bold";
 
 /** A graded code challenge: how the hidden tests went and how the score was put together. */
@@ -152,6 +235,8 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
   const band = scoreBand(result.score);
   const names = new Map(item.conceptNames.map((c) => [c.slug, c.name]));
   const isChoice = item.kind === "multiple_choice";
+  /** Either option kind: the explanation stays folded, since the marks already say what was right. */
+  const hasOptions = isChoice || item.kind === "multi_select";
   const misconception = result.reveal.misconceptionForChosen;
 
   return (
@@ -205,6 +290,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
       ) : null}
 
       {isChoice ? <ChoiceReveal item={item} result={result} /> : null}
+      {item.kind === "multi_select" ? <MultiSelectReveal item={item} result={result} /> : null}
 
       {misconception ? (
         <div className="border-l-2 border-teal-soft pl-4">
@@ -226,7 +312,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
 
       {/* predict_output: the grader already puts the explanation in the feedback above. */}
       {result.predict ? null : (
-        <details className="group" open={!isChoice && result.score < PASSING_SCORE}>
+        <details className="group" open={!hasOptions && result.score < PASSING_SCORE}>
           <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:text-primary-hover [&::-webkit-details-marker]:hidden">
             <span
               aria-hidden
@@ -234,7 +320,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
             >
               ›
             </span>
-            {isChoice
+            {hasOptions
               ? "The explanation"
               : result.rich.solution
                 ? "A reference solution"

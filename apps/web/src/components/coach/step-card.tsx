@@ -7,7 +7,8 @@ export type StepEmphasis = "primary" | "secondary" | "later";
 type StepCardProps = {
   /** 1-based position in the ordered list; shown in the disc. */
   index: number;
-  title: string;
+  /** Plain text or inline nodes (model-written titles go through InlineMarkdown). */
+  title: React.ReactNode;
   detail?: React.ReactNode;
   /**
    * primary: the first thing to do (solid disc, solid button). secondary: next after it (soft

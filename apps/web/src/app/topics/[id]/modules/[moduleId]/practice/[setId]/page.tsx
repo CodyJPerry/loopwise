@@ -5,7 +5,7 @@ import { topicTrail } from "@/components/topic/topic-trail";
 import { ExitBar, FOCUS_COLUMN, WaitingCard } from "@/components/quiz/focus";
 import { cn } from "@/lib/utils";
 import { LiveRefresh } from "@/components/live-refresh";
-import { LockedNotice, isLockedError } from "@/components/module/locked-notice";
+import { LockedNotice, isLockedError, readingGateReason } from "@/components/module/locked-notice";
 import { QuizRunner } from "@/components/quiz/quiz-runner";
 import { challengeRules } from "@/lib/challenge-rules";
 import { ServiceError } from "@/server/errors";
@@ -18,7 +18,10 @@ export const dynamic = "force-dynamic";
 
 type PracticePageProps = { params: Promise<{ id: string; moduleId: string; setId: string }> };
 
-type Loaded = { kind: "set"; view: PracticeSetView } | { kind: "locked"; message: string };
+type Loaded =
+  | { kind: "set"; view: PracticeSetView }
+  | { kind: "locked"; message: string }
+  | { kind: "reading"; message: string };
 
 const REASON_LABEL = {
   targeted: "Targeted practice",
@@ -36,6 +39,8 @@ async function loadSet(topicId: string, moduleId: string, setId: string): Promis
   } catch (error) {
     if (error instanceof ServiceError && error.code === "not_found") return null;
     if (isLockedError(error)) return { kind: "locked", message: error.message };
+    const reading = await readingGateReason(error, moduleId);
+    if (reading) return { kind: "reading", message: reading };
     throw error;
   }
 }
@@ -52,12 +57,14 @@ export default async function PracticeSetPage(props: PracticePageProps) {
   const [topic, loaded] = await Promise.all([getTopic(id), loadSet(id, moduleId, setId)]);
   if (!topic || !loaded) notFound();
   const moduleHref = `/topics/${topic.id}/modules/${moduleId}`;
-  if (loaded.kind === "locked") {
+  if (loaded.kind !== "set") {
+    const reading = loaded.kind === "reading";
     return (
       <LockedNotice
         message={loaded.message}
         moduleHref={moduleHref}
-        crumbs={[...(await topicTrail(topic)), { label: "Locked module" }]}
+        crumbs={[...(await topicTrail(topic)), { label: reading ? "Practice" : "Locked module" }]}
+        reading={reading}
       />
     );
   }

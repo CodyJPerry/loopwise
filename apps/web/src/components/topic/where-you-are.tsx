@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { InlineMarkdown } from "@/components/lesson/lesson-body";
+import { stepStatusText } from "@/components/module/module-wayfinding";
 import { dueHeadline, reviewHref } from "@/lib/review";
 import type { CourseState } from "@/lib/course-state";
 import type { NextStep } from "@/lib/next-step";
@@ -275,7 +277,7 @@ export function WhereYouAre({
       title={module.title}
       detail={
         <p aria-live="polite">
-          {state.step.status}.
+          <InlineMarkdown text={stepStatusText(state.step)} links={false} />
           {offModulePage ? (
             <>
               {" "}

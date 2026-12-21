@@ -334,7 +334,12 @@ export function AssessmentRunner({
                   <p className="border-l-2 border-teal-soft pl-4 whitespace-pre-wrap text-muted-foreground">
                     {"text" in kept
                       ? kept.text
-                      : (item.options?.find((o) => o.index === kept.optionIndex)?.text ?? "")}
+                      : "optionIndexes" in kept
+                        ? (item.options ?? [])
+                            .filter((o) => kept.optionIndexes.includes(o.index))
+                            .map((o) => o.text)
+                            .join("; ")
+                        : (item.options?.find((o) => o.index === kept.optionIndex)?.text ?? "")}
                   </p>
                 )}
               </div>

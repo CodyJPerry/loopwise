@@ -1,5 +1,6 @@
 import { StepCard, type StepEmphasis } from "@/components/coach/step-card";
 import { WeekChart } from "@/components/coach/week-chart";
+import { InlineMarkdown } from "@/components/lesson/lesson-body";
 import { SectionError } from "@/components/page-section";
 import { StartReview } from "@/components/review/start-review";
 import { TopicGlance } from "@/components/topics/topic-index";
@@ -59,7 +60,7 @@ export default async function TodayPage() {
                   <StepCard
                     key={`${step.kind}-${i}`}
                     index={i + 1}
-                    title={step.title}
+                    title={<InlineMarkdown text={step.title} links={false} />}
                     detail={step.detail}
                     emphasis={e}
                     actionSlot={slot}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Lock, RotateCcw } from "lucide-react";
+import { InlineMarkdown } from "@/components/lesson/lesson-body";
 import { buttonVariants } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import type { NextStep } from "@/lib/next-step";
@@ -8,6 +9,15 @@ import type { LearningPathView } from "@/server/services/generation";
 type PathModule = LearningPathView["modules"][number];
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * The step's status as a sentence. A lesson to read adds its estimate, so "Read lesson" says how
+ * long it takes: "Lesson 2 of 4: Terminal vs Node. About 8 minutes."
+ */
+export function stepStatusText(step: Pick<NextStep, "status" | "lesson">): string {
+  const minutes = step.lesson?.minutes;
+  return minutes ? `${step.status}. About ${plural(minutes, "minute")}.` : `${step.status}.`;
+}
 const textLink = "font-semibold text-primary hover:text-primary-hover hover:underline";
 
 /**
@@ -96,7 +106,7 @@ function NextStepBody({
       </Link>
       {children}
       <p aria-live="polite" className="w-full text-sm text-muted-foreground">
-        {step.status}.
+        <InlineMarkdown text={stepStatusText(step)} links={false} />
       </p>
     </div>
   );
