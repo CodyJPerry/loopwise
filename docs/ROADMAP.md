@@ -114,13 +114,25 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Today: "Watch next" for active companions, and ready sections as "Start Section n"; Learn: kind Companion with "N of M watched"
 - [ ] Next: one-click transcript import. The extension opens each lesson in a background tab and reads it with the Readability reader it already has (no probe), filling the reserved transcript columns and enriching sections not yet started
 - [ ] Then: other course sites, YouTube playlists and PDF chapters as companions
-- [ ] Then: auto-drafted programs (learning programs, milestone 3)
+- [x] Then: auto-drafted programs (learning programs, milestone 3, milestone 4g)
+
+### Milestone 4g: auto-drafted programs (2026-12-21)
+
+- [x] New program is a wizard: subject and depth, a three-question intake (skippable), then Draft my program; Edit by hand keeps the old form. The Learn add box's Program shape opens the intake
+- [x] Research call (the only CLI call with tools, `WebSearch` and `WebFetch`): curricula and references, plus sources proposed into the library (origin research), link-checked, never re-proposing rejected pages
+- [x] Draft call: an outcome goal with done-when checks, the rationale, courses with objectives, hours, prerequisites and why-here, and a final capstone, checked against the depth's size rules
+- [x] Draft review page: edit everything, reorder, add and remove courses, redraft one course, approve or reject proposed sources inline, warnings that never block, Create program
+- [x] Drafted programs keep goal checks and per-course objectives, hours and planned sources; starting a course preselects its approved planned sources
+- [x] Plan check after a completed course: at most 3 changes to unstarted courses with reasons naming weak concepts; Accept all through `updatePlannedCourses`, Dismiss, one per course
+- [x] Today steps for a ready draft and a ready plan check; Learn's Being built lists drafts
+- [ ] Next: one-click transcript import for companions (above)
+- [ ] Then: the coverage check (learning programs, milestone 4), using the stored course objectives
 
 ### Learning programs (eight milestones, decided 2026-12-19)
 
 1. [x] Source library
 2. [x] Programs and courses: a program with a size (Overview, Working, Deep), ordered courses that are ordinary topics, and course gates that work like module gates (sticky). The Closures test topic was deleted
-3. [ ] Drafted outlines and the research agent: Claude drafts a course outline marked beyond-source; for each course the library is checked first, then a research agent proposes new sources (origin research, status proposed) for owner approval
+3. [x] Drafted outlines and the research agent (milestone 4g, as auto-drafted programs): Claude drafts a course outline marked beyond-source; for each course the library is checked first, then a research agent proposes new sources (origin research, status proposed) for owner approval
 4. [ ] Coverage check: planned outline concepts compared with the concepts the map found, with gaps linking back to the research agent
 5. [ ] Hours-based plan: total hours from the modules, weeks at the weekly goal, and Today picking steps from the current course
 6. [ ] Shared concepts across courses: one concept and one mastery score across courses, prerequisites that span courses, no duplicate reviews

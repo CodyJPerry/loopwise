@@ -504,3 +504,20 @@ when the score is under 0.7 (`schemas/grading-result.schema.json`).
 ## Outline note (companion/outline-note-v1)
 
 A companion section starts from the course's public outline (lesson titles and short descriptions), not from the lessons themselves. When any ready source of a topic is a companion outline (`sources.meta.companion.kind = "outline"`), `generateValidated` appends the text of `prompts/companion/outline-note-v1.md` to the stage's USER message and `+companion/outline-note-v1` to the logged prompt version. The system prompt and the `--json-schema` are untouched, so the prompt cache stays valid across stages. The note tells the model that the source is only an outline, that concepts may go beyond it with `beyond_source: true`, and that it must still cite the lesson chunk each concept comes from. It applies to every stage including the assessment and practice sets.
+
+## Auto-drafted programs (program-system/v1, program-research/v1, program-draft/v1, course-redraft/v1, program-replan/v1)
+
+Five prompts under `prompts/`, each with its own schema in `schemas/` (the topic envelope schema is untouched, so topic generation keeps its prompt cache). They share one system prompt, `program-system/v1`, so the research and draft calls of a run read the same cached prefix.
+
+| Call                  | Prompt                | Schema                         | Tools                        |
+| --------------------- | --------------------- | ------------------------------ | ---------------------------- |
+| Research              | `program-research/v1` | `program-research.schema.json` | `WebSearch`, `WebFetch` only |
+| Draft                 | `program-draft/v1`    | `program-draft.schema.json`    | none                         |
+| Redraft one course    | `course-redraft/v1`   | `course-redraft.schema.json`   | none                         |
+| Replan after a course | `program-replan/v1`   | `program-replan.schema.json`   | none                         |
+
+Tool policy: the research call alone gets web tools, passed as `--tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch` with a timeout of `CLAUDE_RESEARCH_TIMEOUT_MS`. Every other call keeps `--tools ""`. Only `server/drafting/calls.ts` may set `tools`, and `test/cli-tools.test.ts` fails if anything else does. Research results are untrusted: the app canonicalizes and dedupes the urls, skips pages the owner rejected or archived, link checks the rest, and inserts survivors as `proposed` library rows (origin `research`); the model never decides what becomes `approved`.
+
+Learner text (the three intake answers, a redraft instruction) is cleaned of angle brackets and placed inside a `<learner>` block that the system prompt says is data, not instructions.
+
+Every answer is checked by `checkProgramDraft` (and the course and replan variants) in `packages/contracts/src/program-draft.ts` and retried once with the error list. Edits by the owner use `analyzeProgramDraft`: errors block saving, warnings (hours band, course count, capstone, objective verbs) never do.

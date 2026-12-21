@@ -42,6 +42,14 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/lib/lesson-markdown.ts`      | Server markdown renderer for lessons (no raw HTML)              |
 | `apps/web/src/components/lesson/`          | Lesson body, Lessons section, mark-read button                  |
 | `apps/web/src/app/topics/[id]/modules/[moduleId]/lessons/[position]/` | Lesson page (not a focus route)     |
+| `apps/web/src/server/services/program-drafts.ts` | Drafts: create, run (research, link check, draft), edit, redraft, accept |
+| `apps/web/src/server/services/program-replans.ts` | Plan checks: request, run (read-only mastery summary), accept, dismiss |
+| `apps/web/src/server/drafting/`            | The four drafting calls (`calls.ts`, the only place that passes CLI tools) and prompt blocks |
+| `packages/contracts/src/program-draft.ts`  | Draft, redraft and replan semantic checks; `analyzeProgramDraft` for owner edits |
+| `apps/web/src/lib/program-draft.ts`, `lib/objective-verbs.ts` | Intake limits, draft statuses, `weeksEstimate`; the objective verb list |
+| `apps/web/src/lib/plan-check.ts`           | Pure `decidePlanCheck`: what the program page's Plan check panel shows |
+| `apps/web/src/components/programs/draft-*.tsx`, `draft-edit.ts`, `replan-card.tsx` | Wizard, draft review (pure prerequisite renumbering), plan check card |
+| `apps/web/src/app/programs/drafts/[id]/`   | Draft progress and review page                                  |
 | `apps/web/src/lib/course-state.ts`         | Pure course gate (`decideCourseState`), depths, `topicDepthFor` |
 | `apps/web/data/starter-packs/`             | Starter pack JSON (suggested sources per subject)               |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
@@ -98,7 +106,7 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 
 **Required for full functionality:** `DATABASE_URL`, `LOOPWISE_CAPTURE_TOKEN` (from `pnpm setup`), a logged-in `claude` CLI.
 
-**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000), `STUDY_WEEKLY_GOAL_HOURS` (3), `STUDY_GAP_MINUTES` (10), `STUDY_LEAD_IN_MINUTES` (2).
+**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `CLAUDE_RESEARCH_TIMEOUT_MS` (900000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000), `STUDY_WEEKLY_GOAL_HOURS` (3), `STUDY_GAP_MINUTES` (10), `STUDY_LEAD_IN_MINUTES` (2).
 
 ## Common Gotchas
 
@@ -155,6 +163,14 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - `apps/web/test/fixtures/private/` is gitignored (the real master.dev page). Never commit it, and never copy its titles or descriptions into tracked files, tests or messages; assert counts and structure only. No test or check may request master.dev.
 - Companion fixtures: parsing and import tests need adapter-matched URLs (`createCompanionProgram` refuses lesson links off the course's origin and path). Seeded DB fixtures for UI checks should avoid real hosts where possible: after creating one through the service, point its `program_lessons.url` at a reserved host such as `https://lessons.invalid/...`, because a Watch link on Today and the program page opens the stored URL as it is (a seeded master.dev link 404s for the owner).
 - Today's `watch-lesson` steps come after the other steps and outside their three-step cap (at most 2, one per active companion program); count "at most 3" without them in tests.
+
+- Drafted programs: the research call is the only CLI call with tools (`--tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch`); everything else sends `--tools ""`. Only `server/drafting/calls.ts` may pass `tools`, and `test/cli-tools.test.ts` enforces it. Draft, research, redraft and replan schemas are separate from the topic envelope; do not merge them into it.
+- Every draft, redraft and plan-check call is owner-pressed (Draft my program, Try again, Redraft this course, Check the plan). Never add an automatic trigger, and never press them in a browser check: seed `program_drafts` and `program_replans` rows directly with status `ready` and hand-written JSON.
+- Research sources are only ever inserted as `proposed` with origin `research`, after canonicalizing, skipping rejected or archived urls, and a guarded link check. Never auto-approve them; only approved sources reach a topic.
+- `updatePlannedCourses` keeps `objectives`, `hours`, `why_here` and `planned_source_ids` on kept course ids when those fields are not passed; Edit courses relies on that. Replans apply only through it, and `acceptReplan` refuses when a named course has started or gone since the check.
+- The worker's startup sweep fails draft rows left `researching` or `drafting` and replan rows left `running` ("Interrupted; try again"), never re-queueing them. A seeded in-flight fixture turns `failed` after every worker restart; re-seed it if you need that state.
+- `BuildingItem` drafts carry `kind: "draft"`, `draftId` and an href to `/programs/drafts/<id>`, and no `topicId`. Build links and React keys from `href`, never `topicId`.
+- `program_replans` has one non-failed check per completed course (unique index); a failed one can be requested again. `listReadyReplans` (Today) skips checks with no changes; the program page's `listReplans` returns them.
 
 ## Workflows
 

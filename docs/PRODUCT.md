@@ -76,6 +76,39 @@ outline, with no login and no Claude call:
 Only the public outline is stored, locally; the videos stay on the course site. Importing lesson
 transcripts (one click, through the extension) is a later milestone.
 
+## Auto-drafted programs
+
+A program used to need the owner to invent its goal and type every course. Now Claude drafts it:
+
+- **Start.** Name a subject in Learn and pick the Program shape, or open New program. Choose a
+  depth (Overview, Working, Deep), then answer three optional questions: what you already know,
+  why you are learning it (job, project, curiosity, other) and hours per week. "Research current
+  curricula first" is on by default. **Draft my program** starts the work; Edit by hand keeps the
+  old form.
+- **Research** (optional, the slower step): Claude searches the web for official docs, syllabi
+  and well-known curricula, and suggests learning sources. Suggested sources land in the library
+  as **proposed**; nothing is studied from them until the owner approves them.
+- **The draft**: an outcome goal with 2 to 5 "done when" checks, why the courses are in this
+  order (with references), and ordered courses, each with a goal, 2 to 4 objectives that start
+  with an action verb, hours, the earlier courses it builds on and why it sits there, ending in a
+  capstone. The plan reads "about W weeks at H h a week" from the intake.
+- **Review and edit.** Everything is editable: reorder, remove or add courses, change the goal
+  and checks, approve or reject suggested sources inline. **Redraft this course** replaces one
+  course, with an optional instruction. Going over the depth's hour budget, or dropping the
+  capstone, shows a warning and never blocks. **Create program** makes the program; starting a
+  course preselects its planned sources that are approved.
+- **Plan check.** After a course of a drafted program is completed, the program page offers
+  **Check the plan against how this went**. Claude reads the course's mastery (weak concepts, Not
+  Yet results) and suggests at most 3 changes to the courses not started yet, each with a reason
+  that names the weak concepts, or says no changes are needed. **Accept all** applies them;
+  **Dismiss** records the decision. One check per completed course.
+- **Where it shows.** Learn's Being built strip lists drafts while they run and when ready. Today
+  suggests reviewing a ready draft and a plan check with changes, after starting a course and
+  before watching a lesson.
+
+Every Claude call here starts from an owner press: Draft my program, Try again, Redraft this
+course and Check the plan. Nothing runs on its own.
+
 ## Out of scope (for now)
 
 - Multi-user, sharing, social features

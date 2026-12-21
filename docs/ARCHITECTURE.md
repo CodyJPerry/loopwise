@@ -296,7 +296,8 @@ learner know this now", and gates modules. Review answers "when should this come
   `?subject=` from the Learn add box) and `/programs/[id]` (courses, start with a library picker,
   edit planned courses, settings) keep their routes. Topic pages show their course context
   (`getCourseContextForTopic`). Action ids travel as hidden form fields.
-- **Depth hours** (10, 40, 100) are labels only until the hours-based plan milestone.
+- **Depth hours** (10, 40, 100) are labels for hand-made programs; a drafted program uses them as
+  its hour budget (plus or minus 30%), and its courses carry their own `hours`.
 
 ## Learn hub and intake
 
@@ -376,6 +377,79 @@ learner know this now", and gates modules. Review answers "when should this come
   section's lessons with a Watch link, a Watched toggle and "Mark section watched", and hides the
   planned-course editor. Learn lists companions with the kind "Companion" and "N of M watched";
   a companion section's topic breadcrumb reads "Learn / program / Section n".
+
+## Auto-drafted programs
+
+- **Tables (migration 0010, additive).** `program_drafts`: normalized `subject`, `depth`,
+  `intake` jsonb (`knows`, `purpose`, `purposeNote`, `hoursPerWeek`), `research_enabled`, `status`
+  (`draft_status`: queued, researching, drafting, ready, failed, accepted, discarded), `research`
+  and `draft` jsonb (the validated draft, then the owner's saved edits), `redrafts` jsonb (courses
+  being redrafted or failed), `error`, `prompt_versions`, `accepted_program_id` (set null on
+  delete). `program_replans`: `program_id` and `after_course_id` (both cascade), `status`
+  (`replan_status`: queued, running, ready, failed, accepted, dismissed), `proposal` jsonb,
+  `error`, `decided_at`, with a unique index on `after_course_id` where status is not failed (one
+  check per completed course). `program_courses` gains `objectives` jsonb, `hours`, `why_here` and
+  `planned_source_ids uuid[]`; `programs` gains `goal_checks` jsonb and `drafted_from` (set null on
+  delete).
+- **Shapes.** Four schemas, separate from the topic envelope (its byte-identical `--json-schema`
+  keeps topic generation cached): `program-research`, `program-draft`, `course-redraft`,
+  `program-replan`. Semantic checks live in `packages/contracts/src/program-draft.ts`:
+  `checkProgramDraft`, `checkCourseRedraft`, `checkProgramReplan` for model output (course count
+  and hour band by depth, one capstone and it is last, backward prerequisites, unique titles,
+  verb-first objectives from `lib/objective-verbs.ts`, library ids and research urls only from
+  what was supplied, replans touching only unstarted courses), and `analyzeProgramDraft` for owner
+  edits, which splits errors (block saving) from warnings (never block).
+- **Calls.** `server/drafting/calls.ts` builds and runs the four calls through `validatedCall`
+  (Ajv, semantic checks, one retry with the errors); `server/drafting/prompts.ts` builds the
+  prompt blocks. All four share `prompts/program-system/v1.md` and use `CLAUDE_MODEL_GENERATION`.
+  Intake answers and redraft instructions are stripped of angle brackets and wrapped in a
+  `<learner>` data block.
+- **Tool policy.** `buildCliArgs` sends `--tools ""` for every call except research, which sends
+  `--tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch` (checked against `claude --help`,
+  CLI 2.1.354) and uses `CLAUDE_RESEARCH_TIMEOUT_MS` (900000). `RESEARCH_TOOLS` is the whole
+  allow-list; `test/cli-tools.test.ts` proves the default args are unchanged and that only
+  `calls.ts` passes tools.
+- **Jobs.** Queues `draft-program { draftId }`, `redraft-course { draftId, index, instruction? }`
+  and `replan-program { replanId }`. Only transient CLI errors retry; validation failures fail at
+  once. The startup sweep (`sweepOrphanedDraftJobs`) cancels their active jobs and fails rows
+  left in researching, drafting or running with "Interrupted; try again"; they are never
+  re-queued, because each call is owner-pressed.
+- **Draft service** (`services/program-drafts.ts`). `createDraft` refuses a third active draft
+  (`MAX_ACTIVE_DRAFTS` 2). `runDraft`: research (if enabled), then each source url canonicalized,
+  dropped if invalid, rejected or archived, link-checked with one guarded `fetchHtml` (10 s, at
+  most 20, 3 at a time), and survivors inserted with `addLibrarySourceDetailed({ origin:
+  "research", status: "proposed" })`, reusing existing canonical urls; then the draft call with
+  the approved library for the subject (at most 40) and existing program titles. `getDraft`,
+  `saveDraftEdits`, `redraftCourse` (replaces one course, keeps the rest), `retryDraft`,
+  `acceptDraft` (creates the program through the shared insert with `goal`, `goal_checks`,
+  `drafted_from` and per course `objectives`, `hours`, `why_here` and `planned_source_ids`,
+  proposed ones included) and `discardDraft`. Library services still never call a model or fetch.
+- **Starting a drafted course.** The picker preselects the planned sources that are approved now
+  and says "Approve in Sources to use" for the rest; only approved sources reach a topic.
+- **Replan service** (`services/program-replans.ts`). `requestReplan` only for a completed course
+  of a drafted, non-companion program with an unstarted course after it. `runReplan` builds a
+  read-only mastery summary of the completed courses (each concept's score, needs-work flag,
+  assessment attempts and Not Yet count; weak means below `WEAK_SCORE` 0.7 or needs work) plus the
+  planned tail and the depth budget, then calls and validates. `acceptReplan` re-resolves every
+  change against the program as it is now, refuses with "The program changed since this check;
+  run it again." if a named course has started or is gone, and applies the new tail through
+  `updatePlannedCourses` in one transaction. `dismissReplan` records the decision. Mastery is
+  never written.
+- **Hand edits keep drafted fields.** `updatePlannedCourses` updates `objectives`, `hours`,
+  `why_here` and `planned_source_ids` only when given; Edit courses sends titles and goals, so a
+  kept course keeps them and a hand-added one gets none.
+- **Reads for the UI.** `getLearnHub().building` includes drafts that are queued, researching,
+  drafting, ready or failed (`kind: "draft"`, `draftId`, href `/programs/drafts/<id>`, no
+  `topicId`). `getTodayPlanInput` adds ready `drafts` and ready `replans` with at least one change;
+  `planToday` turns the first of each into `review-draft` and `review-replan` steps after
+  start-course and before watch-lesson, inside the three-step cap. The program page decides its
+  Plan check panel with the pure `decidePlanCheck` (`lib/plan-check.ts`).
+- **UI.** `/programs/new` is a wizard (`?step=1` subject and depth, `?step=2` the intake,
+  `?mode=manual` the old `ManualProgramForm`); the Learn add box's Program shape opens step 2.
+  `/programs/drafts/[id]` shows the stage while running (refreshing every 5 s) and the review when
+  ready (`components/programs/draft-*.tsx`; the pure `draft-edit.ts` renumbers prerequisites on
+  every move, removal and addition). The program page shows the done-when checks, each course's
+  objectives and hours, and `components/programs/replan-card.tsx`.
 
 ## Lessons and the reading gate
 
