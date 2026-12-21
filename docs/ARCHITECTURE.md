@@ -121,15 +121,22 @@ learner know this now", and gates modules. Review answers "when should this come
   face), IBM Plex Mono for code. Tokens sit on the shadcn variable names in
   `apps/web/src/app/globals.css`, so `components/ui/*` follows; a matching `.dark` palette is
   switched by the theme (see Theme and code surfaces below).
-- **Navigation.** `components/app-header.tsx` has five places: Today (`/`, also `/review`),
-  Programs (`/programs`), Topics (`/topics`, also topic, module and source pages), Progress
-  (`/progress`) and Library (`/library`), then the theme switch at the right. Below 640 px the
-  nav takes its own row and the switch sits beside the wordmark.
+- **Navigation.** `components/app-header.tsx` has three places: Today (`/`, also `/review`),
+  Learn (`/learn`, plus every `/topics/...`, `/sources/...` and `/programs/...` page) and
+  Progress (`/progress`), then the theme switch at the right. Below 640 px the nav takes its own
+  row and the switch sits beside the wordmark. Breadcrumbs under Learn start from
+  `LEARN_CRUMB` ("Learn / topic", or "Learn / program / Course n" for a course topic).
 - **Today.** `services/today.ts` gathers the review queue, each topic's next step and the
   needs-work concepts; `lib/today-plan.ts` (`planToday`, pure) turns them into at most three
   ordered steps with a minutes estimate: due review first, then one step forward in the most
-  recently active topic, then one refresher. The page renders them as `StepCard`s (one button
-  each; a step with nothing to press yet is a dashed "later" card).
+  recently active topic, then one refresher, then a startable course. Today is the agenda only;
+  adding content happens in Learn. `app/page.tsx` renders the first step with a button as a
+  large "Next up" card (`components/today/agenda.tsx`; a due review starts in one press), the rest
+  as a compact "Then" queue of `StepCard`s (a step with nothing to press yet is a dashed "later"
+  card), and an aside with the week chart and "In motion" (the first three `getLearnHub()` items
+  with a mastered meter). The planner's `add-topic` step is never a numbered step: with nothing set
+  up (`hasLearning` false) the page shows only a "Nothing on the agenda yet" panel linking to
+  `/learn`; when everything is done it shows the caught-up message with a quiet link to Learn.
 - **Study time.** There is no timer. `lib/study-time.ts` estimates minutes from answer timestamps:
   answers closer than `STUDY_GAP_MINUTES` (10) are one sitting and the gaps count in full, each
   sitting adds `STUDY_LEAD_IN_MINUTES` (2), and a longer gap counts for nothing.
@@ -242,8 +249,9 @@ learner know this now", and gates modules. Review answers "when should this come
 - **Services and actions.** All logic is in `services/library.ts`; `actions/library.ts` is thin.
   Start a topic checks every pick first, then creates the topic; if a source then fails to queue
   the topic is kept (`TopicPartiallyCreatedError`) and the action still opens it.
-- **UI.** `/library` (nav item after Topics) has the filter, cards, review list, starter packs and
-  Start a topic; the topic Sources card has "Add from library" and "Save to library", and a source
+- **UI.** The library lives in Learn's Sources tab (`/learn?tab=sources`, with `subject`, `q` and
+  `status=approved|proposed|rejected`): the filter, cards, review list, rejected list, add a
+  source, starter packs and Start a topic. The topic Sources card has "Add from library" and "Save to library", and a source
   with a link shows the badge "In your library".
 
 ## Programs and courses
@@ -279,10 +287,44 @@ learner know this now", and gates modules. Review answers "when should this come
   `listTopicProgress()` call (no per-course reads). `getProgramsForToday()` gives Today the
   startable courses and each course topic's program label from one read; Today shows a
   "Start Course n: title" step after review, continue and refresher.
-- **UI.** `/programs` (list), `/programs/new`, `/programs/[id]` (courses, start with a library
-  picker, edit planned courses, settings). Topic pages show their course context
+- **UI.** Programs are listed in Learn (`/learn?show=programs`); `/programs/new` (prefilled by
+  `?subject=` from the Learn add box) and `/programs/[id]` (courses, start with a library picker,
+  edit planned courses, settings) keep their routes. Topic pages show their course context
   (`getCourseContextForTopic`). Action ids travel as hidden form fields.
 - **Depth hours** (10, 40, 100) are labels only until the hours-based plan milestone.
+
+## Learn hub and intake
+
+- **One place for content.** `/learn` replaces the Programs, Topics and Library list pages, which
+  are deleted. `next.config.ts` redirects the exact paths `/topics` to `/learn`, `/programs` to
+  `/learn?show=programs` and `/library` to `/learn?tab=sources` with 307 (not permanent), and the
+  query string passes through, so old bookmarks keep their filters. Detail and create pages
+  (`/topics/[id]/...`, `/sources/[id]`, `/programs/[id]`, `/programs/new`) are unchanged.
+- **Page.** `app/learn/page.tsx` reads `tab=learning|sources`, `show=all|programs|topics` and the
+  Sources params from the URL; tabs and filters are links, so refresh and back keep the view. The
+  Learning tab lists programs and standalone topics (course topics sit under their program, never
+  as rows of their own) with a next step and a mastered meter, a "Being built" strip for sources
+  still ingesting or ready to generate, and up to four unused approved library entries as
+  suggestions. The Sources tab is the old Library page, built from the same components.
+- **Data.** `services/learn.ts` `getLearnHub({ clock, plan })` composes existing reads only
+  (programs, topics, topic progress, the Today next-step glue, the library). Today passes the plan
+  input it already read so those reads are not repeated.
+- **Add box.** `components/learn/add-box.tsx` is one labelled textarea (the `N` hotkey focuses
+  it) plus an "Add a file" button. On input it runs `classifyIntake` (`lib/intake.ts`, pure, the
+  single detector) and previews the kind, a provisional title, the shapes `shapesFor` allows (topic,
+  program, or a disabled "Coming next" course companion) and a depth. A playlist offers nothing to
+  build yet. Forms use `submitKeepingValues`, so a failed start keeps what was typed.
+- **Starting.** `services/intake.ts` turns a link, a paste or an upload into a new topic plus its
+  source in one call (`startTopicFromLink`, `startTopicFromPaste`, `startTopicFromUpload`; a
+  failed source add deletes the new topic, so no empty topic is left) and a subject into a quick
+  topic (`startTopicFromSubject`). Thin callers: `actions/intake.ts` and the multipart route
+  `POST /api/learn/upload`. The program shape is only a link to `/programs/new?subject=`. Nothing
+  here calls a model; generation still waits for Generate.
+- **Provisional title.** A topic started from the add box gets `provisionalTitle(kind)`. After
+  ingestion (`ingest/pipeline.ts`), one guarded UPDATE renames it to the extracted title, only
+  while the topic still has the provisional title and this is its only source. The provisional
+  title is recomputed from the source, so no column stores it. The needs-transcript path renames
+  too, from the video title, outside the transaction and without failing ingest.
 
 ## Lessons and the reading gate
 

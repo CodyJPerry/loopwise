@@ -82,7 +82,7 @@ Exit: you've learned something real with it, and the schemas are stable.
 
 ### Milestone 4c: source library (learning programs, milestone 1 of 8)
 
-- [x] Library of owner-approved sources by URL, tagged with subjects (1 to 8), with a Library page in the nav
+- [x] Library of owner-approved sources by URL, tagged with subjects (1 to 8), with a Library page in the nav (now the Sources tab in Learn, 2026-12-21)
 - [x] Review states: owner adds are approved at once; starter pack imports are proposed; rejected entries stay so they are not proposed again; archived entries are hidden
 - [x] Starter pack for JavaScript (five suggested sources, imported as proposed for the owner to approve)
 - [x] "Add from library" on a topic's Sources card, "Save to library" on web sources, and Start a topic from selected library sources
@@ -94,7 +94,17 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Strict reading gate on the quiz, practice and assessment (mastered modules and review exempt), and a `read` next step on Today
 - [x] `multi_select` (select all that apply) graded by rule with partial credit, and prompts that make fact questions multiple choice
 - [ ] Follow-up: deeper lessons. A real run gave sections of 285 to 826 characters against the 600 to 2500 the prompt asks for; change the lessons prompt depth guidance only with real runs to verify
-- [ ] Next: auto-drafted programs (see learning programs, milestone 3)
+- [x] Followed by the Learn hub (milestone 4e); auto-drafted programs now come after course companion mode
+
+### Milestone 4e: Learn hub and agenda-only Today (2026-12-21)
+
+- [x] Nav is Today, Learn, Progress; `/learn` replaces the Programs, Topics and Library list pages, which redirect there (307, filters kept)
+- [x] Learn add box: paste a link, add a file, paste text or name a subject; one classifier previews only the shapes that fit, and one step starts a topic (or opens New program prefilled with the subject)
+- [x] Learning tab (programs with their courses, standalone topics, next steps, mastered share, Being built, suggestions) and a Sources tab with everything the Library page did
+- [x] A topic started from the add box takes the source's extracted title after ingestion, unless the owner renamed it or added a second source
+- [x] Today is the agenda only: Next up, the Then queue, the week and In motion; with nothing set up it points to Learn
+- [ ] Next: course companion mode. A playlist, course outline or PDF becomes a program-like course with one module per video, page or chapter (playlist listing, outline capture through the extension for signed-in sites, PDF chapters from the table of contents)
+- [ ] Then: auto-drafted programs (learning programs, milestone 3)
 
 ### Learning programs (eight milestones, decided 2026-12-19)
 
