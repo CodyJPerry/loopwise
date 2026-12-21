@@ -200,7 +200,12 @@ export function AddBox({ autoFocus = false }: { autoFocus?: boolean }) {
         return startCompanionFromUrlAction(prev, formData);
       }
       if (kind.kind === "subject" && shape === "program") {
-        router.push(`/programs/new?subject=${encodeURIComponent(kind.subject)}`);
+        const params = new URLSearchParams({
+          subject: kind.subject,
+          depth: programDepth,
+          step: "2",
+        });
+        router.push(`/programs/new?${params.toString()}`);
         return IDLE;
       }
       if (kind.kind === "subject") {

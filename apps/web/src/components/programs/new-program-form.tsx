@@ -14,7 +14,7 @@ import { submitKeepingValues } from "@/lib/submit-keeping-values";
  * Create a program by hand: its fields, then the ordered course titles. Redirects on success.
  * `initialSubject` (from `?subject=`) prefills the subject, and the title follows it.
  */
-export function NewProgramForm({
+export function ManualProgramForm({
   subjects,
   initialSubject = "",
 }: {

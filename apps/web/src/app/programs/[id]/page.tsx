@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, CircleCheck, ExternalLink } from "lucide-react";
 import { Meter } from "@/components/coach/meter";
 import { SubjectChips } from "@/components/library/subject-chips";
 import { SectionError } from "@/components/page-section";
 import { getProgram, type ProgramDetail } from "@/server/services/programs";
 import { siteLabel } from "@/components/programs/site-label";
 import { ProgramCourses } from "@/components/programs/program-courses";
+import { PlanCheckPanel } from "@/components/programs/replan-card";
+import { decidePlanCheck } from "@/lib/plan-check";
+import { listReplans } from "@/server/services/program-replans";
 import { DeleteProgram, ProgramSettings } from "@/components/programs/program-settings";
 import { depthLabel } from "@/lib/program-view";
 import { settled } from "@/lib/settled";
@@ -40,16 +43,25 @@ export default async function ProgramPage({
   const { start } = await searchParams;
   const startId = (Array.isArray(start) ? start[0] : start) ?? null;
 
-  const [program, entries, subjects] = await Promise.all([
+  const [program, entries, subjects, replans] = await Promise.all([
     loadProgram(id),
     settled(listLibrary(), "library"),
     settled(listSubjects(), "library subjects"),
+    settled(listReplans(id), "plan checks"),
   ]);
   const ratio = program.courseCount === 0 ? 0 : program.completedCount / program.courseCount;
   const companion = program.companion ?? null;
   const watchedRatio =
     companion && companion.lessonCount > 0 ? companion.watchedCount / companion.lessonCount : 0;
   const unit = companion ? "sections" : "courses";
+  const goalChecks = program.goalChecks ?? [];
+  const drafted = program.drafted === true;
+  const planCheck = decidePlanCheck({
+    drafted,
+    companion: companion !== null,
+    courses: program.courses,
+    replans: replans ?? [],
+  });
 
   return (
     <div className="space-y-10">
@@ -89,6 +101,19 @@ export default async function ProgramPage({
               {program.goal}
             </p>
           ) : null}
+          {goalChecks.length > 0 ? (
+            <div className="max-w-[40rem] pt-2">
+              <h2 className="text-xs font-semibold text-ink-muted">Done when</h2>
+              <ul className="mt-1.5 space-y-1.5">
+                {goalChecks.map((check) => (
+                  <li key={check} className="flex items-start gap-2 text-[0.9375rem]">
+                    <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                    <span className="min-w-0">{check}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
         <div className="grid max-w-[40rem] gap-5 pt-1 sm:grid-cols-2">
           {companion ? (
@@ -125,6 +150,11 @@ export default async function ProgramPage({
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-12">
         <div className="min-w-0 space-y-4">
           {entries === null ? <SectionError what="library (needed to start a course)" /> : null}
+          {drafted && replans === null ? <SectionError what="plan checks" /> : null}
+          {/* Without the checks it cannot tell whether this course was already checked. */}
+          {replans === null ? null : (
+            <PlanCheckPanel programId={program.id} state={planCheck} courses={program.courses} />
+          )}
           <ProgramCourses
             programId={program.id}
             subject={program.subject}

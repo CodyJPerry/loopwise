@@ -273,6 +273,47 @@ export async function addLibrarySourceDetailed(input: {
   return { entry: await approveByOwner(raced.id), existed: true };
 }
 
+/**
+ * Records a page the research call found as a `proposed` entry with origin `research`, for the
+ * owner to approve. Never touches an existing row: the same page (canonical) keeps whatever status
+ * and origin it has, so a rejected page is not proposed again. Never fetches or calls a model;
+ * the caller has already checked the link. Returns the entry's id and whether it was new.
+ */
+export async function proposeResearchSource(input: {
+  url: string;
+  title: string;
+  subjects: string[];
+  note?: string;
+}): Promise<{ id: string; status: LibraryStatus; created: boolean } | null> {
+  const info = libraryUrlInfo(input.url);
+  if (!info) return null;
+  const title = input.title.trim().slice(0, TITLE_MAX) || info.domain;
+  const subjects = normalizeSubjects(input.subjects)
+    .map((s) => s.slice(0, SUBJECT_MAX_LENGTH))
+    .slice(0, MAX_SUBJECTS);
+  const note = input.note?.trim().slice(0, NOTE_MAX) || null;
+  const [inserted] = await db
+    .insert(librarySources)
+    .values({
+      url: info.url,
+      title,
+      kind: info.kind,
+      domain: info.domain,
+      subjects: subjects.length > 0 ? subjects : ["general"],
+      note,
+      status: "proposed",
+      origin: "research",
+    })
+    .onConflictDoNothing({ target: librarySources.url })
+    .returning({ id: librarySources.id, status: librarySources.status });
+  if (inserted) return { id: inserted.id, status: inserted.status, created: true };
+  const [existing] = await db
+    .select({ id: librarySources.id, status: librarySources.status })
+    .from(librarySources)
+    .where(eq(librarySources.url, info.url));
+  return existing ? { ...existing, created: false } : null;
+}
+
 /** `addLibrarySourceDetailed` without the flag. */
 export async function addLibrarySource(input: {
   url: string;

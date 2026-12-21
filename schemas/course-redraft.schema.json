@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "course-redraft.schema.json",
+  "title": "CourseRedraft",
+  "description": "One replacement course for a drafted program. It takes the place of the course at the same position.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["course"],
+  "properties": {
+    "course": { "$ref": "program-draft.schema.json#/$defs/course" }
+  }
+}

@@ -2,9 +2,14 @@ import type {
   CapturePayload,
   Chunk,
   ConceptMap,
+  CourseRedraft,
+  DraftCourse,
   GradingResult,
   LearningPath,
   Lessons,
+  ProgramDraft,
+  ProgramReplan,
+  ProgramResearch,
   Project,
   Quiz,
   StudyGuide,
@@ -390,6 +395,87 @@ export const lessons = (): Lessons => ({
         },
       ],
       clear_on: ["Reachable memory is kept", "Closures keep what they use reachable"],
+    },
+  ],
+});
+
+// ─── Program drafting ────────────────────────────────────────────────────────
+
+export const draftCourse = (over: Partial<DraftCourse> = {}): DraftCourse => ({
+  title: "Types basics",
+  goal: "Read and write simple type annotations.",
+  objectives: ["Explain what a type annotation does", "Write annotations for functions"],
+  hours: 8,
+  prerequisites: [],
+  kind: "core",
+  why_here: "Everything later relies on it.",
+  library_source_ids: [],
+  research_source_urls: [],
+  ...over,
+});
+
+/** A valid working-depth draft: 5 courses, 40 hours, the capstone last. */
+export const programDraft = (): ProgramDraft => ({
+  title: "Working TypeScript",
+  goal: {
+    statement: "Build and ship a typed web service in TypeScript.",
+    done_when: ["The service compiles with strict mode", "Its routes have tests"],
+  },
+  rationale: "Types first, then functions, then modules, then tooling, then a capstone.",
+  courses: [
+    draftCourse({ title: "Types basics" }),
+    draftCourse({ title: "Functions and generics", prerequisites: [1] }),
+    draftCourse({ title: "Modules and tooling", prerequisites: [1, 2] }),
+    draftCourse({ title: "Testing typed code", prerequisites: [2, 3], hours: 8 }),
+    draftCourse({
+      title: "Capstone: typed service",
+      kind: "capstone",
+      prerequisites: [3, 4],
+      objectives: ["Build a service with strict types", "Deploy it and measure its error rate"],
+    }),
+  ],
+  reference_urls: ["https://example.org/ts-curriculum"],
+});
+
+export const draftContext = {
+  depth: "working" as const,
+  libraryIds: ["lib-1", "lib-2"],
+  researchUrls: ["https://example.org/a", "https://example.org/b"],
+  curriculumUrls: ["https://example.org/ts-curriculum"],
+};
+
+export const programResearch = (): ProgramResearch => ({
+  summary: "Official docs and the standard curricula teach types, then functions, then tooling.",
+  curricula: [
+    {
+      title: "TypeScript handbook",
+      url: "https://example.org/ts-curriculum",
+      why: "Official order.",
+    },
+    { title: "University syllabus", url: "https://example.org/syllabus", why: "Adds testing." },
+  ],
+  sources: [
+    {
+      url: "https://example.org/a",
+      title: "Types explained",
+      kind: "article",
+      subjects: ["typescript"],
+      covers: "Types and annotations.",
+      level: "intro",
+    },
+  ],
+});
+
+export const courseRedraft = (): CourseRedraft => ({ course: draftCourse() });
+
+export const programReplan = (): ProgramReplan => ({
+  summary: "One extra course on generics.",
+  changes: [
+    {
+      op: "insert",
+      after_position: 1,
+      reason: "Weak on generic constraints",
+      course: draftCourse({ title: "Generics drill" }),
     },
   ],
 });

@@ -26,6 +26,44 @@ const DISC: Record<CourseView["state"], string> = {
   locked: "border-[1.5px] border-dashed border-locked bg-background text-muted-foreground",
 };
 
+/**
+ * A drafted course's objectives, hours and why it sits here. Hand-typed courses have none of
+ * these, so it renders nothing for them.
+ */
+export function CourseOutline({
+  course,
+  className,
+}: {
+  course: Pick<CourseView, "objectives" | "hours" | "whyHere">;
+  className?: string;
+}) {
+  const objectives = course.objectives ?? [];
+  const hours = course.hours ?? null;
+  if (objectives.length === 0 && hours === null && !course.whyHere) return null;
+  return (
+    <div className={cn("space-y-2", className)}>
+      {objectives.length > 0 ? (
+        <div>
+          <p className="text-xs font-semibold text-ink-muted">You will be able to</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4.5 text-sm text-foreground marker:text-primary/60">
+            {objectives.map((objective) => (
+              <li key={objective}>{objective}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {hours !== null || course.whyHere ? (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          {hours !== null ? (
+            <span className="font-mono text-xs text-ink-muted">About {hours} h</span>
+          ) : null}
+          {course.whyHere ? <span>{course.whyHere}</span> : null}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function CourseRow({
   course,
   last,
@@ -80,7 +118,12 @@ function CourseRow({
         ) : course.state === "locked" ? (
           <LockedCard
             title={`Course ${course.position}: ${course.title}`}
-            reason={course.reasons.join(" ") || "Opens when the course before it is completed."}
+            reason={
+              <>
+                <p>{course.reasons.join(" ") || "Opens when the course before it is completed."}</p>
+                <CourseOutline course={course} className="mt-3" />
+              </>
+            }
           />
         ) : (
           <div
@@ -103,6 +146,7 @@ function CourseRow({
                 {course.goal ? (
                   <p className="mt-1 text-sm text-muted-foreground">{course.goal}</p>
                 ) : null}
+                <CourseOutline course={course} className="mt-3" />
               </div>
               <StatusPill
                 status={course.state === "completed" ? "mastered" : "open"}

@@ -171,3 +171,61 @@ export async function fetchHtml(rawUrl: string, options: FetchOptions = {}): Pro
   }
   throw new ServiceError("That link redirected too many times.");
 }
+
+/**
+ * Whether a link answers with a success status, for any content type (used to drop dead research
+ * links, PDFs included). Same guards as `fetchHtml` (http(s) only, public addresses, manual
+ * redirects re-checked, timeout), but it asks for the first byte only and destroys the response
+ * as soon as the headers arrive, so no body is ever downloaded.
+ */
+export async function probeLink(
+  rawUrl: string,
+  options: { timeoutMs?: number; allowPrivateNetwork?: boolean } = {},
+): Promise<boolean> {
+  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    try {
+      if (!options.allowPrivateNetwork) assertPublicLiteral(url.hostname);
+    } catch {
+      return false;
+    }
+    const current = url;
+    const result = await new Promise<{ status: number; location?: string }>((resolve) => {
+      const transport = current.protocol === "https:" ? https : http;
+      const request = transport.request(
+        current,
+        {
+          method: "GET",
+          headers: { "user-agent": USER_AGENT, range: "bytes=0-0", accept: "*/*" },
+          lookup: options.allowPrivateNetwork ? undefined : guardedLookup,
+        },
+        (response) => {
+          const location = response.headers.location;
+          const status = response.statusCode ?? 0;
+          response.destroy();
+          resolve({ status, location });
+        },
+      );
+      request.setTimeout(timeoutMs, () => request.destroy());
+      request.on("error", () => resolve({ status: 0 }));
+      request.end();
+    });
+    if (result.status >= 300 && result.status < 400 && result.location) {
+      try {
+        url = new URL(result.location, url);
+      } catch {
+        return false;
+      }
+      continue;
+    }
+    return result.status >= 200 && result.status < 300;
+  }
+  return false;
+}

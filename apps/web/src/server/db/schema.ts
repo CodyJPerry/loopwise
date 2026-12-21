@@ -16,7 +16,10 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { ProgramDraft, ProgramReplan, ProgramResearch } from "contracts";
+import type { DraftIntake, DraftRedraft } from "@/lib/program-draft";
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -92,6 +95,24 @@ export const libraryStatusEnum = pgEnum("library_status", [
 export const libraryOriginEnum = pgEnum("library_origin", ["owner", "starter_pack", "research"]);
 export const libraryKindEnum = pgEnum("library_kind", ["article", "youtube", "pdf"]);
 
+export const draftStatusEnum = pgEnum("draft_status", [
+  "queued",
+  "researching",
+  "drafting",
+  "ready",
+  "failed",
+  "accepted",
+  "discarded",
+]);
+export const replanStatusEnum = pgEnum("replan_status", [
+  "queued",
+  "running",
+  "ready",
+  "failed",
+  "accepted",
+  "dismissed",
+]);
+
 export const programDepthEnum = pgEnum("program_depth", ["overview", "working", "deep"]);
 /** Reserved for the one-click transcript import; nothing writes anything but `pending` yet. */
 export const lessonTranscriptStatusEnum = pgEnum("lesson_transcript_status", [
@@ -142,6 +163,32 @@ export const learningTopics = pgTable(
 
 // ─── Programs and courses ─────────────────────────────────────────────────────
 
+/**
+ * A program being drafted by Claude: intake in, research and draft out, then the owner's edits.
+ * `draft` holds the validated draft and afterwards the owner's saved edits. Accepting it creates
+ * the program (`accepted_program_id`).
+ */
+export const programDrafts = pgTable("program_drafts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Normalized tag (lib/subjects.ts). */
+  subject: text("subject").notNull(),
+  depth: programDepthEnum("depth").notNull(),
+  intake: jsonb("intake").$type<DraftIntake>().notNull().default({}),
+  researchEnabled: boolean("research_enabled").notNull().default(true),
+  status: draftStatusEnum("status").notNull().default("queued"),
+  research: jsonb("research").$type<ProgramResearch>(),
+  draft: jsonb("draft").$type<ProgramDraft>(),
+  error: text("error"),
+  /** One entry per course redraft that is running or failed (cleared when it succeeds). */
+  redrafts: jsonb("redrafts").$type<DraftRedraft[]>().notNull().default([]),
+  promptVersions: jsonb("prompt_versions").$type<Record<string, unknown>>().notNull().default({}),
+  acceptedProgramId: uuid("accepted_program_id").references((): AnyPgColumn => programs.id, {
+    onDelete: "set null",
+  }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 /** A subject taught as an ordered list of gated courses. Each course becomes an ordinary topic. */
 export const programs = pgTable(
   "programs",
@@ -156,6 +203,11 @@ export const programs = pgTable(
     companionSite: text("companion_site"),
     /** Canonical course URL. A program with this set is a companion program; unique when set. */
     companionUrl: text("companion_url"),
+    /** The "done when" checks of a drafted program's goal. */
+    goalChecks: jsonb("goal_checks").$type<string[]>(),
+    draftedFrom: uuid("drafted_from").references((): AnyPgColumn => programDrafts.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -184,6 +236,15 @@ export const programCourses = pgTable(
     goal: text("goal"),
     topicId: uuid("topic_id").references(() => learningTopics.id, { onDelete: "set null" }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
+    /** Drafted courses only: what the learner can do after it (verb-first). */
+    objectives: jsonb("objectives").$type<string[]>(),
+    hours: integer("hours"),
+    whyHere: text("why_here"),
+    /** Library entries planned for this course (approved or proposed); the picker preselects the approved ones. */
+    plannedSourceIds: uuid("planned_source_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     createdAt: createdAt(),
   },
   (t) => [
@@ -193,6 +254,34 @@ export const programCourses = pgTable(
       .on(t.topicId)
       .where(sql`${t.topicId} is not null`),
     index("program_courses_program_id_idx").on(t.programId),
+  ],
+);
+
+/**
+ * One "check the plan" run after a completed course: Claude's proposed changes to the courses not
+ * yet started. One per completed course unless it failed.
+ */
+export const programReplans = pgTable(
+  "program_replans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    afterCourseId: uuid("after_course_id")
+      .notNull()
+      .references(() => programCourses.id, { onDelete: "cascade" }),
+    status: replanStatusEnum("status").notNull().default("queued"),
+    proposal: jsonb("proposal").$type<ProgramReplan>(),
+    error: text("error"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("program_replans_after_course_uq")
+      .on(t.afterCourseId)
+      .where(sql`${t.status} <> 'failed'`),
+    index("program_replans_program_id_idx").on(t.programId),
   ],
 );
 

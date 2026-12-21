@@ -26,6 +26,12 @@ export const PROMPT_VERSIONS = {
   "code-challenges": 1,
   "predict-output": 1,
   lessons: 1,
+  // Program drafting (one-off calls, not the topic envelope, so they have their own system prompt).
+  "program-system": 1,
+  "program-research": 1,
+  "program-draft": 1,
+  "course-redraft": 1,
+  "program-replan": 1,
 } as const;
 
 export type PromptStage = keyof typeof PROMPT_VERSIONS;

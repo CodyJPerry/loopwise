@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "program-research.schema.json",
+  "title": "ProgramResearch",
+  "description": "What a web research pass found for one subject: the standard curricula it consulted and candidate learning sources.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "curricula", "sources"],
+  "properties": {
+    "summary": {
+      "type": "string",
+      "maxLength": 1500,
+      "description": "What the standard curricula and official docs agree a learner should cover, in the order they usually teach it"
+    },
+    "curricula": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "items": {
+        "title": "ResearchCurriculum",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "url", "why"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 200 },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "A page you actually saw in a search result or fetched. Never invented."
+          },
+          "why": { "type": "string", "maxLength": 400, "description": "What it told you about the order or scope" }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "title": "ResearchSource",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "title", "kind", "subjects", "covers", "level"],
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "A page you actually saw in a search result or fetched. Never invented."
+          },
+          "title": { "type": "string", "maxLength": 200 },
+          "kind": { "type": "string", "enum": ["article", "youtube", "pdf"] },
+          "subjects": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": { "type": "string", "maxLength": 40 }
+          },
+          "covers": { "type": "string", "maxLength": 300, "description": "What a learner gets from it" },
+          "level": { "type": "string", "enum": ["intro", "core", "advanced"] }
+        }
+      }
+    }
+  }
+}

@@ -23,6 +23,8 @@ import {
   practiceSets,
   studyGuides,
 } from "@/server/db/schema";
+import { failInterruptedDrafts } from "@/server/services/program-drafts";
+import { failInterruptedReplans } from "@/server/services/program-replans";
 import { getBoss } from "./boss";
 import { CONCEPT_MAP_CALLS, SINGLE_STAGE_CALLS, generationJobOptions } from "./generation-jobs";
 import { QUEUES, type JobPayloads, type QueueName } from "./queues";
@@ -51,6 +53,13 @@ export interface SweepQueue {
     options: SendOptions,
   ): Promise<unknown>;
 }
+
+/** Queues that spend the owner-pressed drafting and replanning calls. Their rows are failed, not re-queued. */
+export const DRAFT_SWEPT_QUEUES = [
+  QUEUES.draftProgram,
+  QUEUES.redraftCourse,
+  QUEUES.replanProgram,
+] as const satisfies readonly QueueName[];
 
 export interface SweepResult {
   cancelledJobs: number;
@@ -154,8 +163,40 @@ export async function createBossSweepQueue(db: Db): Promise<SweepQueue> {
   };
 }
 
+/**
+ * Drafts and replans are owner-pressed, so an orphaned one is failed (the owner presses again)
+ * rather than re-queued. Kept apart from `sweepOrphanedGenerationJobs` so tests of that function
+ * never touch draft rows. Returns the number of jobs cancelled and rows failed.
+ */
+export async function sweepOrphanedDraftJobs(
+  db: Db,
+  queue: SweepQueue,
+): Promise<{ cancelledJobs: number; failedRows: number }> {
+  let cancelledJobs = 0;
+  for (const name of DRAFT_SWEPT_QUEUES) {
+    const ids = await queue.activeJobIds(name);
+    if (ids.length === 0) continue;
+    await queue.cancel(name, ids);
+    cancelledJobs += ids.length;
+  }
+  const failedRows =
+    (await failInterruptedDrafts(db, {
+      drafts: await queue.waitingKeys(QUEUES.draftProgram, "draftId"),
+      redrafts: await queue.waitingKeys(QUEUES.redraftCourse, "draftId"),
+    })) +
+    (await failInterruptedReplans(db, await queue.waitingKeys(QUEUES.replanProgram, "replanId")));
+  return { cancelledJobs, failedRows };
+}
+
 export async function runStartupSweep(db: Db): Promise<SweepResult> {
-  const result = await sweepOrphanedGenerationJobs(db, await createBossSweepQueue(db));
+  const sweepQueue = await createBossSweepQueue(db);
+  const result = await sweepOrphanedGenerationJobs(db, sweepQueue);
+  const drafts = await sweepOrphanedDraftJobs(db, sweepQueue);
+  if (drafts.cancelledJobs > 0 || drafts.failedRows > 0) {
+    console.log(
+      `[worker] sweep: cancelled ${drafts.cancelledJobs} draft job(s), failed ${drafts.failedRows} interrupted draft or plan check row(s)`,
+    );
+  }
   if (result.cancelledJobs > 0 || result.requeued.length > 0) {
     console.log(
       `[worker] sweep: cancelled ${result.cancelledJobs} orphaned job(s), re-queued ${result.requeued.length} stuck item(s)`,

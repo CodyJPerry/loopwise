@@ -29,6 +29,8 @@ const envSchema = z.object({
   CLAUDE_MODEL_GRADING: z.string().min(1).default("claude-sonnet-5-5"),
   CLAUDE_CLI_PATH: z.string().min(1).default("claude"),
   CLAUDE_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
+  // The program research call browses the web, so it gets longer than a plain generation call.
+  CLAUDE_RESEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
   GENERATION_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   LOOPWISE_PORT: z.coerce.number().int().min(1).max(65535).default(3737),
   LOOPWISE_CAPTURE_TOKEN: z.string().optional(),
@@ -99,6 +101,7 @@ export type AppConfig = {
   models: { generation: string; grading: string };
   claudeCliPath: string;
   claudeTimeoutMs: number;
+  claudeResearchTimeoutMs: number;
   generationConcurrency: number;
   port: number;
   captureToken: string | undefined;
@@ -135,6 +138,7 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     models: { generation: e.CLAUDE_MODEL_GENERATION, grading: e.CLAUDE_MODEL_GRADING },
     claudeCliPath: e.CLAUDE_CLI_PATH,
     claudeTimeoutMs: e.CLAUDE_TIMEOUT_MS,
+    claudeResearchTimeoutMs: e.CLAUDE_RESEARCH_TIMEOUT_MS,
     generationConcurrency: e.GENERATION_CONCURRENCY,
     port: e.LOOPWISE_PORT,
     captureToken: e.LOOPWISE_CAPTURE_TOKEN,

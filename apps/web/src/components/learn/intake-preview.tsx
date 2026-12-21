@@ -43,7 +43,8 @@ export const SHAPE_COPY: Record<IntakeShape, { label: string; blurb: string }> =
   },
   program: {
     label: "Full program",
-    blurb: "Opens the New program form with this subject, where you list its courses in order.",
+    blurb:
+      "Claude drafts a goal, ordered courses and a capstone for this subject, sized to the depth. You review and edit it first.",
   },
   companion: {
     label: "Course companion",
@@ -106,6 +107,30 @@ export function IntakePreview({
   const companion = shape === "companion" && buildable;
   // The companion's own sentence (the notice) already says what the shape does.
   const showBlurb = shape !== null && !(shape === "companion" && notice);
+
+  const programDepthField = (
+    <fieldset aria-describedby={`${id}-program-depth-blurb`}>
+      <legend className="mb-2 text-sm font-semibold">Depth</legend>
+      <div className="flex flex-wrap gap-2">
+        {PROGRAM_DEPTHS.map((key) => (
+          <label key={key} className={cn(PILL, "bg-card hover:border-primary/40", PILL_ON)}>
+            <input
+              type="radio"
+              name="depth"
+              value={key}
+              checked={programDepth === key}
+              onChange={() => onProgramDepth(key)}
+              className="sr-only"
+            />
+            {PROGRAM_DEPTH_COPY[key].label}
+          </label>
+        ))}
+      </div>
+      <p id={`${id}-program-depth-blurb`} className="mt-2 text-sm text-muted-foreground">
+        {PROGRAM_DEPTH_COPY[programDepth].blurb} ({depthHours(programDepth)})
+      </p>
+    </fieldset>
+  );
 
   return (
     <div className="animate-in fade-in-0 slide-in-from-top-1 space-y-5 rounded-2xl bg-muted/70 p-4 duration-200 sm:p-5">
@@ -181,29 +206,11 @@ export function IntakePreview({
               Leave it empty to use the subject the course page names.
             </p>
           </div>
-          <fieldset aria-describedby={`${id}-program-depth-blurb`}>
-            <legend className="mb-2 text-sm font-semibold">Depth</legend>
-            <div className="flex flex-wrap gap-2">
-              {PROGRAM_DEPTHS.map((key) => (
-                <label key={key} className={cn(PILL, "bg-card hover:border-primary/40", PILL_ON)}>
-                  <input
-                    type="radio"
-                    name="depth"
-                    value={key}
-                    checked={programDepth === key}
-                    onChange={() => onProgramDepth(key)}
-                    className="sr-only"
-                  />
-                  {PROGRAM_DEPTH_COPY[key].label}
-                </label>
-              ))}
-            </div>
-            <p id={`${id}-program-depth-blurb`} className="mt-2 text-sm text-muted-foreground">
-              {PROGRAM_DEPTH_COPY[programDepth].blurb} ({depthHours(programDepth)})
-            </p>
-          </fieldset>
+          {programDepthField}
         </div>
       ) : null}
+
+      {program && buildable ? programDepthField : null}
 
       {buildable && !program && !companion ? (
         <fieldset aria-describedby={`${id}-depth-blurb`}>
@@ -236,7 +243,7 @@ export function IntakePreview({
               ? "Reading the outline..."
               : "Building..."
             : program
-              ? "Continue to the program form"
+              ? "Next: three quick questions"
               : companion
                 ? "Build the companion"
                 : "Build it"}
@@ -244,6 +251,10 @@ export function IntakePreview({
         {companion ? (
           <span className="text-sm text-muted-foreground">
             Reads the public course page once. Nothing is generated until you start a section.
+          </span>
+        ) : program ? (
+          <span className="text-sm text-muted-foreground">
+            Then Claude drafts the program for you to review. Nothing is created until you say so.
           </span>
         ) : buildable && !program ? (
           <span className="text-sm text-muted-foreground">

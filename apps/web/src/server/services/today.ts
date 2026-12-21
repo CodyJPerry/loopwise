@@ -26,6 +26,8 @@ import {
 } from "@/server/db/schema";
 import { getModuleProgress } from "@/server/services/assessments";
 import { getProgramsForToday } from "@/server/services/programs";
+import { listOpenDrafts } from "@/server/services/program-drafts";
+import { listReadyReplans } from "@/server/services/program-replans";
 import { getReviewQueue } from "@/server/services/review";
 import { listTopicProgress, listTopics } from "@/server/services/topics";
 
@@ -86,7 +88,11 @@ async function programsForToday(): Promise<Awaited<ReturnType<typeof getPrograms
  * `companions` is extra to `PlanTodayInput` until lib/today-plan.ts adds
  * `companions?: PlanCompanion[]` to it; the planner ignores what it does not know.
  */
-export type TodayPlanInput = PlanTodayInput & { companions: PlanCompanion[] };
+export type TodayPlanInput = PlanTodayInput & {
+  companions: PlanCompanion[];
+  drafts: NonNullable<PlanTodayInput["drafts"]>;
+  replans: NonNullable<PlanTodayInput["replans"]>;
+};
 
 export async function getTodayPlanInput(
   options: { clock?: () => Date } = {},
@@ -169,5 +175,9 @@ export async function getTodayPlanInput(
     pending,
     startableCourses: programData.startableCourses,
     companions: programData.companions,
+    drafts: (await listOpenDrafts())
+      .filter((d) => d.status === "ready")
+      .map((d) => ({ draftId: d.id, subject: d.subject, title: d.title })),
+    replans: await listReadyReplans(),
   };
 }

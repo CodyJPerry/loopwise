@@ -2,10 +2,12 @@
 // the Today next-step glue and the library); nothing here writes or calls a model.
 import { inArray, isNotNull } from "drizzle-orm";
 import { describeTopicProgress } from "@/lib/next-step";
+import { displaySubject } from "@/lib/subjects";
 import type { PlanPendingTopic, PlanTodayInput, PlanTopic } from "@/lib/today-plan";
 import { db } from "@/server/db/client";
 import { programCourses, programs, sources } from "@/server/db/schema";
 import { listLibrary, type LibraryEntry } from "@/server/services/library";
+import { listOpenDrafts, type OpenDraft } from "@/server/services/program-drafts";
 import { listPrograms, type ProgramSummary } from "@/server/services/programs";
 import { getTodayPlanInput } from "@/server/services/today";
 import {
@@ -53,7 +55,10 @@ export type BuildingPhase = "ingesting" | "needs-attention" | "ready-to-generate
 
 /** A topic that is still being set up, shown in the "Being built" strip. */
 export type BuildingItem = {
-  topicId: string;
+  /** Set for a topic; absent for a program draft (use `draftId`). */
+  topicId?: string;
+  /** Set for a program draft; absent for a topic. */
+  draftId?: string;
   title: string;
   href: string;
   phase: BuildingPhase;
@@ -61,6 +66,8 @@ export type BuildingItem = {
   detail: string;
   /** Set when the topic is a course of a program. */
   programTitle: string | null;
+  /** "draft" for a program draft; "topic" (or absent) for a topic. */
+  kind?: "topic" | "draft";
 };
 
 export type SuggestionEntry = {
@@ -355,6 +362,24 @@ function buildingFor(
   return { ...base, phase: "ready-to-generate", detail: "Ready to generate" };
 }
 
+/** A program draft in the "Being built" strip. `topicId` carries the draft id. */
+function draftBuilding(draft: OpenDraft): BuildingItem {
+  const base = {
+    draftId: draft.id,
+    kind: "draft" as const,
+    title: draft.title ?? `${displaySubject(draft.subject)} program`,
+    href: `/programs/drafts/${draft.id}`,
+    programTitle: null,
+  };
+  if (draft.status === "ready") {
+    return { ...base, phase: "ready-to-generate", detail: "Program draft: ready to review" };
+  }
+  if (draft.status === "failed") {
+    return { ...base, phase: "needs-attention", detail: draft.error ?? "Program draft failed" };
+  }
+  return { ...base, phase: "generating", detail: draft.stageLabel ?? "Drafting your program" };
+}
+
 /** Entries no topic uses yet, first SUGGESTION_LIMIT of them, grouped by their first subject. */
 export function groupSuggestions(entries: LibraryEntry[]): Suggestion[] {
   const unused = entries.filter((entry) => entry.usedInTopics === 0).slice(0, SUGGESTION_LIMIT);
@@ -429,6 +454,9 @@ export async function getLearnHub(options: LearnHubOptions = {}): Promise<LearnH
     })
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map(({ item }) => item);
+
+  const draftItems = (await listOpenDrafts()).map(draftBuilding);
+  building.unshift(...draftItems);
 
   const programCount = items.filter((i) => i.kind !== "topic").length;
   return {

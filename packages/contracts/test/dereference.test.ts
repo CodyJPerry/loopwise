@@ -14,6 +14,10 @@ const fixtures: Record<SchemaId, () => unknown> = {
   capture: f.capture,
   "grading-result": f.gradingResult,
   "study-guide": f.studyGuide,
+  "program-research": f.programResearch,
+  "program-draft": f.programDraft,
+  "course-redraft": f.courseRedraft,
+  "program-replan": f.programReplan,
 };
 
 const keysDeep = (value: unknown, found = new Set<string>()): Set<string> => {

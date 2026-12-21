@@ -154,7 +154,9 @@ describe.skipIf(!dbUp)("today plan input", () => {
         ...input,
         topics: input.topics.filter((t) => t.topicId === fresh.topicId),
       });
-      expect(plan.steps[0]).toMatchObject({
+      // The shared database may hold other fixtures' due reviews, so find this topic's step.
+      const step = plan.steps.find((s) => s.href?.startsWith(`/topics/${fresh.topicId}/`));
+      expect(step).toMatchObject({
         title: "Read Lesson 1: Fixture lesson 1",
         minutes: FIXTURE_LESSON_MINUTES,
       });

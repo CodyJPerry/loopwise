@@ -46,6 +46,11 @@ async function main() {
     handlers[QUEUES.generatePracticeSet],
   );
   await boss.work(QUEUES.generateLessons, generationOptions, handlers[QUEUES.generateLessons]);
+  // Owner-pressed drafting calls share the same process-wide Claude limit through
+  // getGenerationClient, so they never run beside a generation call.
+  await boss.work(QUEUES.draftProgram, generationOptions, handlers[QUEUES.draftProgram]);
+  await boss.work(QUEUES.redraftCourse, generationOptions, handlers[QUEUES.redraftCourse]);
+  await boss.work(QUEUES.replanProgram, generationOptions, handlers[QUEUES.replanProgram]);
 
   console.log(
     `[worker] ${appName} worker started, listening on ${Object.values(QUEUES).join(", ")}`,

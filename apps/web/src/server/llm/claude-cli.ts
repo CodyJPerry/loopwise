@@ -25,7 +25,26 @@ const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
 /** How much stdout we keep at most (structured outputs are far smaller). */
 const MAX_STDOUT_BYTES = 20 * 1024 * 1024;
 
-export function buildCliArgs(model: string, schema: object, systemPromptFile: string): string[] {
+/** The only built-in tools any call may use, and only the research call gets them. */
+export const RESEARCH_TOOLS = ["WebSearch", "WebFetch"] as const;
+export type CliTool = (typeof RESEARCH_TOOLS)[number];
+
+/**
+ * `tools` is the one controlled exception to `--tools ""` (docs/DECISIONS.md): the program
+ * research call. `--tools` makes the tools available; `--allowedTools` lets a non-interactive run
+ * use them without a permission prompt (verified against `claude --help`, CLI 2.1.354). With no
+ * tools the arguments are exactly what every other call has always sent.
+ */
+export function buildCliArgs(
+  model: string,
+  schema: object,
+  systemPromptFile: string,
+  tools: readonly CliTool[] = [],
+): string[] {
+  const allowed = tools.filter((t) => (RESEARCH_TOOLS as readonly string[]).includes(t));
+  const toolArgs = allowed.length
+    ? ["--tools", allowed.join(","), "--allowedTools", allowed.join(",")]
+    : ["--tools", ""];
   return [
     "-p",
     "--output-format",
@@ -36,8 +55,7 @@ export function buildCliArgs(model: string, schema: object, systemPromptFile: st
     JSON.stringify(schema),
     "--system-prompt-file",
     systemPromptFile,
-    "--tools",
-    "",
+    ...toolArgs,
     "--strict-mcp-config",
     "--setting-sources",
     "",
@@ -338,7 +356,7 @@ export class ClaudeCliClient implements LlmClient {
   async generate(request: LlmRequest): Promise<LlmResponse> {
     const timeoutMs = request.timeoutMs ?? this.options.timeoutMs;
     return withCallDir(request.system, async (cwd, systemFile) => {
-      const args = buildCliArgs(request.model, request.schema, systemFile);
+      const args = buildCliArgs(request.model, request.schema, systemFile, request.tools);
       const started = Date.now();
       const run = await runCli(this.options.cliPath, args, request.prompt, cwd, timeoutMs);
       return parseCliOutput(run, Date.now() - started);

@@ -71,6 +71,13 @@
       "when": 1797879488348,
       "tag": "0009_same_mandarin",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797882730163,
+      "tag": "0010_rare_queen_noir",
+      "breakpoints": true
     }
   ]
 }

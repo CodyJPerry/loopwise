@@ -63,7 +63,7 @@ export function StartCourseDialog({
   onClose,
 }: {
   /** The ready course to start, or null when the dialog is closed. */
-  course: Pick<CourseView, "id" | "position" | "title"> | null;
+  course: (Pick<CourseView, "id" | "position" | "title"> & { plannedSourceIds?: string[] }) | null;
   subject: string;
   /** Approved library entries. */
   entries: LibraryEntry[];
@@ -77,12 +77,19 @@ export function StartCourseDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   const [state, action, pending] = useActionState(startCourseAction, IDLE);
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  // A drafted course's planned sources: the approved ones are preselected and listed first; the
+  // others (still proposed, or rejected) are counted with a pointer to Sources. Only approved
+  // entries ever reach a topic.
+  const planned = new Set(course?.plannedSourceIds ?? []);
+  const plannedReady = entries.filter((e) => planned.has(e.id));
+  const plannedWaiting = planned.size - plannedReady.length;
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(plannedReady.map((e) => e.id)));
   const [showAll, setShowAll] = useState(false);
   const open = course !== null;
 
-  const matching = entries.filter((e) => e.subjects.includes(subject));
-  const others = entries.filter((e) => !e.subjects.includes(subject));
+  const unplanned = entries.filter((e) => !planned.has(e.id));
+  const matching = unplanned.filter((e) => e.subjects.includes(subject));
+  const others = unplanned.filter((e) => !e.subjects.includes(subject));
   const subjectName = displaySubject(subject);
 
   useEffect(() => {
@@ -108,7 +115,9 @@ export function StartCourseDialog({
 
   // Only picks the learner can see count and submit: picks under "All subjects" are kept while it
   // is off (they come back if it is turned on again) but are not sent.
-  const visible = new Set([...matching, ...(showAll ? others : [])].map((e) => e.id));
+  const visible = new Set(
+    [...plannedReady, ...matching, ...(showAll ? others : [])].map((e) => e.id),
+  );
   const picked = [...chosen].filter((id) => visible.has(id));
   const count = picked.length;
 
@@ -155,6 +164,34 @@ export function StartCourseDialog({
           </div>
 
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+            {plannedReady.length > 0 ? (
+              <fieldset className="space-y-2">
+                <legend className="mb-2 text-sm font-bold">Planned for this course</legend>
+                <ul className="space-y-2">
+                  {plannedReady.map((e) => (
+                    <SourceOption
+                      key={e.id}
+                      entry={e}
+                      checked={chosen.has(e.id)}
+                      onToggle={() => toggle(e.id)}
+                    />
+                  ))}
+                </ul>
+              </fieldset>
+            ) : null}
+            {plannedWaiting > 0 ? (
+              <p className="rounded-xl bg-status-busy/10 px-4 py-3 text-sm text-foreground">
+                {plannedWaiting === 1
+                  ? "1 planned source is not approved yet."
+                  : `${plannedWaiting} planned sources are not approved yet.`}{" "}
+                <Link
+                  href="/learn?tab=sources&status=proposed"
+                  className="font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Approve in Sources to use
+                </Link>
+              </p>
+            ) : null}
             {matching.length > 0 ? (
               <fieldset className="space-y-2">
                 <legend className="mb-2 text-sm font-bold">For {subjectName}</legend>

@@ -6,6 +6,8 @@ import {
   hasLearning,
   MAX_WATCH_STEPS,
   planToday,
+  type PlanDraft,
+  type PlanReplan,
   type PlanStartableCourse,
   type PlanTodayInput,
   type PlanTopic,
@@ -737,6 +739,146 @@ describe("planToday: watch the next lesson of a course companion", () => {
 
   it("writes no dashes", () => {
     const text = JSON.stringify(planToday(input({ companions: [companion()] })));
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("planToday: program drafts and plan checks", () => {
+  const draft = (over: Partial<PlanDraft> = {}): PlanDraft => ({
+    draftId: "d1",
+    subject: "machine-learning",
+    title: "Machine learning for engineers",
+    ...over,
+  });
+  const replan = (over: Partial<PlanReplan> = {}): PlanReplan => ({
+    replanId: "r1",
+    programId: "p1",
+    programTitle: "JavaScript",
+    changeCount: 2,
+    ...over,
+  });
+  const companion: PlanCompanion = {
+    programId: "cp1",
+    programTitle: "AI Agents",
+    nextLesson: {
+      id: "l3",
+      title: "Tool calling",
+      url: "https://courses.example/agents/tool-calling/",
+      minutes: 12,
+      sectionPosition: 2,
+    },
+    lastActiveAt: hoursAgo(2),
+  };
+
+  it("offers a ready draft for review on its draft page", () => {
+    const plan = planToday(input({ drafts: [draft()] }));
+    expect(plan.steps).toEqual([
+      {
+        kind: "review-draft",
+        title: "Review your machine learning program draft",
+        detail:
+          "Machine learning for engineers is drafted. Check the goal, the courses and their sources, then create the program.",
+        minutes: 10,
+        href: "/programs/drafts/d1",
+        actionLabel: "Review draft",
+      },
+    ]);
+    expect(plan.subline).toBe("Your program draft is ready to review.");
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("leaves the title out of the detail when the draft has none", () => {
+    const [step] = planToday(input({ drafts: [draft({ title: null })] })).steps;
+    expect(step?.detail).toBe("Check the goal, the courses and their sources, then create the program.");
+  });
+
+  it("offers a ready plan check on the program page, with its change count", () => {
+    const plan = planToday(input({ replans: [replan()] }));
+    expect(plan.steps).toEqual([
+      {
+        kind: "review-replan",
+        title: "Suggested changes to JavaScript",
+        detail: "2 changes to the courses you have not started, from how your last course went.",
+        minutes: 3,
+        href: "/programs/p1#plan-check",
+        actionLabel: "Review changes",
+      },
+    ]);
+    expect(plan.subline).toBe("The suggested plan changes are ready to review.");
+  });
+
+  it("says when a check found nothing to change", () => {
+    const [step] = planToday(input({ replans: [replan({ changeCount: 0 })] })).steps;
+    expect(step).toMatchObject({
+      kind: "review-replan",
+      title: "JavaScript: no changes needed",
+      minutes: 1,
+      actionLabel: "Open check",
+    });
+  });
+
+  it("offers only the first draft and the first check", () => {
+    const plan = planToday(
+      input({
+        drafts: [draft(), draft({ draftId: "d2" })],
+        replans: [replan(), replan({ replanId: "r2", programId: "p2" })],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review-draft", "review-replan"]);
+    expect(plan.steps[1]?.href).toBe("/programs/p1#plan-check");
+    expect(plan.subline).toBe(
+      "Your program draft and the suggested plan changes are ready to review.",
+    );
+  });
+
+  it("comes after start-course and before watch-lesson", () => {
+    const plan = planToday(
+      input({
+        startableCourses: [course()],
+        drafts: [draft()],
+        replans: [replan()],
+        companions: [companion],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual([
+      "start-course",
+      "review-draft",
+      "review-replan",
+      "watch-lesson",
+    ]);
+    expect(plan.subline).toBe(
+      "Your next course is ready to start. Then review your program draft and the suggested plan changes. Then watch the next lesson.",
+    );
+  });
+
+  it("stays inside the three-step cap, behind learning steps", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 2, estimatedMinutes: 3 }),
+        topics: [topic()],
+        drafts: [draft()],
+        replans: [replan()],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "review-draft"]);
+    expect(plan.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures. Then review your program draft.",
+    );
+  });
+
+  it("leaves every plan without drafts or checks exactly as before", () => {
+    const base = input({
+      review: review({ dueCount: 2, estimatedMinutes: 3 }),
+      topics: [topic()],
+      startableCourses: [course()],
+    });
+    expect(planToday({ ...base, drafts: [], replans: [] })).toEqual(planToday(base));
+  });
+
+  it("writes no dashes", () => {
+    const text = JSON.stringify(
+      planToday(input({ drafts: [draft()], replans: [replan(), replan({ changeCount: 0 })] })),
+    );
     expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 });

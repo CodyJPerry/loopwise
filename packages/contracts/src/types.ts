@@ -427,3 +427,157 @@ export interface LessonSection {
    */
   beyond_source: boolean;
 }
+
+export interface ProgramResearch {
+  /**
+   * What the standard curricula and official docs agree a learner should cover, in the order they usually teach it
+   */
+  summary: string;
+  /**
+   * @minItems 2
+   * @maxItems 8
+   */
+  curricula: ResearchCurriculum[];
+  /**
+   * @maxItems 20
+   */
+  sources: ResearchSource[];
+}
+
+export interface ResearchCurriculum {
+  title: string;
+  /**
+   * A page you actually saw in a search result or fetched. Never invented.
+   */
+  url: string;
+  /**
+   * What it told you about the order or scope
+   */
+  why: string;
+}
+
+export interface ResearchSource {
+  /**
+   * A page you actually saw in a search result or fetched. Never invented.
+   */
+  url: string;
+  title: string;
+  kind: "article" | "youtube" | "pdf";
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  subjects: string[];
+  /**
+   * What a learner gets from it
+   */
+  covers: string;
+  level: "intro" | "core" | "advanced";
+}
+
+export interface ProgramDraft {
+  title: string;
+  goal: DraftGoal;
+  /**
+   * Why the courses are in this order
+   */
+  rationale: string;
+  /**
+   * @minItems 1
+   * @maxItems 30
+   */
+  courses: DraftCourse[];
+  /**
+   * Only urls from the research result's curricula
+   *
+   * @maxItems 8
+   */
+  reference_urls: string[];
+}
+
+export interface DraftGoal {
+  /**
+   * One observable outcome: what the learner can build or do at the end
+   */
+  statement: string;
+  /**
+   * @minItems 2
+   * @maxItems 5
+   *
+   * Items: A check the learner can test
+   */
+  done_when: string[];
+}
+
+export interface DraftCourse {
+  title: string;
+  goal: string;
+  /**
+   * @minItems 2
+   * @maxItems 4
+   *
+   * Items: Starts with an action verb (explain, implement, build, debug, compare, ...)
+   */
+  objectives: string[];
+  hours: number;
+  /**
+   * Course numbers (1 is the first course) this one builds on. Only earlier courses.
+   *
+   * @maxItems 5
+   */
+  prerequisites: number[];
+  kind: "core" | "capstone";
+  why_here: string;
+  /**
+   * Only ids from the supplied library list
+   *
+   * @maxItems 6
+   */
+  library_source_ids: string[];
+  /**
+   * Only urls from the research result's sources
+   *
+   * @maxItems 6
+   */
+  research_source_urls: string[];
+}
+
+export interface CourseRedraft {
+  course: DraftCourse;
+}
+
+export interface ProgramReplan {
+  /**
+   * One or two sentences, or that no changes are needed
+   */
+  summary: string;
+  /**
+   * @maxItems 3
+   */
+  changes: ReplanChange[];
+}
+/**
+ * op insert needs after_position and course. op edit needs course_id and at least one of title, goal, objectives, hours. op remove needs course_id.
+ */
+
+export interface ReplanChange {
+  op: "insert" | "edit" | "remove";
+  /**
+   * Names the weak concepts this change addresses
+   */
+  reason: string;
+  /**
+   * insert: the new course goes after this course number
+   */
+  after_position?: number;
+  course?: DraftCourse;
+  course_id?: string;
+  title?: string;
+  goal?: string;
+  /**
+   * @minItems 2
+   * @maxItems 4
+   */
+  objectives?: string[];
+  hours?: number;
+}

@@ -3,8 +3,12 @@ import chunk from "../../../schemas/chunk.schema.json" with { type: "json" };
 import capture from "../../../schemas/capture.schema.json" with { type: "json" };
 import conceptMap from "../../../schemas/concept-map.schema.json" with { type: "json" };
 import gradingResult from "../../../schemas/grading-result.schema.json" with { type: "json" };
+import courseRedraft from "../../../schemas/course-redraft.schema.json" with { type: "json" };
 import lessons from "../../../schemas/lessons.schema.json" with { type: "json" };
 import learningPath from "../../../schemas/learning-path.schema.json" with { type: "json" };
+import programDraft from "../../../schemas/program-draft.schema.json" with { type: "json" };
+import programReplan from "../../../schemas/program-replan.schema.json" with { type: "json" };
+import programResearch from "../../../schemas/program-research.schema.json" with { type: "json" };
 import project from "../../../schemas/project.schema.json" with { type: "json" };
 import quiz from "../../../schemas/quiz.schema.json" with { type: "json" };
 import studyGuide from "../../../schemas/study-guide.schema.json" with { type: "json" };
@@ -12,9 +16,13 @@ import type {
   CapturePayload,
   Chunk,
   ConceptMap,
+  CourseRedraft,
   GradingResult,
   LearningPath,
   Lessons,
+  ProgramDraft,
+  ProgramReplan,
+  ProgramResearch,
   Project,
   Quiz,
   StudyGuide,
@@ -30,6 +38,10 @@ export interface SchemaTypes {
   "grading-result": GradingResult;
   "study-guide": StudyGuide;
   lessons: Lessons;
+  "program-research": ProgramResearch;
+  "program-draft": ProgramDraft;
+  "course-redraft": CourseRedraft;
+  "program-replan": ProgramReplan;
 }
 
 export type SchemaId = keyof SchemaTypes;
@@ -44,6 +56,10 @@ export const SCHEMAS: Record<SchemaId, Record<string, unknown>> = {
   "grading-result": gradingResult,
   "study-guide": studyGuide,
   lessons,
+  "program-research": programResearch,
+  "program-draft": programDraft,
+  "course-redraft": courseRedraft,
+  "program-replan": programReplan,
 };
 
 export const SCHEMA_IDS = Object.keys(SCHEMAS) as SchemaId[];

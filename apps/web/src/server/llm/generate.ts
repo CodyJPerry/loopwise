@@ -9,7 +9,7 @@
 import { dereferenceFor, validate, type SchemaId, type SchemaTypes } from "contracts";
 import { LlmError } from "./errors";
 import type { LoadedPrompt } from "./prompts";
-import type { JsonSchema, LlmClient, LlmResponse, LlmUsage } from "./types";
+import type { JsonSchema, LlmClient, LlmRequest, LlmResponse, LlmUsage } from "./types";
 import { ZERO_USAGE } from "./types";
 
 export const ENVELOPE_KEYS = {
@@ -160,6 +160,8 @@ export type ValidatedCallSpec<T> = {
   model: string;
   schema: JsonSchema;
   timeoutMs?: number;
+  /** Built-in CLI tools for this call. Only the program research call sets it. */
+  tools?: LlmRequest["tools"];
   /** Ajv + semantic validation of the raw structured output (may be async, e.g. sandbox runs). */
   validate: (raw: unknown) => ValidationOutcome<T> | Promise<ValidationOutcome<T>>;
 };
@@ -190,6 +192,7 @@ export async function validatedCall<T>(
         schema: spec.schema,
         model: spec.model,
         timeoutMs: spec.timeoutMs,
+        ...(spec.tools ? { tools: spec.tools } : {}),
       });
     } catch (error) {
       const message = error instanceof LlmError ? error.message : String(error);

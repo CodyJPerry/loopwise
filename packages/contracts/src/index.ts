@@ -37,3 +37,20 @@ export {
   PREDICT_LIMITS,
   type PredictOutputCheckOptions,
 } from "./predict-output";
+export {
+  analyzeProgramDraft,
+  checkCourseRedraft,
+  checkProgramDraft,
+  checkProgramReplan,
+  draftHoursBand,
+  startsWithObjectiveVerb,
+  DRAFT_BUDGET,
+  DRAFT_HOURS_TOLERANCE,
+  DRAFT_MAX_COURSES,
+  OBJECTIVE_VERBS,
+  type DraftAnalysis,
+  type DraftCheckContext,
+  type DraftDepth,
+  type RedraftCheckContext,
+  type ReplanCheckContext,
+} from "./program-draft";

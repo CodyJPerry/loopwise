@@ -12,6 +12,11 @@ export type LlmRequest = {
   model: string;
   /** Overrides the client's default timeout. */
   timeoutMs?: number;
+  /**
+   * Built-in tools this one call may use (web search and fetch). Only the program research call
+   * sets it; every other call runs with no tools.
+   */
+  tools?: readonly ("WebSearch" | "WebFetch")[];
 };
 
 export type LlmUsage = {

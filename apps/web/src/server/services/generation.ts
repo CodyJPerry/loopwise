@@ -202,7 +202,7 @@ export type JobAttemptInfo = {
   lastAttempt: boolean;
 };
 
-type FailureHooks = {
+export type FailureHooks = {
   /** Permanent failure: record the learner-facing message. */
   fail: (message: string) => Promise<void>;
   /** Transient failure that will be retried: leave a note for the UI. */
@@ -225,7 +225,7 @@ export function failureMessage(error: unknown, lastAttempt: boolean): string {
 }
 
 /** Rethrows (so pg-boss retries) only for transient CLI errors with retries left. */
-async function handleJobFailure(
+export async function handleJobFailure(
   label: string,
   error: unknown,
   info: JobAttemptInfo,

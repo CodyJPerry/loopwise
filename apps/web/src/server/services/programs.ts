@@ -34,7 +34,13 @@ import {
 import { describeTopicProgress } from "@/lib/next-step";
 import { SUBJECT_MAX_LENGTH, normalizeSubject } from "@/lib/subjects";
 import { db as defaultDb, type Db } from "@/server/db/client";
-import { learningTopics, programCourses, programLessons, programs } from "@/server/db/schema";
+import {
+  learningTopics,
+  librarySources,
+  programCourses,
+  programLessons,
+  programs,
+} from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import { addLibrarySourcesToTopic, approvedEntries } from "@/server/services/library";
 import { PASTE_TITLE_MAX, addPasteSource } from "@/server/services/sources";
@@ -78,6 +84,15 @@ export type CourseView = {
   } | null;
   /** Companion programs only: the section's lessons in order. */
   lessons?: LessonView[];
+  /** Drafted programs only (null for a course typed by hand). */
+  objectives?: string[] | null;
+  hours?: number | null;
+  whyHere?: string | null;
+  /**
+   * Library entries planned for this course (any status). The start picker preselects the ones
+   * that are approved now; the rest show "Approve in Sources to use".
+   */
+  plannedSourceIds?: string[];
 };
 
 export type ProgramSummary = {
@@ -92,6 +107,10 @@ export type ProgramSummary = {
   current: Pick<CourseView, "id" | "position" | "title" | "state" | "topicId"> | null;
   /** Set for a program that follows an online course; absent for ordinary programs. */
   companion?: CompanionSummary;
+  /** The "done when" checks of a drafted program's goal; null for a program typed by hand. */
+  goalChecks?: string[] | null;
+  /** True when the program was created from an accepted draft (replanning applies). */
+  drafted?: boolean;
 };
 
 /** What the Learn list, Today and the program page need to know about a companion program. */
@@ -337,6 +356,10 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         reasons,
         progress,
         ...(lessons ? { lessons } : {}),
+        objectives: row.objectives,
+        hours: row.hours,
+        whyHere: row.whyHere,
+        plannedSourceIds: row.plannedSourceIds,
       });
       previous = { position: row.position, title: row.title, completedAt, topicId: row.topicId };
     }
@@ -349,6 +372,8 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
       subject: program.subject,
       depth: program.depth,
       goal: program.goal,
+      goalChecks: program.goalChecks,
+      drafted: program.draftedFrom !== null,
       courseCount: courses.length,
       completedCount: courses.filter((c) => c.state === "completed").length,
       current: current
@@ -469,6 +494,15 @@ export type ProgramTx = Tx;
  * ids in course order. The one insert path for ordinary and companion programs, so both number
  * courses the same way. `courses` must already be validated.
  */
+export type DraftedCourseInput = {
+  title: string;
+  goal?: string | null;
+  objectives?: string[] | null;
+  hours?: number | null;
+  whyHere?: string | null;
+  plannedSourceIds?: string[];
+};
+
 export async function insertProgramWithCourses(
   tx: Tx,
   program: {
@@ -477,8 +511,11 @@ export async function insertProgramWithCourses(
     depth: ProgramDepth;
     goal?: string | null;
     companion?: { site: string; url: string };
+    /** Drafted programs only. */
+    goalChecks?: string[];
+    draftedFrom?: string;
   },
-  courses: { title: string; goal?: string | null }[],
+  courses: DraftedCourseInput[],
 ): Promise<{ programId: string; courseIds: string[] }> {
   const [row] = await tx
     .insert(programs)
@@ -489,6 +526,8 @@ export async function insertProgramWithCourses(
       goal: program.goal,
       companionSite: program.companion?.site,
       companionUrl: program.companion?.url,
+      goalChecks: program.goalChecks,
+      draftedFrom: program.draftedFrom,
     })
     .returning({ id: programs.id });
   if (!row) throw new Error("Insert into programs returned no row.");
@@ -500,6 +539,10 @@ export async function insertProgramWithCourses(
         position: index + 1,
         title: course.title,
         goal: course.goal,
+        objectives: course.objectives,
+        hours: course.hours,
+        whyHere: course.whyHere,
+        plannedSourceIds: course.plannedSourceIds ?? [],
       })),
     )
     .returning({ id: programCourses.id, position: programCourses.position });
@@ -535,6 +578,18 @@ export async function updateProgram(
   if (updated.length === 0) throw new ServiceError("That program does not exist.", "not_found");
 }
 
+/** The ids among `ids` whose library entry exists and is approved now, in the given order. */
+async function approvedPlannedIds(ids: string[]): Promise<string[]> {
+  const valid = ids.filter((id) => idSchema.safeParse(id).success);
+  if (valid.length === 0) return [];
+  const rows = await defaultDb
+    .select({ id: librarySources.id })
+    .from(librarySources)
+    .where(and(inArray(librarySources.id, valid), eq(librarySources.status, "approved")));
+  const approved = new Set(rows.map((r) => r.id));
+  return valid.filter((id) => approved.has(id));
+}
+
 /** Serializes edits and starts of one program; not_found when the program is gone. */
 async function lockProgram(tx: Tx, programId: string): Promise<void> {
   const locked = await tx.execute(sql`select id from programs where id = ${programId} for update`);
@@ -555,17 +610,28 @@ const isStarted = (c: Pick<CourseRow, "topicId" | "completedAt">) =>
  */
 export async function updatePlannedCourses(
   programId: string,
-  planned: { id?: string; title: string; goal?: string }[],
+  planned: PlannedCourseInput[],
+  /** Run inside the caller's transaction (replan accept) instead of opening one. */
+  options: { tx?: Tx } = {},
 ): Promise<void> {
   requireId(programId, "program");
   const items = parseOrServiceError(
     z
-      .array(courseInputSchema.extend({ id: z.string().optional() }))
+      .array(
+        courseInputSchema.extend({
+          id: z.string().optional(),
+          // Drafted fields: undefined leaves an existing course's value alone.
+          objectives: z.array(z.string()).nullish(),
+          hours: z.number().int().nullish(),
+          whyHere: z.string().nullish(),
+          plannedSourceIds: z.array(z.string()).optional(),
+        }),
+      )
       .max(MAX_COURSES, `Use at most ${MAX_COURSES} courses.`),
     planned,
   );
 
-  await defaultDb.transaction(async (tx) => {
+  const run = async (tx: Tx) => {
     await lockProgram(tx, programId);
     const [owner] = await tx
       .select({ companionUrl: programs.companionUrl })
@@ -614,19 +680,48 @@ export async function updatePlannedCourses(
     for (const [index, item] of items.entries()) {
       const position = started.length + index + 1;
       if (item.id === undefined) {
-        await tx
-          .insert(programCourses)
-          .values({ programId, position, title: item.title, goal: item.goal });
+        await tx.insert(programCourses).values({
+          programId,
+          position,
+          title: item.title,
+          goal: item.goal,
+          objectives: item.objectives ?? null,
+          hours: item.hours ?? null,
+          whyHere: item.whyHere ?? null,
+          plannedSourceIds: item.plannedSourceIds ?? [],
+        });
       } else {
         await tx
           .update(programCourses)
-          .set({ position, title: item.title, goal: item.goal })
+          .set({
+            position,
+            title: item.title,
+            goal: item.goal,
+            ...(item.objectives !== undefined ? { objectives: item.objectives } : {}),
+            ...(item.hours !== undefined ? { hours: item.hours } : {}),
+            ...(item.whyHere !== undefined ? { whyHere: item.whyHere } : {}),
+            ...(item.plannedSourceIds !== undefined
+              ? { plannedSourceIds: item.plannedSourceIds }
+              : {}),
+          })
           .where(eq(programCourses.id, item.id));
       }
     }
     await tx.update(programs).set({ updatedAt: new Date() }).where(eq(programs.id, programId));
-  });
+  };
+  if (options.tx) await run(options.tx);
+  else await defaultDb.transaction(run);
 }
+
+export type PlannedCourseInput = {
+  id?: string;
+  title: string;
+  goal?: string | null;
+  objectives?: string[] | null;
+  hours?: number | null;
+  whyHere?: string | null;
+  plannedSourceIds?: string[];
+};
 
 /** Deletes the program and its courses. The topics of started courses are kept. */
 export async function deleteProgram(id: string): Promise<void> {
@@ -665,6 +760,11 @@ export async function startCourse(
   if (course.state !== "ready") throw new ServiceError(ALREADY_STARTED);
 
   const ids = [...new Set(input.librarySourceIds ?? [])];
+  // No pick at all: a drafted course falls back to its planned sources that are approved now.
+  if (ids.length === 0 && course.plannedSourceIds?.length) {
+    const planned = await approvedPlannedIds(course.plannedSourceIds);
+    ids.push(...planned);
+  }
   // A companion section starts from its course outline, so library picks are optional extras.
   if (ids.length === 0 && !detail.companion) throw new ServiceError("Pick at least one source.");
   ids.forEach((id) => requireId(id, "library source"));

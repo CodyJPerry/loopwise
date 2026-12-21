@@ -2,13 +2,14 @@
 // topic's next step and the concepts that need work, and gets back at most three ordered steps
 // with a minutes estimate. Order: due review first (it is cheapest while the memory is fresh),
 // then one step forward in the most recently active topic, then one refresher, then a course to
-// start; after those, up to two "watch next" lessons for active course companions. No database and no
+// start, then a program draft or plan check waiting for the owner; after those, up to two "watch next" lessons for active course companions. No database and no
 // clock reads: callers pass `now` and the evidence. Copy rules: no dashes as punctuation, and an
 // assessment is "Not Yet", never "fail".
 import type { PlanCompanion } from "@/lib/companion";
 import { plural } from "@/lib/format";
 import type { NextStep } from "@/lib/next-step";
 import { minutesLabel, nextReviewDay, refresherHref, reviewHref } from "@/lib/review";
+import { displaySubject } from "@/lib/subjects";
 import { formatWait } from "@/server/progress/rules";
 
 // ─── Input ───────────────────────────────────────────────────────────────────
@@ -77,6 +78,24 @@ export type PlanStartableCourse = {
   companion?: boolean;
 };
 
+/** A program draft Claude finished, waiting for the owner to review and create it. */
+export type PlanDraft = {
+  draftId: string;
+  /** Normalized subject ("machine-learning"). */
+  subject: string;
+  /** The drafted program title, when the draft has one. */
+  title: string | null;
+};
+
+/** A finished check of a drafted program's plan, waiting for Accept or Dismiss. */
+export type PlanReplan = {
+  replanId: string;
+  programId: string;
+  programTitle: string;
+  /** 0 means the check found nothing to change. */
+  changeCount: number;
+};
+
 export type PlanTodayInput = {
   now: Date;
   timezone: string;
@@ -92,6 +111,10 @@ export type PlanTodayInput = {
    * active ones (touched in the last `COMPANION_ACTIVE_DAYS`, or the only one) get a step.
    */
   companions?: PlanCompanion[];
+  /** Ready program drafts. Only the first becomes a step. */
+  drafts?: PlanDraft[];
+  /** Ready plan checks. Only the first becomes a step. */
+  replans?: PlanReplan[];
 };
 
 // ─── Output ──────────────────────────────────────────────────────────────────
@@ -101,6 +124,8 @@ export type TodayStepKind =
   | "continue"
   | "refresher"
   | "start-course"
+  | "review-draft"
+  | "review-replan"
   | "watch-lesson"
   | "add-topic";
 
@@ -151,6 +176,9 @@ const CONTINUE_MINUTES: Record<NextStep["kind"], number> = {
 };
 const REFRESHER_MINUTES = 5;
 const START_COURSE_MINUTES = 5;
+const REVIEW_DRAFT_MINUTES = 10;
+const REVIEW_REPLAN_MINUTES = 3;
+const NO_CHANGES_MINUTES = 1;
 
 /** The start-course button for a companion section, which the subline also names as a section. */
 const START_SECTION_LABEL = "Start section";
@@ -303,6 +331,46 @@ function startCourseStep(courses: PlanStartableCourse[]): TodayStep | null {
   };
 }
 
+/** The first ready program draft: read the goal and courses, edit, then create the program. */
+function reviewDraftStep(drafts: PlanDraft[]): TodayStep | null {
+  const draft = drafts[0];
+  if (!draft) return null;
+  const named = draft.title ? `${draft.title} is drafted. ` : "";
+  return {
+    kind: "review-draft",
+    title: `Review your ${displaySubject(draft.subject)} program draft`,
+    detail: `${named}Check the goal, the courses and their sources, then create the program.`,
+    minutes: REVIEW_DRAFT_MINUTES,
+    href: `/programs/drafts/${draft.draftId}`,
+    actionLabel: "Review draft",
+  };
+}
+
+/** The first ready plan check: accept or dismiss its changes on the program page. */
+function reviewReplanStep(replans: PlanReplan[]): TodayStep | null {
+  const replan = replans[0];
+  if (!replan) return null;
+  const href = `/programs/${replan.programId}#plan-check`;
+  if (replan.changeCount === 0) {
+    return {
+      kind: "review-replan",
+      title: `${replan.programTitle}: no changes needed`,
+      detail: "The plan check after your last course found nothing to change. Open it to close it.",
+      minutes: NO_CHANGES_MINUTES,
+      href,
+      actionLabel: "Open check",
+    };
+  }
+  return {
+    kind: "review-replan",
+    title: `Suggested changes to ${replan.programTitle}`,
+    detail: `${plural(replan.changeCount, "change")} to the courses you have not started, from how your last course went.`,
+    minutes: REVIEW_REPLAN_MINUTES,
+    href,
+    actionLabel: "Review changes",
+  };
+}
+
 /**
  * The next lesson to watch in each active companion program, most recently touched first. With a
  * single companion program it is always active; with several, only those touched lately.
@@ -396,7 +464,23 @@ function subline(steps: TodayStep[], topicTitle: string | null): string {
     : `${withoutWatch} Then watch the next lesson.`;
 }
 
+/** Program drafts and plan checks come last before watching, so they close the sentence. */
 function sublineWithoutWatch(steps: TodayStep[], topicTitle: string | null): string | null {
+  const base = sublineWithoutPlanning(steps, topicTitle);
+  const waiting = [
+    steps.some((s) => s.kind === "review-draft") ? "your program draft" : null,
+    steps.some((s) => s.kind === "review-replan") ? "the suggested plan changes" : null,
+  ].filter((w): w is string => w !== null);
+  if (waiting.length === 0) return base;
+  const what = waiting.join(" and ");
+  // "your program draft" is singular; "the suggested plan changes", or both, are plural.
+  const verb = waiting.length === 1 && waiting[0] === "your program draft" ? "is" : "are";
+  return base === null
+    ? `${capitalize(what)} ${verb} ready to review.`
+    : `${base} Then review ${what}.`;
+}
+
+function sublineWithoutPlanning(steps: TodayStep[], topicTitle: string | null): string | null {
   const base = sublineWithoutCourse(steps, topicTitle);
   const course = steps.find((s) => s.kind === "start-course");
   if (!course) return base;
@@ -453,6 +537,8 @@ export function planToday(input: PlanTodayInput): TodayPlan {
     forward,
     refresherStep(input.needsWork),
     startCourseStep(input.startableCourses ?? []),
+    reviewDraftStep(input.drafts ?? []),
+    reviewReplanStep(input.replans ?? []),
   ].filter((s): s is TodayStep => s !== null);
   const watching = watchSteps(input.companions ?? [], now);
   const totalMinutes = candidates.reduce((sum, s) => sum + s.minutes, 0);

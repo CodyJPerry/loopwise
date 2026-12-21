@@ -12,6 +12,10 @@ const valid: Record<SchemaId, () => unknown> = {
   capture: f.capture,
   "grading-result": f.gradingResult,
   "study-guide": f.studyGuide,
+  "program-research": f.programResearch,
+  "program-draft": f.programDraft,
+  "course-redraft": f.courseRedraft,
+  "program-replan": f.programReplan,
 };
 
 const clone = <T>(v: T): T => structuredClone(v);

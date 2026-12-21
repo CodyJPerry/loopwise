@@ -262,12 +262,17 @@ describe("Learn page: the Sources tab", () => {
 });
 
 describe("New program page: ?subject= prefill", () => {
-  it("prefills the subject and the title that follows it", async () => {
+  it("prefills the wizard's subject, and the manual form's title that follows it", async () => {
     const html = renderToStaticMarkup(
       await NewProgramPage({ searchParams: Promise.resolve({ subject: "Rust ownership" }) }),
     );
     expect(html).toMatch(/name="subject"[^>]*value="Rust ownership"/);
-    expect(html).toMatch(/name="title"[^>]*value="Rust ownership"/);
+    const manual = renderToStaticMarkup(
+      await NewProgramPage({
+        searchParams: Promise.resolve({ subject: "Rust ownership", mode: "manual" }),
+      }),
+    );
+    expect(manual).toMatch(/name="title"[^>]*value="Rust ownership"/);
   });
 
   it("starts empty without the param", async () => {
