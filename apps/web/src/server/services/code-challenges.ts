@@ -16,6 +16,7 @@ import { db as defaultDb, type Db } from "@/server/db/client";
 import { activities, assessments, learningPaths, pathModules } from "@/server/db/schema";
 import { getCodePool } from "@/server/code/pool";
 import { ServiceError } from "@/server/errors";
+import { requireLessonsRead } from "./lessons";
 import { requireModuleUnlocked } from "./module-progress";
 
 /** Runs a request in the sandbox; tests inject a fake. */
@@ -93,6 +94,7 @@ async function requireRunnable(db: Db, activity: CodeActivity): Promise<void> {
     return;
   }
   await requireModuleUnlocked(activity.moduleId, db);
+  await requireLessonsRead(activity.moduleId, db);
 }
 
 // ─── Results shown to the learner ────────────────────────────────────────────
@@ -187,6 +189,7 @@ export async function checkHidden(
     throw new ServiceError("Hidden tests cannot be checked during an assessment.", "conflict");
   }
   await requireModuleUnlocked(activity.moduleId, deps.db);
+  await requireLessonsRead(activity.moduleId, deps.db);
   return runHiddenTests(activity.item.code, code, deps.runCode);
 }
 

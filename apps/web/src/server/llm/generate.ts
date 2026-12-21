@@ -18,6 +18,8 @@ export const ENVELOPE_KEYS = {
   // Added for mastery gates. Appending a slot changes the envelope bytes once, so the first call
   // per topic afterwards rewrites the CLI cache; later calls hit it again (docs/PROMPTS.md).
   "study-guide": "study_guide",
+  // Lessons milestone: the module's reading before any testing ({ lessons: [...] }).
+  lessons: "lessons",
 } as const satisfies Partial<Record<SchemaId, string>>;
 
 export type GenerationSchemaId = keyof typeof ENVELOPE_KEYS;

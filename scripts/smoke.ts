@@ -5,7 +5,9 @@
 // Covers the whole learning loop including the mastery gates. A simulated clock (injected into
 // the attempt and assessment services) spreads answers over several days: module gate, study
 // guide, practice on two days, a deliberate Not Yet, cooldown, prescription, a retake with new
-// questions, Pass, and the next module unlocking. Then the retention path: enrolment at Pass, a review session, predict_output, a lapse into needs work and a refresher. About 32 CLI calls, roughly 5 to 8 min.
+// questions, Pass, and the next module unlocking. Then the retention path: enrolment at Pass, a review session, predict_output, a lapse into needs work and a refresher. About 33 CLI calls, roughly 5 to 8 min.
+// Lessons come first: module 1's lessons are generated, every tested path is refused until each
+// lesson is marked read, and a multi_select answer is graded by rule with no model call.
 // Includes the code challenge path: sandboxed runs of the starter and the reference solution.
 //
 //   pnpm smoke           run, then delete the smoke topic
@@ -73,6 +75,7 @@ import { shutdownCodePool } from "@/server/code/pool";
 import { checkHidden, countWords, runExamples } from "@/server/services/code-challenges";
 import { getTopicCodeLanguage } from "@/server/services/code-language";
 import { ensureStudyGuide, getStudyGuide } from "@/server/services/study-guides";
+import { ensureLessons, getLesson, getLessons, markLessonRead } from "@/server/services/lessons";
 import { getModuleQuiz, toLearnerView } from "@/server/services/quizzes";
 import { addUrlSource, listSources } from "@/server/services/sources";
 import { createTopic, deleteTopic, getTopic } from "@/server/services/topics";
@@ -270,8 +273,11 @@ async function run(): Promise<{ topicId: string }> {
     "path covers every concept exactly once",
   );
 
-  step("Module 1 quiz");
   const module1 = path.modules[0]!;
+  const lessonCount = await runLessonsStep(topicId, module1, generationWaitMs);
+  if (lessonCount === 0) return { topicId };
+
+  step("Module 1 quiz");
   await generateModuleQuiz(module1.id);
   const quizState = await timed("generate quiz", () =>
     poll(
@@ -307,6 +313,12 @@ async function run(): Promise<{ topicId: string }> {
     everyItemAnchored && anchorIds.every((id) => chunkIds.has(id)),
     `all ${anchorIds.length} quiz anchors resolve to chunks of this topic`,
   );
+
+  logKinds(
+    "module 1 quiz",
+    rows.map((r) => (r.payload as unknown as QuizItem).kind),
+  );
+  await checkReadingGate(module1, rows[0]!.id);
 
   step("Learner view and attempt");
   clockNow = dayOffset(0);
@@ -347,10 +359,160 @@ async function run(): Promise<{ topicId: string }> {
     );
   }
 
+  await checkMultiSelect(
+    "module 1 quiz",
+    rows.map((r) => ({ id: r.id, item: r.payload as unknown as QuizItem })),
+  );
   await runCodeChallengeChecks(topicId, rows, quiz.items);
 
   await runMasteryPath(topicId, path.modules, generationWaitMs);
   return { topicId };
+}
+
+// ─── Lessons and the reading gate ────────────────────────────────────────────
+
+type ModuleRef = { id: string; concepts: { slug: string; name: string }[] };
+
+/** Generates the module's lessons (one Claude call) and checks their shape and coverage. */
+async function runLessonsStep(
+  topicId: string,
+  module1: ModuleRef,
+  waitMs: number,
+): Promise<number> {
+  step("Module 1 lessons");
+  await ensureLessons(module1.id);
+  const state = await timed("generate lessons", () =>
+    poll(
+      "lessons status",
+      waitMs,
+      async () => getLessons(module1.id),
+      (l) => l.status === "ready" || l.status === "failed",
+    ),
+  );
+  expect(
+    state.status === "ready",
+    `lessons ready (${state.status}${state.error ? `: ${state.error}` : ""})`,
+  );
+  if (state.status !== "ready") return 0;
+  console.log(
+    `  lessons: ${state.lessons.map((l) => `${l.position}. ${l.title} (${l.minutes} min)`).join("; ")}`,
+  );
+  expect(
+    state.lessons.length >= 2 && state.lessons.length <= 6,
+    `module 1 has ${state.lessons.length} lessons (2 to 6)`,
+  );
+  const covered = new Set(state.lessons.flatMap((l) => l.conceptNames));
+  expect(
+    module1.concepts.every((c) => covered.has(c.name)),
+    `lessons cover every module concept (${[...covered].join(", ")})`,
+  );
+  expect(
+    state.lessons.every((l) => !l.read) && !state.gate.open,
+    `every lesson starts unread and the gate is closed (${state.gate.reasons.join("; ")})`,
+  );
+
+  const topicChunks = await db
+    .select({ id: sourceChunks.id })
+    .from(sourceChunks)
+    .innerJoin(sources, eq(sources.id, sourceChunks.sourceId))
+    .where(eq(sources.topicId, topicId));
+  const chunkIds = new Set(topicChunks.map((c) => c.id));
+  for (const summary of state.lessons) {
+    const lesson = await getLesson(module1.id, summary.position);
+    const sourced = lesson.sections.filter((x) => !x.beyondSource);
+    expect(
+      lesson.sections.length >= 1 &&
+        lesson.sections.every((x) => x.markdown.trim().length > 0) &&
+        sourced.every(
+          (x) => x.citations.length > 0 && x.citations.every((c) => chunkIds.has(c.chunkId)),
+        ),
+      `lesson ${lesson.position} has ${lesson.sections.length} section(s), ${lesson.sections.length - sourced.length} beyond the source, and every sourced section cites this topic`,
+    );
+    expect(
+      lesson.objectives.length >= 2 && lesson.clearOn.length >= 2,
+      `lesson ${lesson.position} has objectives and a "clear on" list`,
+    );
+  }
+  return state.lessons.length;
+}
+
+/** Every tested path refuses until each lesson is read; then the gate opens. */
+async function checkReadingGate(module1: ModuleRef, someActivityId: string): Promise<void> {
+  step("Reading gate: refused until every lesson is read");
+  const { requestPracticeSet } = await import("@/server/services/assessments");
+  const before = await getLessons(module1.id);
+  const expected = `Read ${before.lessons.length} more lessons first.`;
+  clockNow = dayOffset(0);
+  const refusals = await Promise.all([
+    refused("quiz view", () => getModuleQuiz(module1.id)),
+    refused("quiz answer", () => submitAttempt(someActivityId, { optionIndex: 0 }, attemptDeps())),
+    refused("practice set request", () =>
+      requestPracticeSet(module1.id, undefined, assessmentDeps()),
+    ),
+    refused("assessment start", () => startAssessment(module1.id, assessmentDeps())),
+  ]);
+  expect(
+    refusals.every((m) => m === expected),
+    `quiz, answer, practice and assessment all refuse with "${expected}" (${refusals.join(" | ")})`,
+  );
+  const guide = await refused("study guide is not gated", async () => {
+    await ensureStudyGuide(module1.id);
+    throw new ServiceError("allowed");
+  });
+  expect(guide === "allowed", "the study guide stays available while lessons are unread");
+
+  let last = { next: null as number | null, allRead: false };
+  for (const lesson of before.lessons) {
+    last = await markLessonRead(lesson.id, { db, clock: () => clockNow });
+    const again = await markLessonRead(lesson.id, { db, clock: () => clockNow });
+    expect(
+      again.allRead === last.allRead,
+      `marking lesson ${lesson.position} read twice is harmless`,
+    );
+  }
+  const after = await getLessons(module1.id);
+  expect(
+    last.allRead && after.gate.open && after.lessons.every((l) => l.read),
+    "after the last lesson the gate is open and every lesson is read",
+  );
+}
+
+// ─── multi_select and kind mixes ─────────────────────────────────────────────
+
+let multiSelectChecked = false;
+
+/** Logs how many of each question kind a quiz or practice set holds (no assertion). */
+function logKinds(label: string, kinds: string[]): void {
+  const counts = new Map<string, number>();
+  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const text = [...counts.entries()].map(([k, n]) => `${k} ${n}`).join(", ");
+  console.log(`  kinds, ${label} (${kinds.length} items): ${text || "none"}`);
+}
+
+/**
+ * Answers one multi_select item if the set has one: a wrong-only pick scores 0 and the correct
+ * set scores 1, both by rule, with no grading call. Only the first one found is checked.
+ */
+async function checkMultiSelect(label: string, items: StoredItem[]): Promise<void> {
+  const found = items.find((i) => i.item.kind === "multi_select");
+  if (multiSelectChecked || !found) return;
+  step(`multi_select (${label}): graded by rule, no model call`);
+  const options = found.item.options ?? [];
+  const wrong = options.map((o, index) => (o.correct ? -1 : index)).filter((i) => i >= 0);
+  const calls = gradingCalls;
+  clockNow = dayOffset(0, 2);
+  const miss = await submitAttempt(found.id, { optionIndexes: [wrong[0]!] }, attemptDeps());
+  expect(
+    miss.gradedBy === "rule" && miss.score === 0,
+    `a wrong-only pick scores 0 by rule (${miss.score})`,
+  );
+  const hit = await submitAttempt(found.id, modelAnswer(found.item), attemptDeps());
+  expect(
+    hit.gradedBy === "rule" && hit.score === 1,
+    `the full correct set scores 1 by rule (${hit.score})`,
+  );
+  expect(gradingCalls === calls, "multi_select made no model call (grading counter unchanged)");
+  multiSelectChecked = true;
 }
 
 // ─── Code challenges ─────────────────────────────────────────────────────────
@@ -496,19 +658,27 @@ const POOR_CODE_EXPLANATION =
 const modelAnswer = (item: QuizItem) =>
   item.kind === "multiple_choice"
     ? { optionIndex: item.options!.findIndex((o) => o.correct) }
-    : item.kind === "code_challenge"
-      ? { code: item.code!.solution, explanation: modelExplanation(item) }
-      : item.kind === "predict_output"
-        ? { output: item.predict!.expected_output.join("\n") }
-        : { text: item.answer };
+    : item.kind === "multi_select"
+      ? {
+          optionIndexes: item
+            .options!.map((o, index) => (o.correct ? index : -1))
+            .filter((index) => index >= 0),
+        }
+      : item.kind === "code_challenge"
+        ? { code: item.code!.solution, explanation: modelExplanation(item) }
+        : item.kind === "predict_output"
+          ? { output: item.predict!.expected_output.join("\n") }
+          : { text: item.answer };
 const poorAnswer = (item: QuizItem) =>
   item.kind === "multiple_choice"
     ? { optionIndex: item.options!.findIndex((o) => !o.correct) }
-    : item.kind === "code_challenge"
-      ? { code: item.code!.starter, explanation: POOR_CODE_EXPLANATION }
-      : item.kind === "predict_output"
-        ? { output: "I have no idea what this prints" }
-        : { text: POOR_ANSWER };
+    : item.kind === "multi_select"
+      ? { optionIndexes: [item.options!.findIndex((o) => !o.correct)] }
+      : item.kind === "code_challenge"
+        ? { code: item.code!.starter, explanation: POOR_CODE_EXPLANATION }
+        : item.kind === "predict_output"
+          ? { output: "I have no idea what this prints" }
+          : { text: POOR_ANSWER };
 
 async function practise(items: StoredItem[]): Promise<void> {
   for (const { id, item } of items) await submitAttempt(id, modelAnswer(item), attemptDeps());
@@ -622,6 +792,11 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
       (s) => s.status !== "generating",
     );
     const setItems = await itemsIn(practiceSetActivities(practiceSetId), module1.id);
+    logKinds(
+      "targeted practice set",
+      setItems.map((i) => i.item.kind),
+    );
+    await checkMultiSelect("targeted practice set", setItems);
     clockNow = dayOffset(2);
     await practise(setItems);
     clockNow = dayOffset(2, 2);
@@ -647,8 +822,14 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
   );
   if (firstRow.status !== "in_progress") return;
   const items1 = await itemsIn(assessmentActivities(first), module1.id);
+  logKinds(
+    "assessment 1",
+    items1.map((i) => i.item.kind),
+  );
   const conceptCoverage = new Set(items1.flatMap((i) => i.item.concepts));
-  const written1 = items1.filter((i) => i.item.kind !== "multiple_choice").length;
+  const written1 = items1.filter(
+    (i) => i.item.kind !== "multiple_choice" && i.item.kind !== "multi_select",
+  ).length;
   expect(written1 > 0, `assessment 1 has ${items1.length} items, ${written1} written`);
   const codeItems1 = items1.filter((i) => i.item.kind === "code_challenge").length;
   expect(codeItems1 > 0, `assessment 1 includes ${codeItems1} code challenge(s)`);
@@ -739,6 +920,11 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
   );
   if (set.status !== "ready") return;
   const setItems = await itemsIn(practiceSetActivities(setId), module1.id);
+  logKinds(
+    "prescription practice set",
+    setItems.map((i) => i.item.kind),
+  );
+  await checkMultiSelect("prescription practice set", setItems);
   const overlapSet = maxOverlap(
     setItems.map((i) => i.item.prompt),
     [...practicePrompts, ...items1.map((i) => i.item.prompt)],
@@ -772,6 +958,10 @@ async function runMasteryPath(topicId: string, modules: PathModules, waitMs: num
   );
   if (secondRow.status !== "in_progress") return;
   const items2 = await itemsIn(assessmentActivities(second), module1.id);
+  logKinds(
+    "assessment 2",
+    items2.map((i) => i.item.kind),
+  );
   const earlier = [
     ...practicePrompts,
     ...items1.map((i) => i.item.prompt),
@@ -842,7 +1032,7 @@ function checkPredictOutput(practice: StoredItem[]): void {
 }
 
 const isRuleGradedKind = (kind: QuizItem["kind"]) =>
-  kind === "multiple_choice" || kind === "predict_output";
+  kind === "multiple_choice" || kind === "multi_select" || kind === "predict_output";
 
 type ModuleView = PathModules[number];
 
@@ -1008,6 +1198,11 @@ async function runRetentionPath(
   );
   if (refresherSet.status !== "ready") return;
   const refresherItems = await itemsIn(practiceSetActivities(practiceSetId), module1.id);
+  logKinds(
+    "refresher set",
+    refresherItems.map((i) => i.item.kind),
+  );
+  await checkMultiSelect("refresher set", refresherItems);
   const forTarget = refresherItems.filter((i) => i.item.concepts.includes(targetSlug));
   const pick = forTarget.find((i) => isRuleGraded(i.item)) ?? forTarget[0];
   expect(Boolean(pick), `the refresher set has a question on ${targetSlug}`);
@@ -1025,6 +1220,9 @@ async function runRetentionPath(
     "practice does not move the review schedule for an enrolled concept",
   );
   console.log(`  grading calls this run: ${gradingCalls}`);
+  if (!multiSelectChecked) {
+    console.log("  note: no multi_select item was generated in this run, so it was not exercised");
+  }
 }
 
 async function printGenerations(topicId: string): Promise<void> {

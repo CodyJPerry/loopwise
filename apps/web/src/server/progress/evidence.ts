@@ -43,10 +43,10 @@ export function localDayKey(at: Date, timezone: string): string {
 }
 
 /**
- * Kinds that are NOT written evidence: multiple choice is recognition and predict_output is
+ * Kinds that are NOT written evidence: multiple choice and select all are recognition, predict_output is
  * recall (tracing code), while the mastery rule's written requirement is about explaining.
  */
-export const NOT_WRITTEN_KINDS = ["multiple_choice", "predict_output"] as const;
+export const NOT_WRITTEN_KINDS = ["multiple_choice", "multi_select", "predict_output"] as const;
 
 export const isWrittenKind = (kind: string) =>
   !(NOT_WRITTEN_KINDS as readonly string[]).includes(kind);

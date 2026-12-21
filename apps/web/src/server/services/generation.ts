@@ -15,6 +15,7 @@ import {
   conceptSources,
   learningPaths,
   learningTopics,
+  moduleLessons,
   misconceptions,
   moduleConcepts,
   pathModules,
@@ -27,6 +28,7 @@ import {
 import { initialPracticeActivities } from "@/server/db/scopes";
 import {
   runAssessment,
+  runLessons,
   runPracticeSet,
   runStudyGuide,
   type ModuleStageDeps,
@@ -374,6 +376,42 @@ export async function processStudyGuideJob(
     await handleJobFailure(`study guide ${moduleId}`, error, info, {
       fail: (message) => setGuide("failed", message),
       note: (message) => setGuide("generating", message),
+    });
+  }
+}
+
+/** Lessons for one module. ensureLessons created the row in status generating. */
+export async function processLessonsJob(
+  moduleId: string,
+  info: JobAttemptInfo,
+  deps: ModuleStageDeps = moduleStageDeps(defaultDb),
+): Promise<void> {
+  const { db } = deps;
+  // Only lessons still generating may be marked failed or noted: a late job must never turn
+  // ready lessons into failed ones.
+  const setLessons = (status: "generating" | "failed", error: string | null) =>
+    db
+      .insert(moduleLessons)
+      .values({ moduleId, status, error })
+      .onConflictDoUpdate({
+        target: moduleLessons.moduleId,
+        set: { status, error },
+        setWhere: eq(moduleLessons.status, "generating"),
+      })
+      .then(() => {});
+  try {
+    const result = await runLessons(moduleId, deps); // marks the lessons ready
+    if ("skipped" in result) {
+      console.log(`[generation] lessons for module ${moduleId}: skipped (${result.status})`);
+      return;
+    }
+    console.log(
+      `[generation] lessons for module ${moduleId}: ${result.lessonCount} lessons, ${result.sectionCount} sections`,
+    );
+  } catch (error) {
+    await handleJobFailure(`lessons ${moduleId}`, error, info, {
+      fail: (message) => setLessons("failed", message),
+      note: (message) => setLessons("generating", message),
     });
   }
 }

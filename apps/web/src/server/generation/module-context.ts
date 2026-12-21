@@ -4,11 +4,12 @@
 // The system prompt is the same full chunk block the concept map and path calls used, and every
 // stage sends the same envelope schema, so all of these calls read the topic's cached prefix.
 import type { QuizItem } from "contracts";
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
-import { activities, learningPaths, pathModules } from "@/server/db/schema";
+import { activities, learningPaths, lessons, moduleLessons, pathModules } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import type { CatalogChunk, ChunkCatalog } from "@/server/llm/chunks-block";
+import type { LessonPayload } from "@/server/services/lessons";
 import { buildSystemPrompt, loadTopicContext, type TopicContext } from "./context";
 import { questionText } from "./module-checks";
 import {
@@ -180,4 +181,42 @@ export function formatSeenPrompts(prompts: readonly string[], maxChars = 400): s
       return `${i + 1}. ${flat.length > maxChars ? `${flat.slice(0, maxChars)}...` : flat}`;
     })
     .join("\n");
+}
+
+/** Written into quiz and practice prompts when the module has no ready lessons. */
+export const NO_LESSONS_OUTLINE =
+  "(This module has no lessons yet. Ask about the module concepts above.)";
+
+/**
+ * The module's lesson outline for the `{{lessons}}` slot of the quiz and practice prompts: per
+ * lesson its title, concepts, objectives, "clear on" points and the headings of any section
+ * written beyond the source. Goes in the USER message only, so the cached system prompt is
+ * unchanged. Lessons that are not ready yet give NO_LESSONS_OUTLINE.
+ */
+export async function loadLessonOutline(db: Db, moduleId: string): Promise<string> {
+  const [status] = await db
+    .select({ status: moduleLessons.status })
+    .from(moduleLessons)
+    .where(eq(moduleLessons.moduleId, moduleId));
+  if (status?.status !== "ready") return NO_LESSONS_OUTLINE;
+  const rows = await db
+    .select({ position: lessons.position, title: lessons.title, payload: lessons.payload })
+    .from(lessons)
+    .where(eq(lessons.moduleId, moduleId))
+    .orderBy(asc(lessons.position));
+  if (rows.length === 0) return NO_LESSONS_OUTLINE;
+  return rows
+    .map(({ position, title, payload }) => {
+      const lesson = payload as unknown as LessonPayload;
+      const beyond = lesson.sections.filter((s) => s.beyond_source).map((s) => s.heading);
+      return [
+        `Lesson ${position}: ${title} (concepts: ${lesson.concept_slugs.join(", ")})`,
+        `- In this lesson: ${lesson.objectives.join("; ")}`,
+        `- Be sure you're clear on: ${lesson.clear_on.join("; ")}`,
+        ...(beyond.length > 0
+          ? [`- Sections written beyond the source: ${beyond.join("; ")}`]
+          : []),
+      ].join("\n");
+    })
+    .join("\n\n");
 }

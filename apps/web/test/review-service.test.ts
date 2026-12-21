@@ -257,7 +257,7 @@ describe.skipIf(!dbUp)("spaced review", () => {
 
   it("the backfill finds nothing to do for concepts already enrolled, and is idempotent", async () => {
     const before = await masteryOf(scopeId);
-    expect(await enrollMasteredModules(db, () => at(5))).toBe(0);
+    expect(await enrollMasteredModules(db, () => at(5), { topicId: seed.topicId })).toBe(0);
     expect(await masteryOf(scopeId)).toEqual(before);
   });
 
@@ -276,7 +276,7 @@ describe.skipIf(!dbUp)("spaced review", () => {
       })
       .where(inArray(conceptMastery.conceptId, [scopeId, closureId]));
 
-    expect(await enrollMasteredModules(db, () => at(1))).toBe(2);
+    expect(await enrollMasteredModules(db, () => at(1), { topicId: seed.topicId })).toBe(2);
     const first = await masteryOf(closureId);
     expect(first.enrolledAt?.toISOString()).toBe(at(1).toISOString());
     // The first interval counts from the last answer, not from the backfill.
@@ -284,7 +284,7 @@ describe.skipIf(!dbUp)("spaced review", () => {
     expect(first.dueAt!.getTime()).toBeGreaterThan(at(-3).getTime());
     expect(first.stability).toBeGreaterThan(0);
 
-    expect(await enrollMasteredModules(db, () => at(2))).toBe(0);
+    expect(await enrollMasteredModules(db, () => at(2), { topicId: seed.topicId })).toBe(0);
     expect(await masteryOf(closureId)).toEqual(first);
   });
 
@@ -729,7 +729,7 @@ describe.skipIf(!dbUp)("the daily limit", () => {
     await db
       .insert(moduleConcepts)
       .values(extra.map((c) => ({ moduleId: seed.module1, conceptId: c.id })));
-    await enrollMasteredModules(db, () => at(0));
+    await enrollMasteredModules(db, () => at(0), { topicId: seed.topicId });
     const all = await db
       .select({ id: concepts.id })
       .from(concepts)

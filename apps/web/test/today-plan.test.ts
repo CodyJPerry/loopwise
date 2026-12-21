@@ -405,6 +405,67 @@ describe("planToday: step kinds", () => {
   });
 });
 
+describe("planToday: a lesson to read", () => {
+  const lessonTopic = (over: Partial<PlanTopic> = {}) =>
+    topic({
+      step: {
+        kind: "read",
+        status: "Lesson 2 of 4: Terminal vs Node",
+        action: "Read lesson",
+        href: "/topics/t1/modules/m1/lessons/2",
+        lesson: { position: 2, title: "Terminal vs Node", count: 4, minutes: 8 },
+      },
+      ...over,
+    });
+
+  it("names the lesson and takes its minutes from the lesson", () => {
+    const plan = planToday(input({ topics: [lessonTopic()] }));
+    expect(plan.steps[0]).toEqual({
+      kind: "continue",
+      title: "Read Lesson 2: Terminal vs Node",
+      detail: "Closures, module 1 of 7. Lesson 2 of 4: Terminal vs Node.",
+      minutes: 8,
+      href: "/topics/t1/modules/m1/lessons/2",
+      actionLabel: "Read lesson",
+    });
+    expect(plan.totalMinutes).toBe(8);
+    expect(plan.headline).toBe("About 8 minutes today.");
+  });
+
+  it("falls back to a one minute look at the module when no lesson can be opened", () => {
+    const plan = planToday(
+      input({
+        topics: [
+          lessonTopic({
+            step: {
+              kind: "read",
+              status: "Lessons are being written",
+              action: "Open the lessons",
+              href: "/topics/t1/modules/m1",
+            },
+          }),
+        ],
+      }),
+    );
+    expect(plan.steps[0]).toMatchObject({
+      title: "Open the Where variables live lessons",
+      minutes: 1,
+      href: "/topics/t1/modules/m1",
+      actionLabel: "Open the lessons",
+    });
+  });
+
+  it("keeps the program label and the dashless copy rules", () => {
+    const plan = planToday(
+      input({ topics: [lessonTopic({ program: { title: "JavaScript", position: 2, count: 4 } })] }),
+    );
+    expect(plan.steps[0]!.detail).toBe(
+      "JavaScript · Course 2 of 4. Closures, module 1 of 7. Lesson 2 of 4: Terminal vs Node.",
+    );
+    expect(JSON.stringify(plan)).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
 describe("planToday: start a course", () => {
   it("offers the next course as a five minute step with the program and a library hint", () => {
     const plan = planToday(input({ startableCourses: [course()] }));

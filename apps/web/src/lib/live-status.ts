@@ -12,6 +12,7 @@ export function isInFlight(status: TopicStatus): boolean {
       (m) =>
         m.quizStatus === "generating" ||
         m.studyGuideStatus === "generating" ||
+        m.lessonsStatus === "generating" ||
         m.practiceSets.some((set) => set.status === "generating") ||
         m.assessment?.status === "generating",
     )
@@ -31,6 +32,7 @@ export function statusFingerprint(status: TopicStatus): string {
       m.activityCount,
       m.state,
       m.studyGuideStatus,
+      m.lessonsStatus,
       m.practiceSets.map((set) => [set.id, set.status]),
       m.assessment ? [m.assessment.id, m.assessment.status] : null,
     ]),

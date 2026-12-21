@@ -13,15 +13,19 @@ export const PROMPT_VERSIONS = {
   "learning-path": 1,
   // v2: code_challenge items (shared rules in code-challenges/v1).
   // v3: predict_output items (shared rules in predict-output/v1).
-  quiz: 3,
+  // v4: question-type rules (multiple_choice, multi_select) and the lesson outline.
+  quiz: 4,
   // v2: code challenges (the learner's code and test results next to the explanation).
   grading: 2,
   "study-guide": 1,
   // v3 (both): predict_output slot.
-  assessment: 3,
-  "practice-targeted": 3,
+  // v4 (both): question-type rules (multiple_choice, multi_select); practice also gets the lesson
+  // outline.
+  assessment: 4,
+  "practice-targeted": 4,
   "code-challenges": 1,
   "predict-output": 1,
+  lessons: 1,
 } as const;
 
 export type PromptStage = keyof typeof PROMPT_VERSIONS;

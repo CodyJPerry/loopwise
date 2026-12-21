@@ -2,7 +2,7 @@
 // Grades one answer to one quiz item (multiple choice by rule, written kinds by Claude against
 // the rubric), saves the attempt and updates concept mastery in the same transaction.
 // Grading is synchronous: the learner is waiting, and a local call takes a few seconds.
-import { CODE_LIMITS, type QuizItem } from "contracts";
+import { CODE_LIMITS, MULTI_SELECT_OPTIONS, type QuizItem } from "contracts";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getConfig } from "@/config";
@@ -30,6 +30,7 @@ import {
 } from "@/server/llm/grade";
 import type { LlmClient } from "@/server/llm/types";
 import { codeChallengeScore, type CodeScoreParts } from "@/server/progress/code-score";
+import { multiSelectPickError, scoreMultiSelect } from "@/server/progress/multi-select-score";
 import {
   isBlankOutput,
   scorePredictOutput,
@@ -44,13 +45,15 @@ import {
   type FirstFailure,
 } from "./code-challenges";
 import { applyAttemptToMastery } from "./mastery";
+import { requireLessonsRead } from "./lessons";
 import { requireModuleUnlocked } from "./module-progress";
 
 export const ANSWER_MAX = 4000;
 const GRADING_TIMEOUT_MS = 120_000;
 
 /**
- * `{ text }` for written kinds, `{ optionIndex }` for multiple choice, `{ code, explanation }` for a
+ * `{ text }` for written kinds, `{ optionIndex }` for multiple choice, `{ optionIndexes }` for
+ * select all (multi_select), `{ code, explanation }` for a
  * code challenge, `{ output }` for predict_output.
  */
 export const attemptResponseSchema = z.union([
@@ -62,6 +65,13 @@ export const attemptResponseSchema = z.union([
       .max(ANSWER_MAX, `Keep your answer under ${ANSWER_MAX} characters.`),
   }),
   z.strictObject({ optionIndex: z.number().int().min(0) }),
+  /** multi_select: every option the learner ticked (checked for range and duplicates on grading). */
+  z.strictObject({
+    optionIndexes: z
+      .array(z.number().int().min(0))
+      .min(1, "Pick at least one option.")
+      .max(MULTI_SELECT_OPTIONS.max, "Pick only from the listed options."),
+  }),
   /** A code challenge: the learner's code plus a written explanation of why it works. */
   z.strictObject({
     code: z.string().max(CODE_LIMITS.codeBytes, "Your code is too long."),
@@ -87,12 +97,29 @@ export type Reveal = {
   rubric: QuizItem["rubric"];
   /** Multiple choice only. */
   correctOptionIndex?: number;
+  /** multi_select only: every correct option. */
+  correctOptionIndexes?: number[];
   /** Multiple choice, wrong pick only: the misconception behind the chosen option. */
   misconceptionForChosen?: { statement: string; correction: string | null };
   /** Code challenges: the reference solution. */
   solution?: string;
   /** predict_output: the real printed lines (verified in the sandbox at generation time). */
   expectedOutput?: string[];
+};
+
+/** What a graded multi_select answer adds to the result: every option, marked. */
+export type MultiSelectAttemptDetails = {
+  options: {
+    index: number;
+    text: string;
+    picked: boolean;
+    correct: boolean;
+    /** A wrong option the learner picked: the misconception it reflects, when known. */
+    misconception?: { statement: string; correction: string | null };
+  }[];
+  correctPicks: number;
+  wrongPicks: number;
+  correctCount: number;
 };
 
 /** What a graded predict_output answer adds to the result: the line-by-line comparison. */
@@ -133,6 +160,8 @@ export type AttemptResult = {
   code?: CodeAttemptDetails;
   /** predict_output only. */
   predict?: PredictAttemptDetails;
+  /** multi_select only. */
+  multiSelect?: MultiSelectAttemptDetails;
 };
 
 /** What `attempts.feedback` holds. */
@@ -145,6 +174,7 @@ type StoredFeedback = {
   misconceptionForChosen: Reveal["misconceptionForChosen"] | null;
   code?: CodeAttemptDetails;
   predict?: PredictAttemptDetails;
+  multiSelect?: MultiSelectAttemptDetails;
 };
 
 type Grade = Omit<StoredFeedback, "reread"> & {
@@ -153,12 +183,18 @@ type Grade = Omit<StoredFeedback, "reread"> & {
 };
 
 function revealFor(item: QuizItem, stored: StoredFeedback): Reveal {
-  const correctIndex = item.options?.findIndex((o) => o.correct);
+  const multi = item.kind === "multi_select";
+  const correctIndex = multi ? undefined : item.options?.findIndex((o) => o.correct);
   return {
     answer: item.answer,
     rubric: item.rubric,
     ...(correctIndex !== undefined && correctIndex >= 0
       ? { correctOptionIndex: correctIndex }
+      : {}),
+    ...(multi && item.options
+      ? {
+          correctOptionIndexes: item.options.flatMap((o, i) => (o.correct ? [i] : [])),
+        }
       : {}),
     ...(stored.misconceptionForChosen
       ? { misconceptionForChosen: stored.misconceptionForChosen }
@@ -183,6 +219,7 @@ export function toAttemptResult(row: typeof attempts.$inferSelect, item: QuizIte
     gradedBy: stored.gradedBy,
     reveal: revealFor(item, stored),
     ...(stored.code ? { code: stored.code } : {}),
+    ...(stored.multiSelect ? { multiSelect: stored.multiSelect } : {}),
     ...(stored.predict ? { predict: stored.predict } : {}),
   };
 }
@@ -287,6 +324,106 @@ async function gradeMultipleChoice(
     rereadChunk: firstAnchor ? { chunkId: firstAnchor.chunk_id, label: firstAnchor.label } : null,
     gradedBy: "rule",
     misconceptionForChosen: misconception,
+  };
+}
+
+// ─── Select all that apply: deterministic ────────────────────────────────────
+
+/** The concept's known correction for each misconception statement (matched by exact text). */
+async function misconceptionCorrections(
+  db: Db,
+  conceptIds: string[],
+): Promise<Map<string, string | null>> {
+  if (conceptIds.length === 0) return new Map();
+  const rows = await db
+    .select({ statement: misconceptions.statement, correction: misconceptions.correction })
+    .from(misconceptions)
+    .where(inArray(misconceptions.conceptId, conceptIds));
+  return new Map(rows.map((r) => [r.statement.trim(), r.correction]));
+}
+
+/**
+ * Grades a multi_select answer by rule (see progress/multi-select-score.ts), with no model call.
+ * Feedback names how many right answers were picked, lists the right answers when any were missed,
+ * and adds the correction for every wrong option picked.
+ */
+export async function gradeMultiSelect(
+  db: Db,
+  item: QuizItem,
+  conceptIds: string[],
+  optionIndexes: number[],
+): Promise<Grade> {
+  const options = item.options ?? [];
+  const pickError = multiSelectPickError(optionIndexes, options.length);
+  if (pickError) throw new ServiceError(pickError);
+  const result = scoreMultiSelect(
+    options.map((o) => o.correct),
+    optionIndexes,
+  );
+  const picked = new Set(optionIndexes);
+  const wrongPicked = options.filter((o, i) => picked.has(i) && !o.correct);
+  const corrections = wrongPicked.some((o) => o.misconception)
+    ? await misconceptionCorrections(db, conceptIds)
+    : new Map<string, string | null>();
+
+  const details: MultiSelectAttemptDetails = {
+    options: options.map((o, index) => {
+      const isPicked = picked.has(index);
+      const misconception =
+        isPicked && !o.correct && o.misconception
+          ? {
+              statement: o.misconception,
+              correction: corrections.get(o.misconception.trim()) ?? null,
+            }
+          : undefined;
+      return {
+        index,
+        text: o.text,
+        picked: isPicked,
+        correct: o.correct,
+        ...(misconception ? { misconception } : {}),
+      };
+    }),
+    correctPicks: result.correctPicks,
+    wrongPicks: result.wrongPicks,
+    correctCount: result.correctCount,
+  };
+
+  if (result.exact) {
+    return {
+      score: 1,
+      feedback: `Correct: you picked all ${result.correctCount} right answers.`,
+      conceptsShown: item.concepts,
+      conceptsMissed: [],
+      rereadChunk: null,
+      gradedBy: "rule",
+      misconceptionForChosen: null,
+      multiSelect: details,
+    };
+  }
+
+  const rightTexts = options.filter((o) => o.correct).map((o) => asSentence(o.text).slice(0, -1));
+  const wrongPart =
+    result.wrongPicks === 0
+      ? ""
+      : ` and ${result.wrongPicks} wrong one${result.wrongPicks === 1 ? "" : "s"}`;
+  const fixes = details.options
+    .map((o) => o.misconception?.correction)
+    .filter((c): c is string => Boolean(c));
+  const firstAnchor = item.anchors[0];
+  return {
+    score: result.score,
+    feedback: [
+      `Not quite. You picked ${result.correctPicks} of ${result.correctCount} right answers${wrongPart}.`,
+      `The right answers are: ${rightTexts.join("; ")}.`,
+      ...fixes,
+    ].join(" "),
+    conceptsShown: [],
+    conceptsMissed: item.concepts,
+    rereadChunk: firstAnchor ? { chunkId: firstAnchor.chunk_id, label: firstAnchor.label } : null,
+    gradedBy: "rule",
+    misconceptionForChosen: null,
+    multiSelect: details,
   };
 }
 
@@ -554,6 +691,7 @@ export async function submitAttempt(
     );
   }
   await requireModuleUnlocked(activity.moduleId, deps.db);
+  await requireLessonsRead(activity.moduleId, deps.db);
   return gradeAndStoreAttempt(activityId, rawResponse, deps);
 }
 
@@ -597,6 +735,11 @@ export async function gradeAndStoreAttempt(
   if (item.kind === "multiple_choice") {
     if (!("optionIndex" in response)) throw new ServiceError("Pick one of the options.");
     grade = await gradeMultipleChoice(deps.db, item, conceptIds, response.optionIndex);
+  } else if (item.kind === "multi_select") {
+    if (!("optionIndexes" in response)) {
+      throw new ServiceError("Select every option that applies.");
+    }
+    grade = await gradeMultiSelect(deps.db, item, conceptIds, response.optionIndexes);
   } else if (item.kind === "code_challenge") {
     if (!("code" in response)) throw new ServiceError("Write your code and an explanation.");
     grade = await gradeCodeChallenge(deps, activity, response);

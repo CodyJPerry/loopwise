@@ -17,6 +17,7 @@ import {
 import { initialPracticeActivities } from "@/server/db/scopes";
 import { ServiceError } from "@/server/errors";
 import { toAttemptResult, type AttemptResult } from "./attempts";
+import { requireLessonsRead } from "./lessons";
 import { requireModuleUnlocked } from "./module-progress";
 
 export type LearnerItemView = {
@@ -147,6 +148,7 @@ export async function getModuleQuiz(moduleId: string, db: Db = defaultDb): Promi
     .where(eq(pathModules.id, moduleId));
   if (!mod) throw new ServiceError("That module does not exist.", "not_found");
   await requireModuleUnlocked(moduleId, db);
+  await requireLessonsRead(moduleId, db);
 
   // The initial practice quiz only: never practice-set or assessment items.
   const items = await loadLearnerItems(db, moduleId, initialPracticeActivities());

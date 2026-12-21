@@ -8,6 +8,7 @@ import {
   assessments,
   learningPaths,
   learningTopics,
+  moduleLessons,
   pathModules,
   practiceSets,
   studyGuides,
@@ -38,6 +39,8 @@ export type TopicStatus = {
     reasons: string[];
     /** null until a study guide has been requested for the module. */
     studyGuideStatus: (typeof studyGuides.$inferSelect)["status"] | null;
+    /** null until lessons have been requested for the module. */
+    lessonsStatus: (typeof moduleLessons.$inferSelect)["status"] | null;
     practiceSets: {
       id: string;
       reason: (typeof practiceSets.$inferSelect)["reason"];
@@ -101,7 +104,7 @@ export async function getTopicStatus(topicId: string): Promise<TopicStatus> {
   const countByModule = new Map(counts.map((c) => [c.moduleId, c.total]));
 
   const moduleIds = moduleRows.map((m) => m.id);
-  const [gateStates, guideRows, setRows, assessmentRows] =
+  const [gateStates, guideRows, setRows, assessmentRows, lessonRows] =
     moduleIds.length && latestPath
       ? await Promise.all([
           getPathModuleStates(db, latestPath.id),
@@ -116,8 +119,12 @@ export async function getTopicStatus(topicId: string): Promise<TopicStatus> {
             .from(assessments)
             .where(inArray(assessments.moduleId, moduleIds))
             .orderBy(asc(assessments.attemptNumber)),
+          db
+            .select({ moduleId: moduleLessons.moduleId, status: moduleLessons.status })
+            .from(moduleLessons)
+            .where(inArray(moduleLessons.moduleId, moduleIds)),
         ])
-      : [new Map(), [], [], []];
+      : [new Map(), [], [], [], []];
 
   return {
     topicId,
@@ -138,6 +145,7 @@ export async function getTopicStatus(topicId: string): Promise<TopicStatus> {
         state: gateStates.get(m.id)?.state ?? "locked",
         reasons: gateStates.get(m.id)?.reasons ?? [],
         studyGuideStatus: guideRows.find((g) => g.moduleId === m.id)?.status ?? null,
+        lessonsStatus: lessonRows.find((l) => l.moduleId === m.id)?.status ?? null,
         practiceSets: setRows
           .filter((s) => s.moduleId === m.id)
           .map((s) => ({ id: s.id, reason: s.reason, status: s.status })),

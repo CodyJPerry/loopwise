@@ -5,12 +5,13 @@
 import {
   checkAssessmentCoverage,
   checkCodeChallenges,
+  checkLessons,
   checkPredictOutputs,
   checkQuiz,
   checkStudyGuide,
 } from "contracts";
 import { eq } from "drizzle-orm";
-import { assessments, practiceSets, studyGuides } from "@/server/db/schema";
+import { assessments, moduleLessons, practiceSets, studyGuides } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import { generateValidated } from "@/server/llm/generate";
 import { loadPrompt, renderPrompt } from "@/server/llm/prompts";
@@ -19,12 +20,14 @@ import {
   assessmentShapeText,
   checkAssessmentCount,
   checkNotSeen,
+  checkTargetedCodeItem,
   checkTargetedPractice,
   TARGETED_ITEMS_PER_CONCEPT,
 } from "./module-checks";
 import {
   describeModuleConcepts,
   formatSeenPrompts,
+  loadLessonOutline,
   loadModuleGenContext,
   loadSeenPrompts,
 } from "./module-context";
@@ -35,7 +38,13 @@ import {
   targetedChallenges,
   targetedCountRule,
 } from "./code-prompts";
-import { persistAssessment, persistPracticeSet, persistStudyGuide } from "./persist";
+import { LANGUAGE_NAMES } from "./code-prompts";
+import {
+  persistAssessment,
+  persistLessons,
+  persistPracticeSet,
+  persistStudyGuide,
+} from "./persist";
 import {
   assessmentPredictRule,
   assessmentPredicts,
@@ -101,6 +110,67 @@ export async function runStudyGuide(
     topicId: mc.mod.topicId,
     conceptCount: data.concepts.length,
     keyTermCount: data.key_terms.length,
+  };
+}
+
+// ─── Lessons ─────────────────────────────────────────────────────────────────
+
+/** The `{{code_note}}` line of the lessons prompt. */
+export function lessonCodeNote(language: keyof typeof LANGUAGE_NAMES | null): string {
+  return language
+    ? `This topic's code language is ${LANGUAGE_NAMES[language]}. Write code examples in ${LANGUAGE_NAMES[language]} and tag their fenced blocks \`${language}\`.`
+    : "This topic has no code language. Use code only where the sources do, and tag every fenced block with its language.";
+}
+
+/**
+ * The module's lessons: one call through the shared envelope (same system prompt and schema as
+ * every other stage, so the cached prefix hits), validated with the one retry, anchors translated
+ * to chunk uuids, persisted with `module_lessons` set to ready.
+ */
+export async function runLessons(
+  moduleId: string,
+  deps: ModuleStageDeps,
+): Promise<{ topicId: string; lessonCount: number; sectionCount: number } | SkippedStage> {
+  // ensureLessons creates the row as generating before queueing. A duplicate job that finds it
+  // ready or failed does nothing (a missing row still runs, and the persist creates it).
+  const [current] = await deps.db
+    .select({ status: moduleLessons.status })
+    .from(moduleLessons)
+    .where(eq(moduleLessons.moduleId, moduleId));
+  if (current && current.status !== "generating") return skipped(current.status);
+
+  const mc = await loadModuleGenContext(deps.db, moduleId);
+  const { topic } = mc;
+  const stage = await loadPrompt("lessons");
+  const promptVersion = versionOf(mc.system.version, stage.version);
+
+  const { data } = await generateValidated(
+    {
+      stage: "lessons",
+      schemaId: "lessons",
+      system: mc.system.text,
+      prompt: renderPrompt(stage.text, {
+        topic: topic.title,
+        depth: topic.depth,
+        position: mc.mod.position,
+        title: mc.mod.title,
+        goal: mc.mod.goal,
+        code_note: lessonCodeNote(mc.codeLanguage),
+        concepts: describeModuleConcepts(mc),
+      }),
+      promptVersion,
+      model: modelOf(deps),
+      check: (lessons) => checkLessons(lessons, mc.slugs, mc.allowedChunkIds),
+    },
+    { client: deps.client, record: dbRecorder(deps.db, mc.mod.topicId, moduleId) },
+  );
+
+  const written = await persistLessons(deps.db, moduleId, data, mc.catalog, promptVersion);
+  if (!written) return skipped("no longer generating");
+  return {
+    topicId: mc.mod.topicId,
+    lessonCount: data.lessons.length,
+    sectionCount: data.lessons.reduce((n, l) => n + l.sections.length, 0),
   };
 }
 
@@ -229,11 +299,12 @@ export async function runPracticeSet(
     throw new ServiceError("This practice set has no concepts from its module to practise.");
   }
   const targetSlugs = targets.map((c) => c.slug);
-  const [stage, seen, code, predict] = await Promise.all([
+  const [stage, seen, code, predict, lessonOutline] = await Promise.all([
     loadPrompt("practice-targeted"),
     loadSeenPrompts(deps.db, set.moduleId),
     codeChallengeSection(codeLanguage, targetedCountRule(targets.length)),
     predictOutputSection(codeLanguage, targetedPredictRule(targets.length)),
+    loadLessonOutline(deps.db, set.moduleId),
   ]);
 
   const { data } = await generateValidated(
@@ -255,6 +326,7 @@ export async function runPracticeSet(
         seen: formatSeenPrompts(seen),
         code_challenges: code.text,
         predict_output: predict.text,
+        lessons: lessonOutline,
       }),
       promptVersion: versionOf(mc.system.version, stage.version, code.version, predict.version),
       model: modelOf(deps),
@@ -263,6 +335,7 @@ export async function runPracticeSet(
         // checkQuiz with only the target slugs rejects items about any other concept.
         ...checkQuiz(quiz, targetSlugs, mc.allowedChunkIds),
         ...checkTargetedPractice(quiz, targetSlugs),
+        ...checkTargetedCodeItem(quiz, codeLanguage),
         ...checkCodeChallenges(quiz, { topicLanguage: codeLanguage }),
         ...checkChallengeCount(quiz, codeLanguage, targetedChallenges(targets.length)),
         ...checkPredictOutputs(quiz, { topicLanguage: codeLanguage }),

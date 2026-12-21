@@ -187,7 +187,11 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
 
     // The prompt carries the JavaScript challenge rules; the retry names the failing cases.
     expect(d.client.requests[0]!.prompt).toContain("This topic's code language is JavaScript");
-    expect(d.client.requests[0]!.prompt).toContain("Include exactly 1 `code_challenge` item");
+    expect(d.client.requests[0]!.prompt).toContain("Include up to 1 `code_challenge` item");
+    expect(d.client.requests[0]!.prompt).toContain("Include up to 1 `predict_output` item");
+    // Per-concept mix: no absolute count that a 3-item set could not meet.
+    expect(d.client.requests[0]!.prompt).not.toContain("At least 3 are");
+    expect(d.client.requests[0]!.prompt).toContain("exactly one `explain_why`");
     const retry = d.client.requests[1]!.prompt;
     expect(retry).toContain(
       "item p3: the reference solution fails hidden test 1 ('starts from 10'): expected [11,12] got [11,11]",
@@ -204,7 +208,7 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
       expect.arrayContaining([expect.stringMatching(/reference solution fails example 1/)]),
     );
     expect(last[1]!.promptVersion).toBe(
-      "system/v2+practice-targeted/v3+code-challenges/v1+predict-output/v1",
+      "system/v2+practice-targeted/v4+code-challenges/v1+predict-output/v1",
     );
 
     // Stored with its code object; the learner view drops the solution, tests and test names.

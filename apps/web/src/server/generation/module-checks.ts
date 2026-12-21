@@ -1,7 +1,7 @@
 // Semantic checks for the mastery-gate stages that the contracts package does not cover, because
 // they depend on app state (the "already seen" list, depth counts, target concepts). Pure
 // functions returning retry-ready error strings, like packages/contracts/src/semantic.ts.
-import { ASSESSMENT_MIX, type Quiz, type QuizItem } from "contracts";
+import { ASSESSMENT_MIX, type CodeLanguage, type Quiz, type QuizItem } from "contracts";
 import type { Depth } from "./context";
 
 // ─── Already seen ────────────────────────────────────────────────────────────
@@ -136,4 +136,21 @@ export function checkTargetedPractice(quiz: Quiz, targetSlugs: readonly string[]
     }
   }
   return errors;
+}
+
+/**
+ * On a code topic a targeted set holds at least one predict_output or code_challenge item (either
+ * one). The two kinds share the requirement, so a 3-item set (explain_why, a choice item and one
+ * more) can satisfy it.
+ */
+export function checkTargetedCodeItem(quiz: Quiz, language: CodeLanguage | null): string[] {
+  if (!language) return [];
+  const hasCodeItem = quiz.items.some(
+    (i) => i.kind === "code_challenge" || i.kind === "predict_output",
+  );
+  return hasCodeItem
+    ? []
+    : [
+        `this is a ${language} topic, so include at least one predict_output or code_challenge item`,
+      ];
 }

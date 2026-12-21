@@ -53,6 +53,7 @@ import {
   type AttemptResult,
   type Reread,
 } from "./attempts";
+import { requireLessonsRead } from "./lessons";
 import { getModuleStateFor, lockedMessage } from "./module-progress";
 import { toLearnerView, type LearnerItemView } from "./quizzes";
 
@@ -418,6 +419,7 @@ export async function startAssessment(
   if (progress.state === "mastered") {
     throw new ServiceError("This module is already mastered.", "conflict");
   }
+  await requireLessonsRead(moduleId, db);
   if (progress.activeAssessmentId) {
     throw new ServiceError("An assessment is already in progress for this module.", "conflict");
   }
@@ -936,7 +938,10 @@ export async function submitAssessment(
 }
 
 /** Queues a practice set job; on failure marks the set failed (the learner can ask for more). */
-export async function enqueuePracticeSet(deps: AssessmentDeps, practiceSetId: string): Promise<void> {
+export async function enqueuePracticeSet(
+  deps: AssessmentDeps,
+  practiceSetId: string,
+): Promise<void> {
   try {
     await deps.enqueue("generate-practice-set", { practiceSetId });
   } catch (error) {
@@ -960,6 +965,7 @@ export async function requestPracticeSet(
   const mod = await loadModule(db, moduleId);
   const { state, reasons } = await getModuleStateFor(moduleId, db);
   if (state === "locked") throw new ServiceError(lockedMessage(reasons), "conflict");
+  await requireLessonsRead(moduleId, db);
 
   const evidence = await getModuleConceptEvidence(db, moduleId, getConfig().timezone);
   const { evaluated } = evaluateModule(evidence);

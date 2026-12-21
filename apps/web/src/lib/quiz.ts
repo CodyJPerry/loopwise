@@ -104,6 +104,7 @@ export const KIND_LABEL: Record<LearnerItem["kind"], string> = {
   short_answer: "Short answer",
   explain_why: "Explain why",
   multiple_choice: "Multiple choice",
+  multi_select: "Select all",
   predict: "Predict",
   apply: "Apply",
   code_challenge: "Code challenge",

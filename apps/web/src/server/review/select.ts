@@ -4,6 +4,7 @@ import { localDaysBetween } from "./schedule";
 
 export type ReviewItemKind =
   | "multiple_choice"
+  | "multi_select"
   | "short_answer"
   | "explain_why"
   | "predict"
@@ -57,12 +58,14 @@ const KIND_PRIORITY: Record<ReviewItemKind, number> = {
   predict: 1,
   apply: 1,
   multiple_choice: 2,
+  multi_select: 2,
   code_challenge: 3,
 };
 
 /** Minutes to answer one item of this kind. */
 export const MINUTES_PER_KIND: Record<ReviewItemKind, number> = {
   multiple_choice: 0.5,
+  multi_select: 1,
   predict_output: 1,
   short_answer: 2,
   explain_why: 2,

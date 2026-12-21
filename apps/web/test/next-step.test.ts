@@ -29,6 +29,7 @@ const base: NextStepInput = {
   assessment: null,
   retake: null,
   canStartAssessment: false,
+  lessons: null,
 };
 
 describe("practiceHint", () => {
@@ -54,6 +55,90 @@ describe("practiceHint", () => {
   });
   it("has nothing to say when every concept is ready", () => {
     expect(practiceHint([concept({ mastered: true })], rules)).toBeNull();
+  });
+});
+
+describe("decideNextStep: lessons", () => {
+  const unread = (over: Partial<NonNullable<NextStepInput["lessons"]>> = {}) => ({
+    gateOpen: false,
+    status: "ready" as const,
+    next: { position: 2, title: "Terminal vs Node", minutes: 8 },
+    count: 4,
+    ...over,
+  });
+
+  it("points at the first unread lesson before practice or study", () => {
+    const step = decideNextStep({ ...base, studyGuideReady: false, lessons: unread() });
+    expect(step).toEqual({
+      kind: "read",
+      status: "Lesson 2 of 4: Terminal vs Node",
+      action: "Read lesson",
+      href: "/topics/t/modules/m/lessons/2",
+      tone: "action",
+      lesson: { position: 2, title: "Terminal vs Node", count: 4, minutes: 8 },
+    });
+  });
+
+  it("beats readiness: unread lessons keep the assessment closed", () => {
+    expect(decideNextStep({ ...base, canStartAssessment: true, lessons: unread() }).kind).toBe(
+      "read",
+    );
+  });
+
+  it("beats a retake, but not an assessment already in flight", () => {
+    const retake = {
+      availableAt: now,
+      allowed: true,
+      done: 1,
+      total: 1,
+      practiceSetId: null,
+      practiceSetReady: false,
+    };
+    expect(decideNextStep({ ...base, retake, lessons: unread() }).kind).toBe("read");
+    const inFlight = {
+      id: "a",
+      status: "in_progress" as const,
+      answered: 1,
+      total: 4,
+    };
+    expect(decideNextStep({ ...base, assessment: inFlight, lessons: unread() }).kind).toBe(
+      "resume-assessment",
+    );
+  });
+
+  it("falls through once the gate is open or lessons do not apply", () => {
+    expect(decideNextStep({ ...base, lessons: unread({ gateOpen: true, next: null }) }).kind).toBe(
+      "practise",
+    );
+    expect(decideNextStep({ ...base, lessons: null }).kind).toBe("practise");
+  });
+
+  it("says what is happening when there is no lesson to open", () => {
+    expect(
+      decideNextStep({ ...base, lessons: unread({ status: "generating", next: null, count: 0 }) }),
+    ).toMatchObject({
+      kind: "read",
+      status: "Lessons are being written",
+      action: "Open the lessons",
+      href: "/topics/t/modules/m",
+      tone: "busy",
+    });
+    expect(
+      decideNextStep({ ...base, lessons: unread({ status: "none", next: null, count: 0 }) }),
+    ).toMatchObject({ status: "Lessons are not written yet", action: "Open the lessons" });
+    expect(
+      decideNextStep({ ...base, lessons: unread({ status: "failed", next: null, count: 0 }) }),
+    ).toMatchObject({ status: "Lessons could not be written", action: "Try again" });
+    for (const status of ["none", "generating", "failed"] as const) {
+      expect(
+        decideNextStep({ ...base, lessons: unread({ status, next: null, count: 0 }) }).lesson,
+      ).toBeUndefined();
+    }
+  });
+
+  it("uses no dashes", () => {
+    const text = JSON.stringify(decideNextStep({ ...base, lessons: unread() }));
+    expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 });
 
@@ -226,8 +311,14 @@ describe("toNextStepInput", () => {
         },
         canStartAssessment: { allowed: false },
       },
-      { now, rules, activeCounts: { answered: 1, total: 4 } },
+      {
+        now,
+        rules,
+        activeCounts: { answered: 1, total: 4 },
+        lessons: { gateOpen: false, status: "ready", next: null, count: 2 },
+      },
     );
+    expect(input.lessons).toEqual({ gateOpen: false, status: "ready", next: null, count: 2 });
     expect(input.moduleHref).toBe("/topics/t/modules/m");
     expect(input.assessment).toEqual({ id: "a2", status: "in_progress", answered: 1, total: 4 });
     expect(input.retake).toMatchObject({

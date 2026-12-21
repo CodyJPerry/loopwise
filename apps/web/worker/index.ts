@@ -45,6 +45,7 @@ async function main() {
     generationOptions,
     handlers[QUEUES.generatePracticeSet],
   );
+  await boss.work(QUEUES.generateLessons, generationOptions, handlers[QUEUES.generateLessons]);
 
   console.log(
     `[worker] ${appName} worker started, listening on ${Object.values(QUEUES).join(", ")}`,

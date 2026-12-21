@@ -57,6 +57,13 @@
       "when": 1797787847242,
       "tag": "0007_mushy_xavin",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797808850215,
+      "tag": "0008_greedy_champions",
+      "breakpoints": true
     }
   ]
 }

@@ -18,6 +18,7 @@ const base: TopicStatus = {
       state: "open",
       reasons: [],
       studyGuideStatus: null,
+      lessonsStatus: null,
       practiceSets: [],
       assessment: null,
     },
@@ -40,6 +41,15 @@ describe("isInFlight", () => {
     expect(
       isInFlight({ ...base, modules: [{ ...base.modules[0]!, quizStatus: "generating" }] }),
     ).toBe(true);
+  });
+
+  it("is true while lessons are being written, and their arrival changes the fingerprint", () => {
+    const mod = base.modules[0]!;
+    const writing = { ...base, modules: [{ ...mod, lessonsStatus: "generating" as const }] };
+    const ready = { ...base, modules: [{ ...mod, lessonsStatus: "ready" as const }] };
+    expect(isInFlight(writing)).toBe(true);
+    expect(isInFlight(ready)).toBe(false);
+    expect(statusFingerprint(writing)).not.toBe(statusFingerprint(ready));
   });
 
   it("is true while a study guide, practice set or assessment is being written", () => {

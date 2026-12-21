@@ -18,6 +18,7 @@ import type { Db } from "@/server/db/client";
 import {
   assessments,
   learningTopics,
+  moduleLessons,
   pathModules,
   practiceSets,
   studyGuides,
@@ -34,6 +35,7 @@ export const SWEPT_QUEUES = [
   QUEUES.generateStudyGuide,
   QUEUES.generateAssessment,
   QUEUES.generatePracticeSet,
+  QUEUES.generateLessons,
 ] as const satisfies readonly QueueName[];
 
 /** The job queue operations the sweep needs; pg-boss in production, an in-memory fake in tests. */
@@ -58,7 +60,7 @@ export interface SweepResult {
 type StuckRow = { queue: QueueName; field: string; id: string; calls: number };
 
 async function findStuckRows(db: Db): Promise<StuckRow[]> {
-  const [mapping, pathing, quizzes, guides, assessmentRows, sets] = await Promise.all([
+  const [mapping, pathing, quizzes, guides, assessmentRows, sets, lessonRows] = await Promise.all([
     db
       .select({ id: learningTopics.id })
       .from(learningTopics)
@@ -80,6 +82,10 @@ async function findStuckRows(db: Db): Promise<StuckRow[]> {
       .select({ id: practiceSets.id })
       .from(practiceSets)
       .where(eq(practiceSets.status, "generating")),
+    db
+      .select({ id: moduleLessons.moduleId })
+      .from(moduleLessons)
+      .where(eq(moduleLessons.status, "generating")),
   ]);
   const rows = (
     queue: QueueName,
@@ -94,6 +100,7 @@ async function findStuckRows(db: Db): Promise<StuckRow[]> {
     ...rows(QUEUES.generateStudyGuide, "moduleId", SINGLE_STAGE_CALLS, guides),
     ...rows(QUEUES.generateAssessment, "assessmentId", SINGLE_STAGE_CALLS, assessmentRows),
     ...rows(QUEUES.generatePracticeSet, "practiceSetId", SINGLE_STAGE_CALLS, sets),
+    ...rows(QUEUES.generateLessons, "moduleId", SINGLE_STAGE_CALLS, lessonRows),
   ];
 }
 

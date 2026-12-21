@@ -114,7 +114,13 @@ export async function getTodayPlanInput(
           modulePosition: row.current.position,
           moduleCount: row.moduleCount,
           moduleTitle: row.current.title,
-          step: { kind: step.kind, status: step.status, action: step.action, href: step.href },
+          step: {
+            kind: step.kind,
+            status: step.status,
+            action: step.action,
+            href: step.href,
+            ...(step.lesson ? { lesson: step.lesson } : {}),
+          },
           // The same view the step was decided from, so the two can never disagree.
           retakeAvailableAt: moduleProgress.retake?.retakeAvailableAt ?? null,
         };

@@ -14,9 +14,9 @@ export const NO_PREDICT_SECTION =
 /** Initial practice quiz: 1 or 2 per module. */
 export const QUIZ_PREDICTS: ChallengeRange = { min: 1, max: 2 };
 
-/** Targeted, prescription, refresher or review set: at least 1, at most one per target concept. */
+/** Targeted, prescription or refresher set: at most one per target concept; see targetedChallenges. */
 export const targetedPredicts = (targetCount: number): ChallengeRange => ({
-  min: 1,
+  min: 0,
   max: Math.max(1, targetCount),
 });
 

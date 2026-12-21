@@ -85,3 +85,11 @@ export function enqueuePracticeSetGeneration(practiceSetId: string): Promise<str
     generationJobOptions(SINGLE_STAGE_CALLS),
   );
 }
+
+/**
+ * Queue the lessons for a module whose `module_lessons` row is in status generating. The job moves
+ * it to ready (lessons written) or failed (with a learner-readable `error`).
+ */
+export function enqueueLessonsGeneration(moduleId: string): Promise<string | null> {
+  return enqueue(QUEUES.generateLessons, { moduleId }, generationJobOptions(SINGLE_STAGE_CALLS));
+}

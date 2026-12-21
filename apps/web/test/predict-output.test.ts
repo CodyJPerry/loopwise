@@ -26,7 +26,7 @@ import {
 } from "@/server/generation/verify-predict";
 import { countWrittenAttemptsSince, getConceptEvidence } from "@/server/progress/evidence";
 import { PREDICT_PARTIAL_MAX, scorePredictOutput } from "@/server/progress/predict-score";
-import { submitAttempt } from "@/server/services/attempts";
+import { gradeAndStoreAttempt } from "@/server/services/attempts";
 import { getPracticeSet } from "@/server/services/practice-sets";
 import { toLearnerView } from "@/server/services/quizzes";
 import { FakeLlmClient } from "./helpers/fake-llm";
@@ -371,7 +371,7 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
 
     const first = client.requests[0]!.prompt;
     expect(first).toContain("A `predict_output` item shows the learner a short JavaScript program");
-    expect(first).toContain("Include exactly 1 `predict_output` item in this set");
+    expect(first).toContain("Include up to 1 `predict_output` item in this set");
     expect(client.requests[1]!.prompt).toContain(
       'Item p4 says the output is ["0 1 2","0 1 2"], but the program prints ["3 3 3","0 1 2"].',
     );
@@ -383,7 +383,7 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
       .orderBy(asc(generations.createdAt));
     expect(logged.slice(-2).map((r) => r.validationOk)).toEqual([false, true]);
     expect(logged.at(-1)!.promptVersion).toBe(
-      "system/v2+practice-targeted/v3+code-challenges/v1+predict-output/v1",
+      "system/v2+practice-targeted/v4+code-challenges/v1+predict-output/v1",
     );
 
     const [stored] = await db
@@ -452,7 +452,7 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
     const noModel = new FakeLlmClient([]);
     const deps = { db, client: noModel, model: "fake-model" };
 
-    const partial = await submitAttempt(storedActivityId, { output: "0 1 2\n0 1 2" }, deps);
+    const partial = await gradeAndStoreAttempt(storedActivityId, { output: "0 1 2\n0 1 2" }, deps);
     expect(partial.score).toBeCloseTo(0.25);
     expect(partial.gradedBy).toBe("rule");
     expect(partial.predict?.lines).toEqual([
@@ -462,15 +462,19 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
     expect(partial.reread).toBeDefined();
     expect(partial.reveal.expectedOutput).toEqual(["3 3 3", "0 1 2"]);
 
-    const exact = await submitAttempt(storedActivityId, { output: "3 3 3  \r\n0 1 2\n\n" }, deps);
+    const exact = await gradeAndStoreAttempt(
+      storedActivityId,
+      { output: "3 3 3  \r\n0 1 2\n\n" },
+      deps,
+    );
     expect(exact.score).toBe(1);
     expect(exact.conceptsShown).toEqual(["closure"]);
     expect(noModel.requests).toHaveLength(0);
 
-    await expect(submitAttempt(storedActivityId, { output: " \n\n" }, deps)).rejects.toThrow(
+    await expect(gradeAndStoreAttempt(storedActivityId, { output: " \n\n" }, deps)).rejects.toThrow(
       /Type the output/,
     );
-    await expect(submitAttempt(storedActivityId, { text: "3 3 3" }, deps)).rejects.toThrow(
+    await expect(gradeAndStoreAttempt(storedActivityId, { text: "3 3 3" }, deps)).rejects.toThrow(
       /Type what the program prints/,
     );
   });
@@ -479,7 +483,7 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
     // The only attempts on this fixture are the predict_output answers in this file (the grading
     // test stored two), so the closure concept has answers on a day but no written evidence.
     const since = new Date(0);
-    await submitAttempt(
+    await gradeAndStoreAttempt(
       storedActivityId,
       { output: "3 3 3\n0 1 2" },
       { db, client: new FakeLlmClient([]), model: "m" },

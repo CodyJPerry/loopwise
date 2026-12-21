@@ -17,10 +17,14 @@ vi.mock("@/server/services/programs", async (importOriginal) => {
 });
 import { db, pool } from "@/server/db/client";
 import { learningTopics, programCourses, programs } from "@/server/db/schema";
+import { lessonMinutes } from "@/lib/lesson-minutes";
 import { planToday } from "@/lib/today-plan";
 import { createProgram, getProgram } from "@/server/services/programs";
 import { getTodayPlanInput } from "@/server/services/today";
+import { FIXTURE_LESSON_PAYLOAD, insertLessons } from "./helpers/lessons";
 import { seedTopicWithQuiz } from "./helpers/seed-topic";
+
+const FIXTURE_LESSON_MINUTES = lessonMinutes(FIXTURE_LESSON_PAYLOAD);
 
 let dbUp = false;
 try {
@@ -125,6 +129,37 @@ describe.skipIf(!dbUp)("today plan input", () => {
       expect(plan.steps.length).toBeLessThanOrEqual(3);
     } finally {
       await db.delete(programs).where(eq(programs.id, programId));
+    }
+  });
+
+  it("shows the first unread lesson as the topic's next step, with its minutes", async () => {
+    const fresh = await seedTopicWithQuiz(db, "Today lessons fixture", { lessons: false });
+    try {
+      await insertLessons(db, fresh.module1, { count: 2, read: false });
+      const input = await getTodayPlanInput({ clock: () => now }, db);
+      const topic = input.topics.find((t) => t.topicId === fresh.topicId);
+      expect(topic?.step).toMatchObject({
+        kind: "read",
+        status: "Lesson 1 of 2: Fixture lesson 1",
+        action: "Read lesson",
+        href: `/topics/${fresh.topicId}/modules/${fresh.module1}/lessons/1`,
+        lesson: {
+          position: 1,
+          title: "Fixture lesson 1",
+          count: 2,
+          minutes: FIXTURE_LESSON_MINUTES,
+        },
+      });
+      const plan = planToday({
+        ...input,
+        topics: input.topics.filter((t) => t.topicId === fresh.topicId),
+      });
+      expect(plan.steps[0]).toMatchObject({
+        title: "Read Lesson 1: Fixture lesson 1",
+        minutes: FIXTURE_LESSON_MINUTES,
+      });
+    } finally {
+      await db.delete(learningTopics).where(eq(learningTopics.id, fresh.topicId));
     }
   });
 

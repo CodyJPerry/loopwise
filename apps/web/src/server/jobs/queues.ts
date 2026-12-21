@@ -6,6 +6,7 @@ export const QUEUES = {
   generateStudyGuide: "generate-study-guide",
   generateAssessment: "generate-assessment",
   generatePracticeSet: "generate-practice-set",
+  generateLessons: "generate-lessons",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -19,4 +20,5 @@ export type JobPayloads = {
   [QUEUES.generateStudyGuide]: { moduleId: string };
   [QUEUES.generateAssessment]: { assessmentId: string };
   [QUEUES.generatePracticeSet]: { practiceSetId: string };
+  [QUEUES.generateLessons]: { moduleId: string };
 };

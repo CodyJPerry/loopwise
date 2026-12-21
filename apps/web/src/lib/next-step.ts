@@ -39,6 +39,19 @@ export type NextStepInput = {
     practiceSetReady: boolean;
   } | null;
   canStartAssessment: boolean;
+  /**
+   * The module's lessons, or null when they do not apply (a mastered module, or not read yet).
+   * `status` says why the gate is closed when there is no lesson to read.
+   */
+  lessons: LessonsForStep | null;
+};
+
+export type LessonsForStep = {
+  gateOpen: boolean;
+  status: "none" | "generating" | "ready" | "failed";
+  /** The first unread lesson. */
+  next: { position: number; title: string; minutes: number } | null;
+  count: number;
 };
 
 export type NextStepKind =
@@ -49,6 +62,7 @@ export type NextStepKind =
   | "wait-retake"
   | "assess"
   | "practise"
+  | "read"
   | "study";
 
 export type NextStep = {
@@ -59,6 +73,8 @@ export type NextStep = {
   action: string;
   href: string;
   tone: "busy" | "action" | "ready" | "idle";
+  /** Set on a `read` step that has a lesson to read. */
+  lesson?: { position: number; title: string; count: number; minutes: number };
 };
 
 const EPSILON = 1e-9;
@@ -94,7 +110,45 @@ export function retakeWait(availableAt: Date, now: Date): string {
   return ms > 0 ? `retake opens in ${formatWait(ms)}` : "retake open";
 }
 
-/** Order matters: an assessment in flight beats a retake, which beats readiness, then practice. */
+/** Unread lessons come before any testing: the gate keeps the quiz and assessment closed. */
+function readStep(lessons: LessonsForStep, moduleHref: string): NextStep {
+  const next = lessons.next;
+  if (next) {
+    return {
+      kind: "read",
+      status: `Lesson ${next.position} of ${lessons.count}: ${next.title}`,
+      action: "Read lesson",
+      href: `${moduleHref}/lessons/${next.position}`,
+      tone: "action",
+      lesson: {
+        position: next.position,
+        title: next.title,
+        count: lessons.count,
+        minutes: next.minutes,
+      },
+    };
+  }
+  // No lesson to open: they are not written yet, being written, or could not be written.
+  if (lessons.status === "failed") {
+    return {
+      kind: "read",
+      status: "Lessons could not be written",
+      action: "Try again",
+      href: moduleHref,
+      tone: "action",
+    };
+  }
+  return {
+    kind: "read",
+    status:
+      lessons.status === "generating" ? "Lessons are being written" : "Lessons are not written yet",
+    action: "Open the lessons",
+    href: moduleHref,
+    tone: lessons.status === "generating" ? "busy" : "action",
+  };
+}
+
+/** Order matters: an assessment in flight beats unread lessons, then a retake, readiness, practice. */
 export function decideNextStep(i: NextStepInput): NextStep {
   const { moduleHref } = i;
 
@@ -116,6 +170,8 @@ export function decideNextStep(i: NextStepInput): NextStep {
       tone: "busy",
     };
   }
+
+  if (i.lessons && !i.lessons.gateOpen) return readStep(i.lessons, moduleHref);
 
   if (i.retake) {
     const r = i.retake;
@@ -254,7 +310,12 @@ export type ProgressForStep = {
 
 export function toNextStepInput(
   progress: ProgressForStep,
-  extra: { now: Date; rules: StepRules; activeCounts: { answered: number; total: number } | null },
+  extra: {
+    now: Date;
+    rules: StepRules;
+    activeCounts: { answered: number; total: number } | null;
+    lessons?: LessonsForStep | null;
+  },
 ): NextStepInput {
   const moduleHref = `/topics/${progress.module.topicId}/modules/${progress.module.id}`;
   const active = progress.assessments.find((a) => a.id === progress.activeAssessmentId);
@@ -297,5 +358,6 @@ export function toNextStepInput(
         }
       : null,
     canStartAssessment: progress.canStartAssessment.allowed,
+    lessons: extra.lessons ?? null,
   };
 }

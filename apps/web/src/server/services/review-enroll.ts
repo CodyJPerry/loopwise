@@ -78,9 +78,15 @@ export async function enrollPassedModule(
 
 /**
  * Enrolls concepts of already-mastered modules that have no schedule yet, seeding each from its
- * stored score and last answer. Idempotent: a second run finds nothing to do.
+ * stored score and last answer. Idempotent: a second run finds nothing to do. `topicId` limits the
+ * run to one topic (tests use it so they cannot touch another file's fixtures); the worker sweep
+ * passes nothing and covers every topic.
  */
-export async function enrollMasteredModules(db: Db, clock: () => Date = () => new Date()) {
+export async function enrollMasteredModules(
+  db: Db,
+  clock: () => Date = () => new Date(),
+  options: { topicId?: string } = {},
+) {
   const now = clock();
   return db.transaction(async (tx) => {
     const rows = await tx
@@ -94,7 +100,13 @@ export async function enrollMasteredModules(db: Db, clock: () => Date = () => ne
       .innerJoin(moduleConcepts, eq(moduleConcepts.moduleId, pathModules.id))
       .innerJoin(concepts, eq(concepts.id, moduleConcepts.conceptId))
       .leftJoin(conceptMastery, eq(conceptMastery.conceptId, concepts.id))
-      .where(and(isNotNull(pathModules.masteredAt), isNull(conceptMastery.enrolledAt)));
+      .where(
+        and(
+          isNotNull(pathModules.masteredAt),
+          isNull(conceptMastery.enrolledAt),
+          options.topicId ? eq(concepts.topicId, options.topicId) : undefined,
+        ),
+      );
     const items = [...new Map(rows.map((r) => [r.conceptId, r])).values()].map((r) => ({
       conceptId: r.conceptId,
       // A mastered module passed its assessment, so a missing row means "passed", not "forgot".

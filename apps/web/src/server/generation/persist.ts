@@ -2,7 +2,15 @@
 // (c12) to chunk uuids and concept slugs to concept uuids. Validation has already run, so an
 // unknown id here is a bug and throws (rolling the transaction back).
 import { and, count, eq, inArray, sql } from "drizzle-orm";
-import type { Anchor, ConceptMap, LearningPath, Quiz, QuizItem, StudyGuide } from "contracts";
+import type {
+  Anchor,
+  ConceptMap,
+  LearningPath,
+  Lessons,
+  Quiz,
+  QuizItem,
+  StudyGuide,
+} from "contracts";
 import type { Db } from "@/server/db/client";
 import {
   assessmentActivities,
@@ -18,14 +26,17 @@ import {
   concepts,
   conceptSources,
   learningPaths,
+  lessons as lessonRows,
   misconceptions,
   moduleConcepts,
+  moduleLessons,
   pathModules,
   practiceSets,
   studyGuides,
 } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import { chunkUuid, type ChunkCatalog } from "@/server/llm/chunks-block";
+import type { LessonPayload } from "@/server/services/lessons";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -431,6 +442,63 @@ export async function persistStudyGuide(
     .insert(studyGuides)
     .values({ moduleId, ...values })
     .onConflictDoUpdate({ target: studyGuides.moduleId, set: values });
+}
+
+/** One validated lesson as stored in `lessons.payload`: anchors become chunk uuids. */
+export function toLessonPayload(
+  lesson: Lessons["lessons"][number],
+  catalog: ChunkCatalog,
+): LessonPayload {
+  return {
+    concept_slugs: [...lesson.concept_slugs],
+    objectives: [...lesson.objectives],
+    estimated_minutes: lesson.estimated_minutes,
+    sections: lesson.sections.map((s) => ({
+      heading: s.heading,
+      body_markdown: s.body_markdown,
+      anchors: s.anchors.map((shortId) => chunkUuid(catalog, shortId)),
+      beyond_source: s.beyond_source,
+    })),
+    clear_on: [...lesson.clear_on],
+  };
+}
+
+/**
+ * Replaces the module's lessons and marks `module_lessons` ready, in one transaction. Only a row
+ * still generating (or missing) is written: a late duplicate job never replaces lessons that are
+ * ready, and so never wipes the learner's read marks. Returns false when it skipped.
+ */
+export async function persistLessons(
+  db: Db,
+  moduleId: string,
+  data: Lessons,
+  catalog: ChunkCatalog,
+  promptVersion: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: moduleLessons.status })
+      .from(moduleLessons)
+      .where(eq(moduleLessons.moduleId, moduleId))
+      .for("update");
+    if (current && current.status !== "generating") return false;
+
+    await tx.delete(lessonRows).where(eq(lessonRows.moduleId, moduleId));
+    await tx.insert(lessonRows).values(
+      data.lessons.map((lesson, i) => ({
+        moduleId,
+        position: i + 1,
+        title: lesson.title.trim(),
+        payload: toLessonPayload(lesson, catalog) as unknown as Record<string, unknown>,
+      })),
+    );
+    const values = { status: "ready" as const, error: null, promptVersion };
+    await tx
+      .insert(moduleLessons)
+      .values({ moduleId, ...values })
+      .onConflictDoUpdate({ target: moduleLessons.moduleId, set: values });
+    return true;
+  });
 }
 
 /** Concepts of one module with ids, slugs and difficulty. */

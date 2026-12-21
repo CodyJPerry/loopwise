@@ -122,6 +122,7 @@ describe("generation envelope schema", () => {
       "learning_path",
       "quiz",
       "study_guide",
+      "lessons",
     ]);
   });
 });

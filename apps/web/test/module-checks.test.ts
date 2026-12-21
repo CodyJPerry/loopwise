@@ -7,6 +7,7 @@ import {
   assessmentItemCount,
   checkAssessmentCount,
   checkNotSeen,
+  checkTargetedCodeItem,
   checkTargetedPractice,
   promptSimilarity,
 } from "@/server/generation/module-checks";
@@ -101,6 +102,34 @@ describe("checkTargetedPractice", () => {
       "target concept 'lexical-scope' has 2 items; it needs at least 3",
       "target concept 'lexical-scope' needs at least one explain_why item",
     ]);
+  });
+});
+
+describe("checkTargetedCodeItem", () => {
+  const withKinds = (...kinds: string[]) =>
+    quiz(kinds.map((kind, i) => item(`p${i + 1}`, `Prompt ${i + 1}`, { kind: kind as never })));
+
+  it("accepts a 3-item set with one predict_output or one code_challenge", () => {
+    expect(
+      checkTargetedCodeItem(
+        withKinds("explain_why", "multiple_choice", "predict_output"),
+        "javascript",
+      ),
+    ).toEqual([]);
+    expect(
+      checkTargetedCodeItem(
+        withKinds("explain_why", "multiple_choice", "code_challenge"),
+        "javascript",
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects a code topic set with neither kind, and ignores non-code topics", () => {
+    const set = withKinds("explain_why", "multiple_choice", "apply");
+    expect(checkTargetedCodeItem(set, "javascript")).toEqual([
+      "this is a javascript topic, so include at least one predict_output or code_challenge item",
+    ]);
+    expect(checkTargetedCodeItem(set, null)).toEqual([]);
   });
 });
 

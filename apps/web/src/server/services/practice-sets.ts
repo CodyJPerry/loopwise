@@ -16,6 +16,7 @@ import {
 import { practiceSetActivities } from "@/server/db/scopes";
 import { ServiceError } from "@/server/errors";
 import type { ArtifactStatus } from "./generation";
+import { requireLessonsRead } from "./lessons";
 import { requireModuleUnlocked } from "./module-progress";
 import { loadLearnerItems, type LearnerItem } from "./quizzes";
 
@@ -110,6 +111,7 @@ export async function getPracticeSet(setId: string, db: Db = defaultDb): Promise
     .where(eq(practiceSets.id, setId));
   if (!row) throw new ServiceError("That practice set does not exist.", "not_found");
   await requireModuleUnlocked(row.set.moduleId, db);
+  await requireLessonsRead(row.set.moduleId, db);
 
   const [summary] = await summarize(db, [row.set]);
   const items =

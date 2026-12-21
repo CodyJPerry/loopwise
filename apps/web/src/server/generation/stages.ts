@@ -39,7 +39,7 @@ import {
   QUIZ_CHALLENGES,
   QUIZ_COUNT_RULE,
 } from "./code-prompts";
-import { describeModuleConcepts, loadModuleGenContext } from "./module-context";
+import { describeModuleConcepts, loadLessonOutline, loadModuleGenContext } from "./module-context";
 import { persistConceptMap, persistLearningPath, persistQuiz } from "./persist";
 import {
   checkPredictCount,
@@ -317,10 +317,11 @@ export async function runQuiz(
 ): Promise<{ itemCount: number; topicId: string }> {
   const mc = await loadModuleGenContext(deps.db, moduleId);
   const { topic, codeLanguage } = mc;
-  const [stage, code, predict] = await Promise.all([
+  const [stage, code, predict, lessonOutline] = await Promise.all([
     loadPrompt("quiz"),
     codeChallengeSection(codeLanguage, QUIZ_COUNT_RULE),
     predictOutputSection(codeLanguage, QUIZ_PREDICT_RULE),
+    loadLessonOutline(deps.db, moduleId),
   ]);
 
   const { data } = await generateValidated(
@@ -336,6 +337,7 @@ export async function runQuiz(
         goal: mc.mod.goal,
         concepts: describeModuleConcepts(mc),
         item_count: itemCountText(topic.depth, mc.concepts.length),
+        lessons: lessonOutline,
         code_challenges: code.text,
         predict_output: predict.text,
       }),

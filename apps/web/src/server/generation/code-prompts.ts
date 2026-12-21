@@ -20,9 +20,13 @@ export type ChallengeRange = { min: number; max: number };
 /** Initial practice quiz: 1 or 2 per module. */
 export const QUIZ_CHALLENGES: ChallengeRange = { min: 1, max: 2 };
 
-/** Targeted or prescription set: at least 1, at most one per target concept. */
+/**
+ * Targeted, prescription or refresher set: at most one per target concept. No minimum of its own:
+ * a 3-item set for one concept holds explain_why, a choice item and one more, so the "at least one
+ * code item" rule is shared with predict_output (checkTargetedCodeItem in module-checks.ts).
+ */
 export const targetedChallenges = (targetCount: number): ChallengeRange => ({
-  min: 1,
+  min: 0,
   max: Math.max(1, targetCount),
 });
 

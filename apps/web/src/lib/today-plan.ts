@@ -42,7 +42,7 @@ export type PlanTopic = {
   moduleCount: number;
   moduleTitle: string;
   /** From `decideNextStep` for the topic's current module. */
-  step: Pick<NextStep, "kind" | "status" | "action" | "href">;
+  step: Pick<NextStep, "kind" | "status" | "action" | "href" | "lesson">;
   /** When a Not Yet retake opens, if the module is cooling down. */
   retakeAvailableAt: Date | null;
   /** Set when the topic is a course: the program's title, the course number and the total. */
@@ -123,6 +123,8 @@ const CONTINUE_MINUTES: Record<NextStep["kind"], number> = {
   prescription: 10,
   // Only reached once the cooldown is over: what is left of the prescription.
   "wait-retake": 10,
+  // A lesson uses its own estimate; with no lesson to open this is only a look at the module.
+  read: 1,
 };
 const REFRESHER_MINUTES = 5;
 const START_COURSE_MINUTES = 5;
@@ -157,8 +159,16 @@ function reviewStep(review: PlanReview): TodayStep | null {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Titles name the module, because the topic is already in the detail line. */
-function continueTitle(kind: NextStep["kind"], moduleTitle: string): string {
+function continueTitle(
+  kind: NextStep["kind"],
+  moduleTitle: string,
+  lesson?: NextStep["lesson"],
+): string {
   switch (kind) {
+    case "read":
+      return lesson
+        ? `Read Lesson ${lesson.position}: ${lesson.title}`
+        : `Open the ${moduleTitle} lessons`;
     case "study":
       return `Study ${moduleTitle}`;
     case "practise":
@@ -213,9 +223,9 @@ function continueStep(topic: PlanTopic, now: Date): TodayStep {
   }
   return {
     kind: "continue",
-    title: continueTitle(topic.step.kind, topic.moduleTitle),
+    title: continueTitle(topic.step.kind, topic.moduleTitle, topic.step.lesson),
     detail: `${where}. ${topic.step.status}.`,
-    minutes: CONTINUE_MINUTES[topic.step.kind],
+    minutes: topic.step.lesson?.minutes ?? CONTINUE_MINUTES[topic.step.kind],
     href: topic.step.href,
     actionLabel: topic.step.action,
   };

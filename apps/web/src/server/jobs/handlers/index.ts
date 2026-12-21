@@ -3,6 +3,7 @@ import { QUEUES, type JobPayloads, type QueueName } from "../queues";
 import { handleGenerateAssessment } from "./generate-assessment";
 import { handleGenerateConceptMap } from "./generate-concept-map";
 import { handleGenerateLearningPath } from "./generate-learning-path";
+import { handleGenerateLessons } from "./generate-lessons";
 import { handleGeneratePracticeSet } from "./generate-practice-set";
 import { handleGenerateQuiz } from "./generate-quiz";
 import { handleGenerateStudyGuide } from "./generate-study-guide";
@@ -18,4 +19,5 @@ export const handlers: Handlers = {
   [QUEUES.generateStudyGuide]: handleGenerateStudyGuide,
   [QUEUES.generateAssessment]: handleGenerateAssessment,
   [QUEUES.generatePracticeSet]: handleGeneratePracticeSet,
+  [QUEUES.generateLessons]: handleGenerateLessons,
 };

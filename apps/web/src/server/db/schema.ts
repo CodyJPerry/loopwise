@@ -434,6 +434,45 @@ export const studyGuides = pgTable("study_guides", {
   createdAt: createdAt(),
 });
 
+/** Generation state of a module's lessons, one row per module (like `study_guides`). */
+export const moduleLessons = pgTable("module_lessons", {
+  moduleId: uuid("module_id")
+    .primaryKey()
+    .references(() => pathModules.id, { onDelete: "cascade" }),
+  status: artifactStatusEnum("status").notNull().default("generating"),
+  error: text("error"),
+  promptVersion: text("prompt_version"),
+  createdAt: createdAt(),
+});
+
+/**
+ * One row per lesson, in reading order. `payload` holds the validated lesson with anchors
+ * translated to chunk uuids: concept_slugs, objectives, sections (heading, body_markdown, anchors,
+ * beyond_source), clear_on and estimated_minutes.
+ */
+export const lessons = pgTable(
+  "lessons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    moduleId: uuid("module_id")
+      .notNull()
+      .references(() => pathModules.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("lessons_module_position_uq").on(t.moduleId, t.position)],
+);
+
+/** A lesson the learner marked read. Written once; there is no "unread". */
+export const lessonReads = pgTable("lesson_reads", {
+  lessonId: uuid("lesson_id")
+    .primaryKey()
+    .references(() => lessons.id, { onDelete: "cascade" }),
+  readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ─── Activities, attempts, mastery ────────────────────────────────────────────
 
 export const activities = pgTable(
