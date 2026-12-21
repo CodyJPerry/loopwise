@@ -28,7 +28,7 @@ regenerating quizzes without re-ingesting).
 | Docs site | Crawl from a start URL using the sitemap or same-prefix links; cap pages and depth                                   | URL + `#section`                   |
 | PDF       | `pdftotext -layout` or a PDF parser; OCR only if no text layer                                                       | Page number                        |
 | Repo      | Shallow clone; README, `docs/`, then the main source files by size and importance                                    | `path:line`                        |
-| Course    | Paste, upload, or exported files per lesson; no scraping behind logins                                               | Lesson + timestamp or section      |
+| Course    | Public outline of a supported site (companion); logged-in lesson pages through the Chrome extension; paste or upload | Lesson heading                     |
 
 **Chunking.** Split on natural boundaries (headings, transcript pauses, lessons) into chunks of
 about 500 to 1,500 tokens, each with an `anchor`, `position` and `source_id`.
@@ -137,6 +137,11 @@ learner know this now", and gates modules. Review answers "when should this come
   with a mastered meter). The planner's `add-topic` step is never a numbered step: with nothing set
   up (`hasLearning` false) the page shows only a "Nothing on the agenda yet" panel linking to
   `/learn`; when everything is done it shows the caught-up message with a quiet link to Learn.
+  After those steps come up to two `watch-lesson` steps, outside the three-step cap: the next
+  unwatched lesson of each active companion program (touched in the last 14 days, or the only
+  one), most recently touched first, with an external Watch link and Mark watched
+  (`components/today/watch-actions.tsx`). A ready companion section is the start-course step,
+  named "Start Section n".
 - **Study time.** There is no timer. `lib/study-time.ts` estimates minutes from answer timestamps:
   answers closer than `STUDY_GAP_MINUTES` (10) are one sitting and the gaps count in full, each
   sitting adds `STUDY_LEAD_IN_MINUTES` (2), and a longer gap counts for nothing.
@@ -325,6 +330,52 @@ learner know this now", and gates modules. Review answers "when should this come
   while the topic still has the provisional title and this is its only source. The provisional
   title is recomputed from the source, so no column stores it. The needs-transcript path renames
   too, from the video title, outside the transaction and without failing ingest.
+
+## Course companion
+
+- **Site adapters.** `packages/course-sites` (TypeScript source, no dependencies, consumed like
+  `contracts`, siblings imported with `.ts`) defines `CourseOutline`, `CourseSiteAdapter`
+  (`matchCourseUrl`, `parseOutline`), `adapterForUrl` and `OutlineParseError`. The master.dev
+  adapter parses a DOM `ParentNode`: JSON-LD for the title, instructor and length, the
+  `Course-TOC` markup for sections and lessons. The server passes a jsdom document; the later
+  extension import will pass `DOMParser` output. Lesson links off the course's origin or outside
+  its path are dropped. Limits: 30 sections, 300 lessons. The adapter is pure, so `lib/intake.ts`
+  imports it: an adapter-matched URL classifies as `course-outline` with `site`, and its
+  `companion` shape is available and the default.
+- **Data.** Migration `0009` is additive: `programs.companion_site` and `companion_url` (unique
+  where set; a program is a companion when it is set), and `program_lessons` under each
+  `program_courses` row (position, title, url, description, start and end seconds, `watched_at`).
+  The transcript columns (`transcript_status`, `transcript`, `captured_at`, `source_id`) are
+  reserved for the transcript import and unused.
+- **Import.** `services/companion.ts` `startCompanionFromUrl` looks up `companion_url` first (an
+  existing program returns at once, no fetch), else makes one guarded `fetchHtml` of the public
+  page, parses it and calls `createCompanionProgram`, which validates the outline again and
+  inserts the program, one course per section and the lessons in one transaction. Subject: the
+  one given, else the outline's subject hint, else "general". No model call.
+- **Gate.** `lib/course-state.ts` `decideCourseState` takes `companion: { lessonCount,
+  watchedCount }`. A companion section is locked while the previous section has no topic and no
+  `completedAt` ("Start Section n: title first.", so the started prefix still holds), and while
+  lessons are unwatched ("Watch the k remaining lessons in this section first."). Ordinary
+  programs are unchanged. Watched marks can be cleared; a started section stays started.
+  `updatePlannedCourses` refuses companions: their sections come from the outline.
+- **Starting a section.** `startCourse` needs no library pick for a companion. It creates the
+  topic and one paste-origin outline source (markdown: one `## Lesson n` heading per lesson, with
+  its length and description; `meta.companion.kind = "outline"`), plus any library sources
+  picked. `ingest/extract.ts` sends outline sources to `chunking/outline.ts`, one chunk per lesson
+  with a heading anchor; other pastes chunk as before. The provisional-title rename does not touch
+  it.
+- **Generation.** For a topic with an outline source, `generation/context.ts` loads
+  `prompts/companion/outline-note-v1.md` and every stage appends it to the user message only; the
+  system prompt and `--json-schema` stay byte-identical, so caching holds (the quality run's
+  learning path call read 7,142 cached tokens). A two-lesson section gave 14 concepts, 21% beyond
+  the source, each citing a lesson chunk. See `docs/PROMPTS.md`.
+- **UI.** The Learn add box classifies the URL without fetching it, so its companion preview
+  names the site ("master.dev course"), says what a companion is, and asks for a subject
+  (optional; empty means the outline's hint) and a depth. "Build the companion" calls
+  `startCompanionFromUrlAction`, which fetches and lands on the new program page. The program page shows each
+  section's lessons with a Watch link, a Watched toggle and "Mark section watched", and hides the
+  planned-course editor. Learn lists companions with the kind "Companion" and "N of M watched";
+  a companion section's topic breadcrumb reads "Learn / program / Section n".
 
 ## Lessons and the reading gate
 

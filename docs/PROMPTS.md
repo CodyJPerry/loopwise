@@ -500,3 +500,7 @@ when the score is under 0.7 (`schemas/grading-result.schema.json`).
 - Find the bug: take a correct example from the source and add one realistic mistake tied to a
   known misconception. Keep the answer key and explanation hidden until submission.
 - Misconception hunt: for each misconception, a statement to mark true or false and then explain why.
+
+## Outline note (companion/outline-note-v1)
+
+A companion section starts from the course's public outline (lesson titles and short descriptions), not from the lessons themselves. When any ready source of a topic is a companion outline (`sources.meta.companion.kind = "outline"`), `generateValidated` appends the text of `prompts/companion/outline-note-v1.md` to the stage's USER message and `+companion/outline-note-v1` to the logged prompt version. The system prompt and the `--json-schema` are untouched, so the prompt cache stays valid across stages. The note tells the model that the source is only an outline, that concepts may go beyond it with `beyond_source: true`, and that it must still cite the lesson chunk each concept comes from. It applies to every stage including the assessment and practice sets.

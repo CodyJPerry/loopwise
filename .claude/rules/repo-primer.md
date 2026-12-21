@@ -54,6 +54,13 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/services/intake.ts`   | Start a topic from a link, paste, upload or subject, with rollback |
 | `apps/web/src/server/services/learn.ts`    | `getLearnHub`: Learn items, Being built, suggestions (reads only) |
 | `apps/web/src/app/api/learn/upload/route.ts` | Multipart upload that starts a topic (`startTopicFromUpload`) |
+| `packages/course-sites/`                   | Course site adapters (`adapterForUrl`, master.dev outline parser), pure |
+| `apps/web/src/server/services/companion.ts` | Companion import (`startCompanionFromUrl`, `createCompanionProgram`), Watched marks |
+| `apps/web/src/lib/companion.ts`            | Pure companion helpers: site labels, lesson minutes, `PlanCompanion`, `isOutlineSource` |
+| `apps/web/src/server/chunking/outline.ts`  | Outline source to one chunk per lesson (heading anchors) |
+| `apps/web/src/components/programs/companion-lessons.tsx` | Program page lessons: Watch links, Watched toggles, Mark section watched |
+| `apps/web/src/components/today/watch-actions.tsx` | Today's Watch link plus Mark watched for a watch-lesson step |
+| `prompts/companion/outline-note-v1.md`     | Outline note appended to the stage user message for outline topics |
 | `apps/web/src/components/coach/`          | Coach building blocks (StepCard, Meter, StatusPill, FocusBar)   |
 | `apps/web/src/lib/theme.ts`                | Theme preference, `resolveTheme`, `applyTheme`, `THEME_SCRIPT`  |
 | `apps/web/src/components/theme-switch.tsx` | Light / Dark / System switch in the header                      |
@@ -142,6 +149,12 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - `classifyIntake` (`lib/intake.ts`) is the single detector for what was pasted; the add box, the intake services and the provisional-title rename all use it. Add a new kind there and in `shapesFor`, not in a component. The add box is a textarea (pasted text can have newlines), focused by the `N` hotkey.
 - The provisional-title rename runs in the ingest pipeline, which lives in the worker: after changing `server/ingest/pipeline.ts` (or anything it imports), restart the worker or it keeps the old code. Never start a second worker.
 - Today renders the planner's `add-topic` step as the empty or caught-up panel, never as a numbered step. "In motion" reuses `getLearnHub({ clock, plan })` with the plan input Today already read.
+- Companion programs (`programs.companion_url` set): the gate keeps the started prefix, so a section needs the previous section started (topic or `completed_at`), not completed, plus every lesson watched. Ordinary programs still need the previous course completed; `decideCourseState` takes `companion: null` for them. `updatePlannedCourses` refuses companions, and the program page hides the planned-course editor.
+- The outline note goes in the stage USER message only (`ctx.outlineNote`, from any ready source with `meta.companion.kind = "outline"`). Never put it in the system prompt or vary `--json-schema`, or prompt caching drops to 0.
+- `course-sites` adapters parse a DOM `ParentNode`, not a string: the server builds it with jsdom (as `server/ingest/html.ts` does), the extension will use `DOMParser`. Keep the package free of dependencies and server imports, because `lib/intake.ts` uses it client side.
+- `apps/web/test/fixtures/private/` is gitignored (the real master.dev page). Never commit it, and never copy its titles or descriptions into tracked files, tests or messages; assert counts and structure only. No test or check may request master.dev.
+- Companion fixtures: parsing and import tests need adapter-matched URLs (`createCompanionProgram` refuses lesson links off the course's origin and path). Seeded DB fixtures for UI checks should avoid real hosts where possible: after creating one through the service, point its `program_lessons.url` at a reserved host such as `https://lessons.invalid/...`, because a Watch link on Today and the program page opens the stored URL as it is (a seeded master.dev link 404s for the owner).
+- Today's `watch-lesson` steps come after the other steps and outside their three-step cap (at most 2, one per active companion program); count "at most 3" without them in tests.
 
 ## Workflows
 

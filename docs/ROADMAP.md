@@ -103,7 +103,17 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Learning tab (programs with their courses, standalone topics, next steps, mastered share, Being built, suggestions) and a Sources tab with everything the Library page did
 - [x] A topic started from the add box takes the source's extracted title after ingestion, unless the owner renamed it or added a second source
 - [x] Today is the agenda only: Next up, the Then queue, the week and In motion; with nothing set up it points to Learn
-- [ ] Next: course companion mode. A playlist, course outline or PDF becomes a program-like course with one module per video, page or chapter (playlist listing, outline capture through the extension for signed-in sites, PDF chapters from the table of contents)
+- [x] Followed by the course companion for master.dev outlines (milestone 4f)
+
+### Milestone 4f: course companion, outline first (2026-12-21)
+
+- [x] `packages/course-sites`: site adapter interface and a master.dev outline parser (DOM, JSON-LD and the course TOC), tested on a synthetic fixture
+- [x] Paste a master.dev course URL in Learn: one program, one course per section, every lesson with its length, description and Watch link (one fetch of the public page, no Claude call; pasting again opens the same program)
+- [x] Watched marks per lesson and per section, and a follow-along gate (all lessons watched, previous section started)
+- [x] Starting a section makes a topic from its outline (one chunk per lesson) and an outline note in the generation user message
+- [x] Today: "Watch next" for active companions, and ready sections as "Start Section n"; Learn: kind Companion with "N of M watched"
+- [ ] Next: one-click transcript import. The extension opens each lesson in a background tab and reads it with the Readability reader it already has (no probe), filling the reserved transcript columns and enriching sections not yet started
+- [ ] Then: other course sites, YouTube playlists and PDF chapters as companions
 - [ ] Then: auto-drafted programs (learning programs, milestone 3)
 
 ### Learning programs (eight milestones, decided 2026-12-19)

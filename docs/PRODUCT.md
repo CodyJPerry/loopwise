@@ -16,7 +16,7 @@ depth, not just a summary. Multi-user, teams and teaching others are out of scop
 
 | Source type | Examples                         | Notes                                                                       |
 | ----------- | -------------------------------- | --------------------------------------------------------------------------- |
-| Course      | Multi-lesson online course       | Usually behind a login: lessons are exported, pasted or uploaded one by one |
+| Course      | Multi-lesson online course       | A supported course URL becomes a course companion from its public outline (below); otherwise lessons are captured with the extension, pasted or uploaded |
 | YouTube     | One video or a playlist          | Needs a transcript; keep timestamps                                         |
 | Article     | Blog post, essay, news explainer | Pull the main text, drop the page clutter                                   |
 | Docs site   | Framework or API docs            | Crawl from a start URL within limits; keep section anchors                  |
@@ -52,9 +52,29 @@ same subject). Where sources overlap or disagree, that becomes material for synt
 
 | Depth  | Concepts                     | Activities per concept | Projects                            |
 | ------ | ---------------------------- | ---------------------- | ----------------------------------- |
-| skim   | Core ideas only (about 5–10) | 1–2 quiz items         | None, or one drill                  |
-| learn  | Full map (about 10–25)       | 3–5 across modes       | Drill + weekend build               |
+| skim   | Core ideas only (about 5 to 10) | 1 to 2 quiz items         | None, or one drill                  |
+| learn  | Full map (about 10 to 25)       | 3 to 5 across modes       | Drill + weekend build               |
 | master | Full map plus edge cases     | 5+, every mode         | All three sizes, plus spaced review |
+
+## Course companion
+
+A video course is many paid lessons in sections, watched over weeks. Pasting a supported course
+URL (master.dev first) into Learn builds a **companion program** from the course's public
+outline, with no login and no Claude call:
+
+- one program per course, and one course per section, each listing its lessons with their
+  titles, lengths, short descriptions and a link to watch them on the course site;
+- a **Watched** mark per lesson (and "Mark section watched"); Loopwise never reads the site's own
+  progress;
+- **follow along**: a section can be studied once every lesson in it is watched and the previous
+  section has been started;
+- starting a section makes it an ordinary topic whose source is that section's outline. Generate
+  then builds the concept map, path and lessons from the lesson titles and descriptions plus
+  Claude's general knowledge, marked as beyond the source;
+- Today suggests the next lesson to watch, and then the section to study once it is ready.
+
+Only the public outline is stored, locally; the videos stay on the course site. Importing lesson
+transcripts (one click, through the extension) is a later milestone.
 
 ## Out of scope (for now)
 
