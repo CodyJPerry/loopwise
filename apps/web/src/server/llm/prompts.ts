@@ -61,6 +61,15 @@ export async function loadPrompt(
   return { text: text.trimEnd(), version: `${stage}/v${version}` };
 }
 
+/**
+ * The paragraph added to a stage's USER message (never the system prompt, which must stay
+ * byte-identical for caching) when a topic's source is a course outline.
+ */
+export async function loadOutlineNote(): Promise<LoadedPrompt> {
+  const file = path.join(findPromptsRoot(), "companion", "outline-note-v1.md");
+  return { text: (await readFile(file, "utf8")).trimEnd(), version: "companion/outline-note-v1" };
+}
+
 /** Replaces every {{name}} with vars[name]. A placeholder without a value is a bug: throw. */
 export function renderPrompt(template: string, vars: Record<string, string | number>): string {
   return template.replaceAll(/\{\{\s*([a-z_]+)\s*\}\}/g, (_match, name: string) => {

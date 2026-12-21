@@ -3,6 +3,7 @@ import { WeekChart } from "@/components/coach/week-chart";
 import { InlineMarkdown } from "@/components/lesson/lesson-body";
 import { SectionError } from "@/components/page-section";
 import { StartReview } from "@/components/review/start-review";
+import { WatchActions } from "@/components/today/watch-actions";
 import {
   AgendaPanel,
   IN_MOTION_LIMIT,
@@ -36,9 +37,22 @@ function splitAgenda(plan: TodayPlan) {
   };
 }
 
-/** A due review starts its session in one press from the lead card, like the old home page. */
-function reviewSlot(step: TodayStep) {
-  if (step.kind !== "review" || !step.href) return undefined;
+/**
+ * Steps whose action is not a plain link: a due review starts its session in one press from the
+ * lead card, and a lesson to watch gets an external Watch link plus Mark watched, wherever it sits.
+ */
+function actionSlotFor(step: TodayStep, place: "lead" | "queue") {
+  if (step.kind === "watch-lesson" && step.watch && step.href) {
+    return (
+      <WatchActions
+        lessonId={step.watch.lessonId}
+        lessonTitle={step.watch.lessonTitle}
+        url={step.href}
+        tone={place}
+      />
+    );
+  }
+  if (place !== "lead" || step.kind !== "review" || !step.href) return undefined;
   const sessionId = new URL(step.href, "http://local").searchParams.get("session");
   return <StartReview openSessionId={sessionId} />;
 }
@@ -111,7 +125,7 @@ export default async function TodayPage() {
             <NextUp
               step={lead}
               title={<InlineMarkdown text={lead.title} links={false} />}
-              actionSlot={reviewSlot(lead)}
+              actionSlot={actionSlotFor(lead, "lead")}
             />
           </>
         ) : (
@@ -154,6 +168,7 @@ export default async function TodayPage() {
                   }
                   aside={stepMinutes(step)}
                   emphasis={queueEmphasis(step)}
+                  actionSlot={actionSlotFor(step, "queue")}
                   action={
                     step.href && step.actionLabel
                       ? { href: step.href, label: step.actionLabel }

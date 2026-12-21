@@ -133,11 +133,20 @@ export async function addUrlSource(
 export async function addPasteSource(
   topicId: string,
   input: { title: string; text: string },
+  /** `meta` steers ingestion for sources the app writes itself (the companion course outline). */
+  options: { meta?: Record<string, unknown> } = {},
 ): Promise<{ id: string }> {
   await requireTopic(topicId);
   const { title, text } = pasteSourceSchema.parse(input);
   // `content` holds the raw pasted text until ingestion replaces it with the normalized form.
-  return createAndEnqueue({ topicId, type: "text", origin: "paste", title, content: text });
+  return createAndEnqueue({
+    topicId,
+    type: "text",
+    origin: "paste",
+    title,
+    content: text,
+    ...(options.meta ? { meta: options.meta } : {}),
+  });
 }
 
 export type UploadInput = { filename: string; mimeType: string; bytes: Buffer };

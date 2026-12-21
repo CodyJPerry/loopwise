@@ -126,7 +126,7 @@ describe.skipIf(!dbUp)("today plan input", () => {
         count: 2,
       });
       const plan = planToday(after);
-      expect(plan.steps.length).toBeLessThanOrEqual(3);
+      expect(plan.steps.filter((s) => s.kind !== "watch-lesson").length).toBeLessThanOrEqual(3);
     } finally {
       await db.delete(programs).where(eq(programs.id, programId));
     }
@@ -182,6 +182,6 @@ describe.skipIf(!dbUp)("today plan input", () => {
   it("feeds planToday without error and stays within three steps", async () => {
     const plan = planToday(await getTodayPlanInput({ clock: () => now }, db));
     expect(plan.steps.length).toBeGreaterThan(0);
-    expect(plan.steps.length).toBeLessThanOrEqual(3);
+    expect(plan.steps.filter((s) => s.kind !== "watch-lesson").length).toBeLessThanOrEqual(3);
   });
 });

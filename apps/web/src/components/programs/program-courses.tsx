@@ -7,6 +7,7 @@ import { FormMessage } from "@/components/form-message";
 import { LockedCard } from "@/components/coach/locked-card";
 import { ModuleBar } from "@/components/coach/module-bar";
 import { StatusPill } from "@/components/coach/status-pill";
+import { CompanionSection } from "@/components/programs/companion-lessons";
 import { CourseListEditor } from "@/components/programs/course-list-editor";
 import { updatePlannedCoursesAction } from "@/server/actions/programs";
 import type { CourseView } from "@/server/services/programs";
@@ -28,10 +29,13 @@ const DISC: Record<CourseView["state"], string> = {
 function CourseRow({
   course,
   last,
+  site,
   onStart,
 }: {
   course: CourseView;
   last: boolean;
+  /** Set for a companion program: the row shows its lessons and Watched toggles. */
+  site: string | null;
   onStart: (course: CourseView, opener: HTMLButtonElement) => void;
 }) {
   const label = courseStateLabel(course);
@@ -40,7 +44,7 @@ function CourseRow({
   return (
     <li
       // A locked row is named by its LockedCard title ("..., locked"); the others by their heading.
-      aria-labelledby={course.state === "locked" ? undefined : headingId}
+      aria-labelledby={course.state === "locked" && site === null ? undefined : headingId}
       className="relative flex gap-4 pb-4 last:pb-0 sm:gap-5"
     >
       {/* The path: a disc per course joined by a line, solid where the path is behind you. */}
@@ -66,7 +70,14 @@ function CourseRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        {course.state === "locked" ? (
+        {site !== null ? (
+          <CompanionSection
+            course={course}
+            site={site}
+            headingId={headingId}
+            onAddSources={onStart}
+          />
+        ) : course.state === "locked" ? (
           <LockedCard
             title={`Course ${course.position}: ${course.title}`}
             reason={course.reasons.join(" ") || "Opens when the course before it is completed."}
@@ -204,13 +215,20 @@ export function ProgramCourses({
   courses,
   entries,
   startId,
+  companionSite = null,
 }: {
   programId: string;
   subject: string;
   courses: CourseView[];
   entries: LibraryEntry[];
   startId: string | null;
+  /**
+   * Set for a companion program: sections come from the course outline, so they cannot be
+   * edited, and starting one needs no library pick.
+   */
+  companionSite?: string | null;
 }) {
+  const companion = companionSite !== null;
   const request = startRequest(courses, startId);
   const [starting, setStarting] = useState<CourseView | null>(
     request?.kind === "open" ? request.course : null,
@@ -248,9 +266,9 @@ export function ProgramCourses({
           tabIndex={-1}
           className="text-[1.0625rem] font-bold tracking-[-0.01em] outline-none"
         >
-          {editing ? "Edit courses" : "Courses"}
+          {editing ? "Edit courses" : companion ? "Sections" : "Courses"}
         </h2>
-        {editing ? null : (
+        {editing || companion ? null : (
           <Button
             ref={editRef}
             type="button"
@@ -284,7 +302,7 @@ export function ProgramCourses({
         </div>
       ) : null}
 
-      {editing ? (
+      {editing && !companion ? (
         <EditCourses programId={programId} courses={courses} onDone={doneEditing} />
       ) : (
         <ol className="reveal" style={{ "--i": 2 } as React.CSSProperties}>
@@ -293,6 +311,7 @@ export function ProgramCourses({
               key={c.id}
               course={c}
               last={i === courses.length - 1}
+              site={companionSite}
               onStart={(course, button) => {
                 opener.current = button;
                 setStarting(course);
@@ -307,6 +326,7 @@ export function ProgramCourses({
         course={starting}
         subject={subject}
         entries={entries}
+        optional={companion}
         onClose={closeDialog}
       />
     </section>

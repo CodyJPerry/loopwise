@@ -30,6 +30,7 @@
     "cn": "^0.5.2",
     "concurrently": "^10.1.0",
     "contracts": "workspace:*",
+    "course-sites": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "jsdom": "^31.3.0",
     "lucide-react": "^1.94.0",

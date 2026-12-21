@@ -53,7 +53,10 @@ const PHASE_LABEL: Record<BuildingPhase, string> = {
 
 /** Rows matching the kind filter. */
 export function filterItems(items: LearnItem[], show: LearnShow): LearnItem[] {
-  if (show === "programs") return items.filter((item) => item.kind === "program");
+  // Companions are programs that follow a course, so the Programs filter keeps them.
+  if (show === "programs") {
+    return items.filter((item) => item.kind === "program" || item.kind === "companion");
+  }
   if (show === "topics") return items.filter((item) => item.kind === "topic");
   return items;
 }
@@ -97,20 +100,41 @@ function BuildingStrip({ building }: { building: BuildingItem[] }) {
   );
 }
 
-function ItemRow({ item }: { item: LearnItem }) {
-  const share = pct(item.share);
+const KIND_WORD: Record<LearnItem["kind"], string> = {
+  program: "Program",
+  companion: "Companion",
+  topic: "Topic",
+};
+
+/** The row's progress line and meter value: lessons watched for a companion, else mastery. */
+export function itemProgress(item: LearnItem): { text: string; value: number; label: string } {
+  if (item.kind === "companion" && item.watched) {
+    const { done, total } = item.watched;
+    return {
+      text: `${done} of ${total} watched`,
+      value: total === 0 ? 0 : done / total,
+      label: "lessons watched",
+    };
+  }
   const isProgram = item.kind === "program";
-  const progressText =
+  const text =
     item.total === 0
       ? "Not started"
       : isProgram
         ? `${item.mastered} of ${item.total} courses done`
-        : `${share}% mastered`;
+        : `${pct(item.share)}% mastered`;
+  return { text, value: item.share, label: isProgram ? "courses done" : "mastered" };
+}
+
+function ItemRow({ item }: { item: LearnItem }) {
+  const progress = itemProgress(item);
   return (
     <li className="relative flex flex-wrap items-center gap-x-6 gap-y-4 rounded-[1.25rem] border border-border bg-card px-5 py-4.5 transition-colors focus-within:border-primary/50 hover:border-primary/40">
       <div className="min-w-0 flex-[1_1_20rem] space-y-1">
         <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold tracking-[0.04em] text-ink-muted uppercase">
-          <span>{isProgram ? "Program" : "Topic"}</span>
+          <span className={item.kind === "companion" ? "text-primary" : undefined}>
+            {KIND_WORD[item.kind]}
+          </span>
           <span aria-hidden>·</span>
           <span className="tracking-normal normal-case">{item.detail}</span>
         </p>
@@ -141,11 +165,11 @@ function ItemRow({ item }: { item: LearnItem }) {
         )}
       </div>
       <div className="flex flex-[0_1_13rem] flex-col gap-1.5">
-        <span className="text-xs text-muted-foreground tabular-nums">{progressText}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{progress.text}</span>
         <Meter
-          value={item.share}
-          label={`${item.title} ${isProgram ? "courses done" : "mastered"}`}
-          valueText={progressText}
+          value={progress.value}
+          label={`${item.title} ${progress.label}`}
+          valueText={progress.text}
         />
       </div>
       <span

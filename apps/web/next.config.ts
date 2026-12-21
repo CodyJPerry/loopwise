@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   // runner is TypeScript source too (the sandbox pool, parent side). It is bundled, not external,
   // so it cannot find its own folder from import.meta.url: server/code/pool.ts passes the package
   // dir. Turbopack cannot map ".js" specifiers to ".ts", so runner files import with ".ts".
-  transpilePackages: ["contracts", "runner", "shiki"],
+  transpilePackages: ["contracts", "course-sites", "runner", "shiki"],
   // Server-only packages that must not be bundled.
   serverExternalPackages: ["pg", "pg-boss"],
   // Learn replaced the Programs, Topics and Library list pages. Old bookmarks land on the matching

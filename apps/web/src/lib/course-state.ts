@@ -35,10 +35,17 @@ export type CourseGateInput = {
   title: string;
   completedAt: Date | null;
   topicId: string | null;
-  /** Null for course 1. */
-  previous: { position: number; title: string; completedAt: Date | null } | null;
+  /** Null for course 1. `topicId` is read only by the companion rule. */
+  previous: {
+    position: number;
+    title: string;
+    completedAt: Date | null;
+    topicId?: string | null;
+  } | null;
   /** From the course topic's latest path; null when there is no topic or no path yet. */
   topicProgress: { moduleCount: number; masteredCount: number } | null;
+  /** Set only for a section of a companion program; absent or null for ordinary courses. */
+  companion?: { lessonCount: number; watchedCount: number } | null;
 };
 
 /**
@@ -53,6 +60,8 @@ export function decideCourseState(i: CourseGateInput): { state: CourseState; rea
   const fullyMastered = p !== null && p.moduleCount > 0 && p.masteredCount === p.moduleCount;
   if (i.completedAt !== null || fullyMastered) return { state: "completed", reasons: [] };
 
+  if (i.companion) return decideCompanionCourse(i, i.companion);
+
   if (i.previous !== null && i.previous.completedAt === null) {
     return {
       state: "locked",
@@ -60,4 +69,35 @@ export function decideCourseState(i: CourseGateInput): { state: CourseState; rea
     };
   }
   return { state: i.topicId === null ? "ready" : "in-progress", reasons: [] };
+}
+
+/**
+ * A section of a companion program. Two things lock it, and only while it has not started (a
+ * started course is never locked):
+ * - the previous section has no topic and is not completed, which keeps the started-prefix rule
+ *   that `updatePlannedCourses` relies on (it replaces "previous completed" for companions);
+ * - lessons in this section are not all watched.
+ */
+function decideCompanionCourse(
+  i: CourseGateInput,
+  companion: { lessonCount: number; watchedCount: number },
+): { state: CourseState; reasons: string[] } {
+  if (i.topicId !== null) return { state: "in-progress", reasons: [] };
+
+  const previous = i.previous;
+  const needsPrevious = previous !== null && previous.completedAt === null && !previous.topicId;
+  const remaining = companion.lessonCount - companion.watchedCount;
+  const lessons = `${remaining} remaining ${remaining === 1 ? "lesson" : "lessons"}`;
+  const reasons: string[] = [];
+  if (needsPrevious && remaining > 0) {
+    // One sentence when both apply, so the owner does not read two "first" instructions.
+    reasons.push(
+      `Start Section ${previous.position}: ${previous.title} first, then watch the ${lessons} here.`,
+    );
+  } else if (needsPrevious) {
+    reasons.push(`Start Section ${previous.position}: ${previous.title} first.`);
+  } else if (remaining > 0) {
+    reasons.push(`Watch the ${lessons} in this section first.`);
+  }
+  return reasons.length > 0 ? { state: "locked", reasons } : { state: "ready", reasons: [] };
 }

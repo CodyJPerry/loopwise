@@ -1,9 +1,11 @@
 // "What do I do now?" as a pure decision. The Today page hands this the review queue, each
 // topic's next step and the concepts that need work, and gets back at most three ordered steps
 // with a minutes estimate. Order: due review first (it is cheapest while the memory is fresh),
-// then one step forward in the most recently active topic, then one refresher. No database and no
+// then one step forward in the most recently active topic, then one refresher, then a course to
+// start; after those, up to two "watch next" lessons for active course companions. No database and no
 // clock reads: callers pass `now` and the evidence. Copy rules: no dashes as punctuation, and an
 // assessment is "Not Yet", never "fail".
+import type { PlanCompanion } from "@/lib/companion";
 import { plural } from "@/lib/format";
 import type { NextStep } from "@/lib/next-step";
 import { minutesLabel, nextReviewDay, refresherHref, reviewHref } from "@/lib/review";
@@ -68,6 +70,11 @@ export type PlanStartableCourse = {
   position: number;
   courseCount: number;
   title: string;
+  /**
+   * A section of a companion program: it starts from the course outline with no library pick,
+   * and is named "Section n" like the companion gate.
+   */
+  companion?: boolean;
 };
 
 export type PlanTodayInput = {
@@ -80,11 +87,22 @@ export type PlanTodayInput = {
   pending?: PlanPendingTopic[];
   /** Courses ready to start, in the order to offer them. Only the first becomes a step. */
   startableCourses?: PlanStartableCourse[];
+  /**
+   * Companion programs that still have an unwatched lesson, most recently touched first. Only
+   * active ones (touched in the last `COMPANION_ACTIVE_DAYS`, or the only one) get a step.
+   */
+  companions?: PlanCompanion[];
 };
 
 // ─── Output ──────────────────────────────────────────────────────────────────
 
-export type TodayStepKind = "review" | "continue" | "refresher" | "start-course" | "add-topic";
+export type TodayStepKind =
+  | "review"
+  | "continue"
+  | "refresher"
+  | "start-course"
+  | "watch-lesson"
+  | "add-topic";
 
 export type TodayStep = {
   kind: TodayStepKind;
@@ -95,6 +113,11 @@ export type TodayStep = {
   /** Null when there is nothing to press yet (a retake still cooling down). */
   href: string | null;
   actionLabel: string | null;
+  /**
+   * watch-lesson only: `href` is the lesson's page on the course site (external), and this is the
+   * lesson to mark watched from Today.
+   */
+  watch?: { lessonId: string; lessonTitle: string };
 };
 
 export type TodayPlan = {
@@ -103,7 +126,7 @@ export type TodayPlan = {
   /** "About 14 minutes on the agenda." or "All caught up." */
   headline: string;
   subline: string;
-  /** At most 3. */
+  /** At most 3, then up to `MAX_WATCH_STEPS` watch-lesson steps. */
   steps: TodayStep[];
   /** Sum of the steps' minutes. */
   totalMinutes: number;
@@ -128,6 +151,15 @@ const CONTINUE_MINUTES: Record<NextStep["kind"], number> = {
 };
 const REFRESHER_MINUTES = 5;
 const START_COURSE_MINUTES = 5;
+
+/** The start-course button for a companion section, which the subline also names as a section. */
+const START_SECTION_LABEL = "Start section";
+
+/** Watch-lesson steps come after the other steps, one per companion program. */
+export const MAX_WATCH_STEPS = 2;
+/** A companion program touched within this many days counts as active. */
+export const COMPANION_ACTIVE_DAYS = 14;
+const DAY_MS = 86_400_000;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -259,12 +291,44 @@ function startCourseStep(courses: PlanStartableCourse[]): TodayStep | null {
   if (!course) return null;
   return {
     kind: "start-course",
-    title: `Start Course ${course.position}: ${course.title}`,
-    detail: `${course.programTitle} · pick sources from your library`,
+    title: course.companion
+      ? `Start Section ${course.position}: ${course.title}`
+      : `Start Course ${course.position}: ${course.title}`,
+    detail: course.companion
+      ? `${course.programTitle} · every lesson watched, ready to study`
+      : `${course.programTitle} · pick sources from your library`,
     minutes: START_COURSE_MINUTES,
     href: `/programs/${course.programId}?start=${course.courseId}`,
-    actionLabel: "Start course",
+    actionLabel: course.companion ? START_SECTION_LABEL : "Start course",
   };
+}
+
+/**
+ * The next lesson to watch in each active companion program, most recently touched first. With a
+ * single companion program it is always active; with several, only those touched lately.
+ */
+function watchSteps(companions: PlanCompanion[], now: Date): TodayStep[] {
+  const withLesson = companions.filter((c) => c.nextLesson !== null);
+  const cutoff = now.getTime() - COMPANION_ACTIVE_DAYS * DAY_MS;
+  const active =
+    withLesson.length === 1
+      ? withLesson
+      : withLesson.filter((c) => c.lastActiveAt.getTime() >= cutoff);
+  return active
+    .toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())
+    .slice(0, MAX_WATCH_STEPS)
+    .map((c) => {
+      const lesson = c.nextLesson!;
+      return {
+        kind: "watch-lesson",
+        title: `Watch next: ${lesson.title}`,
+        detail: `${c.programTitle} · Section ${lesson.sectionPosition}`,
+        minutes: lesson.minutes ?? 0,
+        href: lesson.url,
+        actionLabel: "Watch",
+        watch: { lessonId: lesson.id, lessonTitle: lesson.title },
+      };
+    });
 }
 
 /** A topic that has no module to continue yet: say what is happening or what it needs. */
@@ -324,9 +388,23 @@ const ADD_TOPIC: TodayStep = {
 };
 
 function subline(steps: TodayStep[], topicTitle: string | null): string {
+  const watch = steps.some((s) => s.kind === "watch-lesson");
+  const withoutWatch = sublineWithoutWatch(steps, topicTitle);
+  if (!watch) return withoutWatch ?? "A short refresher for what slipped.";
+  return withoutWatch === null
+    ? "The next lesson of your course is ready to watch."
+    : `${withoutWatch} Then watch the next lesson.`;
+}
+
+function sublineWithoutWatch(steps: TodayStep[], topicTitle: string | null): string | null {
   const base = sublineWithoutCourse(steps, topicTitle);
-  const course = steps.some((s) => s.kind === "start-course");
-  if (!course) return base ?? "A short refresher for what slipped.";
+  const course = steps.find((s) => s.kind === "start-course");
+  if (!course) return base;
+  if (course.actionLabel === START_SECTION_LABEL) {
+    return base === null
+      ? "Your next section is ready to study."
+      : `${base} Then start your next section.`;
+  }
   return base === null
     ? "Your next course is ready to start."
     : `${base} Then start your next course.`;
@@ -359,7 +437,7 @@ function sublineWithoutCourse(steps: TodayStep[], topicTitle: string | null): st
  * enrolled for review. Without either, Today has nothing to plan and only points to Learn.
  */
 export const hasLearning = (input: PlanTodayInput): boolean =>
-  input.topics.length > 0 || input.review.enrolledCount > 0;
+  input.topics.length > 0 || input.review.enrolledCount > 0 || (input.companions?.length ?? 0) > 0;
 
 export function planToday(input: PlanTodayInput): TodayPlan {
   const { now, timezone } = input;
@@ -376,14 +454,19 @@ export function planToday(input: PlanTodayInput): TodayPlan {
     refresherStep(input.needsWork),
     startCourseStep(input.startableCourses ?? []),
   ].filter((s): s is TodayStep => s !== null);
+  const watching = watchSteps(input.companions ?? [], now);
   const totalMinutes = candidates.reduce((sum, s) => sum + s.minutes, 0);
 
-  if (totalMinutes > 0) {
-    const steps = candidates.slice(0, 3);
+  // A lesson to watch is always something to do, even when its length is unknown (0 minutes).
+  if (totalMinutes > 0 || watching.length > 0) {
+    const steps = [...candidates.slice(0, 3), ...watching];
     const minutes = steps.reduce((sum, s) => sum + s.minutes, 0);
     return {
       dayLabel: day,
-      headline: `About ${plural(minutes, "minute")} on the agenda.`,
+      headline:
+        minutes > 0
+          ? `About ${plural(minutes, "minute")} on the agenda.`
+          : "A lesson to watch is on the agenda.",
       subline: subline(steps, forwardTitle),
       steps,
       totalMinutes: minutes,

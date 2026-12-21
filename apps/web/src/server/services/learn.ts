@@ -15,7 +15,7 @@ import {
   type TopicProgressRow,
 } from "@/server/services/topics";
 
-export type LearnItemKind = "program" | "topic";
+export type LearnItemKind = "program" | "companion" | "topic";
 
 /** The learner's next move on a row. `detail` is the "Next: ..." line, `action` the button words. */
 export type LearnNextStep = {
@@ -45,6 +45,8 @@ export type LearnItem = {
   nextStep: LearnNextStep | null;
   /** Latest answer or edit; rows are sorted by this, newest first. */
   lastActiveAt: Date;
+  /** Companion programs only: lessons watched out of all lessons. */
+  watched?: { done: number; total: number };
 };
 
 export type BuildingPhase = "ingesting" | "needs-attention" | "ready-to-generate" | "generating";
@@ -235,7 +237,7 @@ function programItem(
   links: { createdAt: Date; courseTopics: TopicListItem[] },
   ctx: Context,
 ): LearnItem {
-  const { current } = program;
+  const { current, companion } = program;
   const courseTopic = current?.topicId
     ? links.courseTopics.find((t) => t.id === current.topicId)
     : undefined;
@@ -244,13 +246,29 @@ function programItem(
   let tone: LearnItem["tone"] = "ready";
   let nextStep: LearnNextStep | null = null;
   if (current) {
-    const label = `Course ${current.position}: ${current.title}`;
+    const unit = companion ? "Section" : "Course";
+    const label = `${unit} ${current.position}: ${current.title}`;
     if (current.state === "ready") {
-      status = `Ready to start course ${current.position} of ${program.courseCount}`;
+      status = `Ready to start ${unit.toLowerCase()} ${current.position} of ${program.courseCount}`;
       tone = "action";
-      nextStep = { action: "Start the course", detail: label, href: `/programs/${program.id}` };
+      nextStep = {
+        action: `Start the ${unit.toLowerCase()}`,
+        detail: label,
+        href: `/programs/${program.id}`,
+      };
+    } else if (companion && current.state === "locked") {
+      // Locked means lessons are still to watch (or the section before it is not started).
+      status = `${unit} ${current.position} of ${program.courseCount}`;
+      tone = "idle";
+      nextStep = companion.nextLesson
+        ? {
+            action: "Watch the next lesson",
+            detail: companion.nextLesson.title,
+            href: `/programs/${program.id}`,
+          }
+        : { action: "Open the program", detail: label, href: `/programs/${program.id}` };
     } else {
-      status = `Course ${current.position} of ${program.courseCount}`;
+      status = `${unit} ${current.position} of ${program.courseCount}`;
       tone = current.state === "locked" ? "idle" : "busy";
       const topicStep = courseTopic ? topicNextStep(courseTopic, ctx) : null;
       nextStep = topicStep
@@ -262,18 +280,28 @@ function programItem(
 
   const activity = [links.createdAt, ...links.courseTopics.map((t) => lastActiveOf(t, ctx))];
   return {
-    kind: "program",
+    kind: companion ? "companion" : "program",
     id: program.id,
     title: program.title,
     href: `/programs/${program.id}`,
-    detail: plural(program.courseCount, "course"),
-    total: program.courseCount,
-    mastered: program.completedCount,
-    share: program.courseCount > 0 ? program.completedCount / program.courseCount : 0,
+    detail: plural(program.courseCount, companion ? "section" : "course"),
+    // A companion's meter is lessons watched; an ordinary program's is courses completed.
+    total: companion ? companion.lessonCount : program.courseCount,
+    mastered: companion ? companion.watchedCount : program.completedCount,
+    share: companion
+      ? companion.lessonCount > 0
+        ? companion.watchedCount / companion.lessonCount
+        : 0
+      : program.courseCount > 0
+        ? program.completedCount / program.courseCount
+        : 0,
     status,
     tone,
     nextStep,
     lastActiveAt: new Date(Math.max(...activity.map((d) => d.getTime()))),
+    ...(companion
+      ? { watched: { done: companion.watchedCount, total: companion.lessonCount } }
+      : {}),
   };
 }
 
@@ -402,7 +430,7 @@ export async function getLearnHub(options: LearnHubOptions = {}): Promise<LearnH
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map(({ item }) => item);
 
-  const programCount = items.filter((i) => i.kind === "program").length;
+  const programCount = items.filter((i) => i.kind !== "topic").length;
   return {
     items,
     counts: { all: items.length, programs: programCount, topics: items.length - programCount },

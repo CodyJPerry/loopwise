@@ -3,6 +3,7 @@
 import { CODE_LANGUAGES, type CodeLanguage } from "contracts";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { getConfig } from "@/config";
+import { isOutlineSource } from "@/lib/companion";
 import type { Db } from "@/server/db/client";
 import { learningTopics, sourceChunks, sources } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
@@ -13,7 +14,7 @@ import {
   type CatalogChunk,
   type ChunkCatalog,
 } from "@/server/llm/chunks-block";
-import { loadPrompt } from "@/server/llm/prompts";
+import { loadOutlineNote, loadPrompt, type LoadedPrompt } from "@/server/llm/prompts";
 
 export type Topic = typeof learningTopics.$inferSelect;
 export type Depth = Topic["depth"];
@@ -25,6 +26,8 @@ export type TopicContext = {
   catalog: ChunkCatalog;
   /** True when the ready chunks exceed LONG_SOURCE_TOKEN_THRESHOLD: two-pass concept map. */
   long: boolean;
+  /** Added to every stage's user message when a source is a course outline (not the system prompt). */
+  outlineNote: LoadedPrompt | null;
 };
 
 /**
@@ -41,7 +44,13 @@ export async function loadTopicContext(db: Db, topicId: string): Promise<TopicCo
   if (!topic) throw new ServiceError("That topic does not exist.", "not_found");
 
   const sourceRows = await db
-    .select({ id: sources.id, type: sources.type, title: sources.title, url: sources.url })
+    .select({
+      id: sources.id,
+      type: sources.type,
+      title: sources.title,
+      url: sources.url,
+      meta: sources.meta,
+    })
     .from(sources)
     .where(and(eq(sources.topicId, topicId), eq(sources.status, "ready")))
     .orderBy(asc(sources.createdAt), asc(sources.id));
@@ -69,11 +78,13 @@ export async function loadTopicContext(db: Db, topicId: string): Promise<TopicCo
     throw new ServiceError("This topic has no ready sources to learn from yet.", "invalid");
   }
   const catalog = buildCatalog(sourceRows, chunkRows);
+  const hasOutline = sourceRows.some((s) => isOutlineSource(s.meta));
   return {
     topic,
     codeLanguage: codeLanguageOf(topic),
     catalog,
     long: catalog.totalTokens > getConfig().longSourceTokenThreshold,
+    outlineNote: hasOutline ? await loadOutlineNote() : null,
   };
 }
 

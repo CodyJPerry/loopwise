@@ -93,6 +93,13 @@ export const libraryOriginEnum = pgEnum("library_origin", ["owner", "starter_pac
 export const libraryKindEnum = pgEnum("library_kind", ["article", "youtube", "pdf"]);
 
 export const programDepthEnum = pgEnum("program_depth", ["overview", "working", "deep"]);
+/** Reserved for the one-click transcript import; nothing writes anything but `pending` yet. */
+export const lessonTranscriptStatusEnum = pgEnum("lesson_transcript_status", [
+  "pending",
+  "captured",
+  "needs_transcript",
+  "failed",
+]);
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -136,16 +143,28 @@ export const learningTopics = pgTable(
 // ─── Programs and courses ─────────────────────────────────────────────────────
 
 /** A subject taught as an ordered list of gated courses. Each course becomes an ordinary topic. */
-export const programs = pgTable("programs", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  title: text("title").notNull(),
-  /** Normalized tag (lib/subjects.ts). */
-  subject: text("subject").notNull(),
-  depth: programDepthEnum("depth").notNull(),
-  goal: text("goal"),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const programs = pgTable(
+  "programs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    /** Normalized tag (lib/subjects.ts). */
+    subject: text("subject").notNull(),
+    depth: programDepthEnum("depth").notNull(),
+    goal: text("goal"),
+    /** Set together with `companion_url` for a program that follows an online course ("master-dev"). */
+    companionSite: text("companion_site"),
+    /** Canonical course URL. A program with this set is a companion program; unique when set. */
+    companionUrl: text("companion_url"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("programs_companion_url_uq")
+      .on(t.companionUrl)
+      .where(sql`${t.companionUrl} is not null`),
+  ],
+);
 
 /**
  * One course of a program, numbered from 1. `topic_id` is null until the course is started; it is
@@ -174,6 +193,41 @@ export const programCourses = pgTable(
       .on(t.topicId)
       .where(sql`${t.topicId} is not null`),
     index("program_courses_program_id_idx").on(t.programId),
+  ],
+);
+
+/**
+ * One lesson of a companion program's course (section), from the course's public outline. The
+ * transcript columns are reserved for the later one-click import and unused for now.
+ */
+export const programLessons = pgTable(
+  "program_lessons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => programCourses.id, { onDelete: "cascade" }),
+    /** Numbered from 1 within the course. */
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    url: text("url").notNull(),
+    description: text("description"),
+    /** Seconds from the start of the whole online course. */
+    startSeconds: integer("start_seconds"),
+    endSeconds: integer("end_seconds"),
+    /** Cleared when the owner un-marks it; unlike `path_modules.mastered_at` it is not sticky. */
+    watchedAt: timestamp("watched_at", { withTimezone: true }),
+    transcriptStatus: lessonTranscriptStatusEnum("transcript_status").notNull().default("pending"),
+    transcript: jsonb("transcript"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }),
+    sourceId: uuid("source_id").references(() => sources.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("program_lessons_course_position_uq").on(t.courseId, t.position),
+    unique("program_lessons_course_url_uq").on(t.courseId, t.url),
+    index("program_lessons_course_id_idx").on(t.courseId),
   ],
 );
 

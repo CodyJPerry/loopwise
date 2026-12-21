@@ -38,8 +38,23 @@ const HUB: LearnHub = {
       nextStep: null,
       lastActiveAt: new Date("2026-12-19T10:00:00Z"),
     },
+    {
+      kind: "companion",
+      id: "p2",
+      title: "FB-Companion course",
+      href: "/programs/p2",
+      detail: "3 sections",
+      total: 3,
+      mastered: 0,
+      share: 0,
+      status: "Watching",
+      tone: "busy",
+      nextStep: null,
+      lastActiveAt: new Date("2026-12-18T10:00:00Z"),
+      watched: { done: 2, total: 5 },
+    },
   ],
-  counts: { all: 2, programs: 1, topics: 1 },
+  counts: { all: 3, programs: 2, topics: 1 },
   building: [
     {
       topicId: "t2",
@@ -107,6 +122,11 @@ vi.mock("@/server/actions/intake", () => ({
   startFromLinkAction: vi.fn(),
   startFromPasteAction: vi.fn(),
   startFromSubjectAction: vi.fn(),
+}));
+vi.mock("@/server/actions/companion", () => ({
+  startCompanionFromUrlAction: vi.fn(),
+  setLessonWatchedAction: vi.fn(),
+  setSectionWatchedAction: vi.fn(),
 }));
 vi.mock("@/server/actions/library", () => ({
   addLibrarySourceAction: vi.fn(),
@@ -183,9 +203,17 @@ describe("Learn page: the Learning tab", () => {
     expect(html).toContain("web apis");
   });
 
+  it("labels a companion program and shows lessons watched", async () => {
+    const html = await render();
+    expect(html).toContain(">Companion</span>");
+    expect(html).toContain("2 of 5 watched");
+    expect(html).toContain('aria-valuenow="40"');
+  });
+
   it("filters by kind from the URL and marks the current chip", async () => {
     const html = await render({ show: "programs" });
     expect(html).toContain("FB-JavaScript");
+    expect(html).toContain("FB-Companion course");
     expect(html).not.toContain("FB-SQL joins");
     const programs = html.slice(html.lastIndexOf("<a", html.indexOf(">Programs<span")));
     expect(programs.slice(0, programs.indexOf(">"))).toContain('aria-current="true"');

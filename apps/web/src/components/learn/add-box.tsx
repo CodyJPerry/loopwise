@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { FileUp, X } from "lucide-react";
 import { IntakePreview, type PreviewKind } from "@/components/learn/intake-preview";
 import { IDLE, type ActionState } from "@/lib/action-state";
+import { COMPANION_SITE_LABEL } from "@/lib/companion";
+import type { ProgramDepth } from "@/lib/course-state";
 import { type DepthKey } from "@/lib/depths";
 import { plural } from "@/lib/format";
 import {
@@ -19,6 +21,7 @@ import {
 import { UPLOAD_ACCEPT, UPLOAD_MAX_BYTES } from "@/lib/source-limits";
 import { submitKeepingValues } from "@/lib/submit-keeping-values";
 import { useHotkey } from "@/lib/use-hotkey";
+import { startCompanionFromUrlAction } from "@/server/actions/companion";
 import {
   startFromLinkAction,
   startFromPasteAction,
@@ -60,6 +63,14 @@ const sizeLabel = (bytes: number) =>
     ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch {
+    return undefined;
+  }
+}
+
 function metaFor(kind: IntakeKind): string | undefined {
   switch (kind.kind) {
     case "pasted-text": {
@@ -68,16 +79,14 @@ function metaFor(kind: IntakeKind): string | undefined {
     }
     case "subject":
       return "a program or a quick topic";
+    case "course-outline":
+      if (kind.site) return `${COMPANION_SITE_LABEL[kind.site]} course`;
+      return hostOf(kind.url);
     case "youtube-video":
     case "youtube-playlist":
-    case "course-outline":
     case "pdf-link":
     case "article":
-      try {
-        return new URL(kind.url).hostname.replace(/^www\./i, "");
-      } catch {
-        return undefined;
-      }
+      return hostOf(kind.url);
     default:
       return undefined;
   }
@@ -142,6 +151,7 @@ export function AddBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
   const [chosenShape, setChosenShape] = useState<IntakeShape | null>(null);
   const [depth, setDepth] = useState<DepthKey>("learn");
+  const [programDepth, setProgramDepth] = useState<ProgramDepth>("working");
   const [dragging, setDragging] = useState(false);
   // The input a result belongs to: a message is shown only while the input is unchanged, so an
   // error about one file never sits under the next thing typed.
@@ -184,6 +194,10 @@ export function AddBox({ autoFocus = false }: { autoFocus?: boolean }) {
         return uploadFile(file, String(formData.get("depth") ?? depth), (href) =>
           router.push(href),
         );
+      }
+      if (kind.kind === "course-outline" && shape === "companion") {
+        formData.set("url", kind.url);
+        return startCompanionFromUrlAction(prev, formData);
       }
       if (kind.kind === "subject" && shape === "program") {
         router.push(`/programs/new?subject=${encodeURIComponent(kind.subject)}`);
@@ -352,12 +366,18 @@ export function AddBox({ autoFocus = false }: { autoFocus?: boolean }) {
                   ? `${sizeLabel(file.size)}, ${UPLOAD_ACCEPT.join(" ")} up to ${UPLOAD_LIMIT_MB} MB`
                   : metaFor(kind)
               }
-              notice={file ? null : intakeNotice(kind)}
+              notice={
+                file || (kind.kind === "course-outline" && kind.site && shape !== "companion")
+                  ? null
+                  : intakeNotice(kind)
+              }
               shapes={shapes}
               shape={shape}
               onShape={setChosenShape}
               depth={depth}
               onDepth={setDepth}
+              programDepth={programDepth}
+              onProgramDepth={setProgramDepth}
               pending={pending}
               state={submittedKey === inputKey ? state : IDLE}
             />

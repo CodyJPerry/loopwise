@@ -40,11 +40,17 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 export const LEARN_CRUMB: Crumb = { label: "Learn", href: "/learn" };
 
 /** Where a course topic sits: enough to name its program and position in the trail. */
-export type CourseCrumb = { programId: string; programTitle: string; position: number };
+export type CourseCrumb = {
+  programId: string;
+  programTitle: string;
+  position: number;
+  /** A companion program's courses are the course's sections: "Section n", not "Course n". */
+  companion?: boolean;
+};
 
 /**
  * The trail every page under a topic starts from: "Learn / {title}", or for a course topic
- * "Learn / {program} / Course {n}". The last crumb links to the topic page itself.
+ * "Learn / {program} / Course {n}" ("Section {n}" in a companion program). The last crumb links to the topic page itself.
  */
 export function topicCrumbs(
   topic: { id: string; title: string },
@@ -55,7 +61,7 @@ export function topicCrumbs(
     return [
       LEARN_CRUMB,
       { label: course.programTitle, href: `/programs/${course.programId}` },
-      { label: `Course ${course.position}`, href: topicHref },
+      { label: `${course.companion ? "Section" : "Course"} ${course.position}`, href: topicHref },
     ];
   }
   return [

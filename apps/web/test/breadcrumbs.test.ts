@@ -24,6 +24,15 @@ describe("topic crumbs", () => {
     ]);
   });
 
+  it("names a companion program's course by its section", () => {
+    expect(topicCrumbs(topic, { ...course, companion: true })).toEqual([
+      { label: "Learn", href: "/learn" },
+      { label: "JavaScript", href: "/programs/p1" },
+      { label: "Section 2", href: "/topics/t1" },
+    ]);
+    expect(topicCrumbs(topic, { ...course, companion: false })).toEqual(topicCrumbs(topic, course));
+  });
+
   it("renders a module trail under a course with the module as the current page", () => {
     const html = renderToStaticMarkup(
       createElement(Breadcrumbs, {

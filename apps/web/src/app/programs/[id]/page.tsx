@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { Meter } from "@/components/coach/meter";
 import { SubjectChips } from "@/components/library/subject-chips";
 import { SectionError } from "@/components/page-section";
 import { getProgram, type ProgramDetail } from "@/server/services/programs";
+import { siteLabel } from "@/components/programs/site-label";
 import { ProgramCourses } from "@/components/programs/program-courses";
 import { DeleteProgram, ProgramSettings } from "@/components/programs/program-settings";
 import { depthLabel } from "@/lib/program-view";
@@ -45,6 +46,10 @@ export default async function ProgramPage({
     settled(listSubjects(), "library subjects"),
   ]);
   const ratio = program.courseCount === 0 ? 0 : program.completedCount / program.courseCount;
+  const companion = program.companion ?? null;
+  const watchedRatio =
+    companion && companion.lessonCount > 0 ? companion.watchedCount / companion.lessonCount : 0;
+  const unit = companion ? "sections" : "courses";
 
   return (
     <div className="space-y-10">
@@ -64,24 +69,56 @@ export default async function ProgramPage({
             <SubjectChips subjects={[program.subject]} />
             <span className="font-mono text-xs text-ink-muted">{depthLabel(program.depth)}</span>
           </div>
+          {companion ? (
+            <p className="pt-1 text-[0.9375rem]">
+              Companion to{" "}
+              <a
+                href={companion.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline"
+              >
+                {program.title} on {siteLabel(companion.site)}
+                <ExternalLink aria-hidden className="size-3.5" />
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </p>
+          ) : null}
           {program.goal ? (
             <p className="max-w-[40rem] pt-1 text-[1.0625rem] text-muted-foreground">
               {program.goal}
             </p>
           ) : null}
         </div>
-        <div className="max-w-[28rem] space-y-2 pt-1">
-          <p className="text-sm">
-            <span className="font-bold tabular-nums">
-              {program.completedCount} of {program.courseCount}
-            </span>{" "}
-            <span className="text-muted-foreground">courses completed</span>
-          </p>
-          <Meter
-            value={ratio}
-            label="Courses completed"
-            valueText={`${program.completedCount} of ${program.courseCount} courses completed`}
-          />
+        <div className="grid max-w-[40rem] gap-5 pt-1 sm:grid-cols-2">
+          {companion ? (
+            <div className="space-y-2">
+              <p className="text-sm">
+                <span className="font-bold tabular-nums">
+                  {companion.watchedCount} of {companion.lessonCount}
+                </span>{" "}
+                <span className="text-muted-foreground">lessons watched</span>
+              </p>
+              <Meter
+                value={watchedRatio}
+                label="Lessons watched"
+                valueText={`${companion.watchedCount} of ${companion.lessonCount} lessons watched`}
+              />
+            </div>
+          ) : null}
+          <div className="space-y-2">
+            <p className="text-sm">
+              <span className="font-bold tabular-nums">
+                {program.completedCount} of {program.courseCount}
+              </span>{" "}
+              <span className="text-muted-foreground">{unit} completed</span>
+            </p>
+            <Meter
+              value={ratio}
+              label={`${companion ? "Sections" : "Courses"} completed`}
+              valueText={`${program.completedCount} of ${program.courseCount} ${unit} completed`}
+            />
+          </div>
         </div>
       </header>
 
@@ -94,6 +131,7 @@ export default async function ProgramPage({
             courses={program.courses}
             entries={entries ?? []}
             startId={startId}
+            companionSite={companion?.site ?? null}
           />
         </div>
 

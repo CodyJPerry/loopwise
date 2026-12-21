@@ -7,7 +7,9 @@ import type { sources } from "@/server/db/schema";
 import { uploadDir } from "../storage";
 import type { ChunkOptions, Piece } from "../chunking/chunk";
 import { hasMarkdownHeadings, markdownToPieces, textToPieces } from "../chunking/markdown";
+import { outlineToPieces } from "../chunking/outline";
 import { cuesToPieces, parseStampedTranscript, type Cue } from "../chunking/vtt";
+import { isOutlineSource } from "@/lib/companion";
 import { parseYouTubeVideoId } from "./detect";
 import { htmlToMarkdown } from "./html";
 import { extractPdfPages, pagesToPieces } from "./pdf";
@@ -131,6 +133,21 @@ async function extractUpload(source: SourceRow): Promise<Extraction> {
   return { title: source.title, content, pieces, chunkOptions: {}, meta: {} };
 }
 
+/**
+ * A companion section's outline (written by the app, see lib/companion.ts): one chunk per lesson,
+ * anchored "Lesson n: title", never merged with its neighbours.
+ */
+function extractCourseOutline(source: SourceRow): Extraction {
+  const content = (source.content ?? "").replace(/\r\n?/g, "\n").trim();
+  return {
+    title: source.title,
+    content,
+    pieces: outlineToPieces(content),
+    chunkOptions: NO_MERGE,
+    meta: {},
+  };
+}
+
 function extractCapture(source: SourceRow): Extraction {
   const raw = source.content ?? "";
   const mode = readString(source.meta, "captureMode");
@@ -168,6 +185,7 @@ export async function extractSource(
     case "upload":
       return extractUpload(source);
     case "paste": {
+      if (isOutlineSource(source.meta)) return extractCourseOutline(source);
       const { pieces, content } = textToExtractionPieces(source.content ?? "");
       return { title: source.title, content, pieces, chunkOptions: {}, meta: {} };
     }

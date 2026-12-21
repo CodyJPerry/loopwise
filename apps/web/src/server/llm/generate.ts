@@ -8,6 +8,7 @@
 // 0 cache-read tokens with a changed schema, ~99% cached with the same one).
 import { dereferenceFor, validate, type SchemaId, type SchemaTypes } from "contracts";
 import { LlmError } from "./errors";
+import type { LoadedPrompt } from "./prompts";
 import type { JsonSchema, LlmClient, LlmResponse, LlmUsage } from "./types";
 import { ZERO_USAGE } from "./types";
 
@@ -73,6 +74,11 @@ export type GenerationSpec<K extends GenerationSchemaId> = {
   system: string;
   prompt: string;
   promptVersion: string;
+  /**
+   * Set when the topic's source is a course outline: appended to the user message only. The system
+   * prompt and the schema are untouched, so the cached chunk block still hits.
+   */
+  outlineNote?: LoadedPrompt | null;
   model: string;
   /** Fix fields we own before checking (for example force `depth` to the topic's depth). */
   normalize?: (data: SchemaTypes[K]) => SchemaTypes[K];
@@ -226,8 +232,10 @@ export async function generateValidated<K extends GenerationSchemaId>(
     {
       stage: spec.stage,
       system: spec.system,
-      prompt: spec.prompt,
-      promptVersion: spec.promptVersion,
+      prompt: spec.outlineNote ? `${spec.prompt}\n\n${spec.outlineNote.text}` : spec.prompt,
+      promptVersion: spec.outlineNote
+        ? `${spec.promptVersion}+${spec.outlineNote.version}`
+        : spec.promptVersion,
       model: spec.model,
       schema: await generationEnvelopeSchema(),
       validate: (raw) => validateEnvelope(spec, raw),

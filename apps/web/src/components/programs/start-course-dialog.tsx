@@ -59,6 +59,7 @@ export function StartCourseDialog({
   course,
   subject,
   entries,
+  optional = false,
   onClose,
 }: {
   /** The ready course to start, or null when the dialog is closed. */
@@ -66,6 +67,11 @@ export function StartCourseDialog({
   subject: string;
   /** Approved library entries. */
   entries: LibraryEntry[];
+  /**
+   * Companion sections: the section's outline is added for you, so picks are optional extras
+   * and the dialog can start with none.
+   */
+  optional?: boolean;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -125,13 +131,16 @@ export function StartCourseDialog({
 
           <div className="flex items-start justify-between gap-4 border-b border-border bg-card px-5 py-4 sm:px-6">
             <div className="min-w-0">
-              <p className="text-[0.8125rem] font-bold text-primary">Course {course.position}</p>
+              <p className="text-[0.8125rem] font-bold text-primary">
+                {optional ? "Section" : "Course"} {course.position}
+              </p>
               <h2 id={headingId} className="text-lg font-extrabold tracking-[-0.02em] text-balance">
                 Start {course.title}
               </h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Pick sources from your library. The course becomes a topic, and each source is read
-                and cited like any link.
+                {optional
+                  ? "The section's public outline is added for you. Pick library sources to add alongside it, or start with the outline only."
+                  : "Pick sources from your library. The course becomes a topic, and each source is read and cited like any link."}
               </p>
             </div>
             <Button
@@ -211,12 +220,16 @@ export function StartCourseDialog({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border bg-card px-5 py-4 sm:px-6">
-            <Button type="submit" disabled={pending || count === 0} data-autofocus>
+            <Button type="submit" disabled={pending || (count === 0 && !optional)} data-autofocus>
               {pending
                 ? "Starting..."
-                : count === 0
-                  ? "Choose sources to start"
-                  : `Start with ${count} ${count === 1 ? "source" : "sources"}`}
+                : optional
+                  ? count === 0
+                    ? "Start with the outline only"
+                    : `Start with the outline and ${count} ${count === 1 ? "source" : "sources"}`
+                  : count === 0
+                    ? "Choose sources to start"
+                    : `Start with ${count} ${count === 1 ? "source" : "sources"}`}
             </Button>
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel

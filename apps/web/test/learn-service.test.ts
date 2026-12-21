@@ -238,7 +238,7 @@ describe.skipIf(!dbUp)("getLearnHub", () => {
 
   it("counts programs and topics", () => {
     expect(hub.counts.all).toBe(hub.items.length);
-    expect(hub.counts.programs).toBe(hub.items.filter((i) => i.kind === "program").length);
+    expect(hub.counts.programs).toBe(hub.items.filter((i) => i.kind !== "topic").length);
     expect(hub.counts.topics).toBe(hub.counts.all - hub.counts.programs);
     expect(hub.counts.programs).toBeGreaterThanOrEqual(1);
   });

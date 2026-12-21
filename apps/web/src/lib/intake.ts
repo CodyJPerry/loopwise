@@ -2,13 +2,15 @@
 // browser (live preview) and the server (the intake services re-check before creating anything).
 // No model calls and no network: this only looks at the text. Course companions (playlists,
 // course outlines, PDF chapters) are the next milestone; they plug in through `shapesFor`.
+import { adapterForUrl, type CourseOutline } from "course-sites";
 import { isYouTubeHost, parseYouTubeVideoId } from "@/server/ingest/detect";
 
 export type IntakeKind =
   | { kind: "empty" }
   | { kind: "youtube-video"; url: string; videoId: string }
   | { kind: "youtube-playlist"; url: string; listId: string }
-  | { kind: "course-outline"; url: string }
+  // `site` is set when a course-site adapter reads this page, so it can become a companion program.
+  | { kind: "course-outline"; url: string; site?: CourseOutline["site"] }
   | { kind: "pdf-link"; url: string }
   | { kind: "article"; url: string }
   | { kind: "pasted-text"; text: string }
@@ -36,6 +38,8 @@ export const SUBJECT_MAX_CHARS = 200;
 export const PROVISIONAL_TITLE_MAX = 80;
 
 export const COMPANION_COMING_NEXT = "Coming next";
+export const COMPANION_PREVIEW =
+  "Course companion: one course per section, built from the public outline. Mark lessons watched as you go; each section unlocks for study when you have watched it.";
 export const PLAYLIST_NOTICE = "Course companions are coming next. For now, add single videos.";
 
 const COURSE_PATH = /(?<![a-z0-9])(?:courses?|curriculum|syllabus|lessons?)\b/i;
@@ -79,6 +83,8 @@ function classifyUrl(raw: string, url: URL): IntakeKind {
 
   const path = url.pathname.replace(/\/+$/, "");
   if (path.toLowerCase().endsWith(".pdf")) return { kind: "pdf-link", url: raw };
+  const site = adapterForUrl(raw)?.site;
+  if (site) return { kind: "course-outline", url: raw, site };
   if (COURSE_PATH.test(path)) return { kind: "course-outline", url: raw };
   return { kind: "article", url: raw };
 }
@@ -110,8 +116,16 @@ export function shapesFor(kind: IntakeKind): IntakeShapeOption[] {
     case "article":
     case "pasted-text":
       return [{ shape: "topic", available: true }];
-    case "pdf-link":
     case "course-outline":
+      if (kind.site) {
+        // The companion is the default (first available); the single page stays an option.
+        return [
+          { shape: "companion", available: true },
+          { shape: "topic", available: true },
+        ];
+      }
+      return [{ shape: "topic", available: true }, comingNext()];
+    case "pdf-link":
       return [{ shape: "topic", available: true }, comingNext()];
     case "youtube-playlist":
       return [comingNext()];
@@ -129,7 +143,9 @@ export function intakeNotice(kind: IntakeKind): string | null {
     case "youtube-playlist":
       return PLAYLIST_NOTICE;
     case "course-outline":
-      return "This looks like a course outline. Loopwise will read this one page for now.";
+      return kind.site
+        ? COMPANION_PREVIEW
+        : "This looks like a course outline. Loopwise will read this one page for now.";
     default:
       return null;
   }

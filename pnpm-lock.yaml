@@ -114,6 +114,9 @@ importers:
       contracts:
         specifier: workspace:*
         version: link:../../packages/contracts
+      course-sites:
+        specifier: workspace:*
+        version: link:../../packages/course-sites
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
@@ -218,6 +221,15 @@ importers:
       json-schema-to-typescript:
         specifier: ^16.0.0
         version: 16.0.0
+
+  packages/course-sites:
+    devDependencies:
+      '@types/jsdom':
+        specifier: ^30.0.0
+        version: 30.0.0
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
 
   packages/runner:
     dependencies:

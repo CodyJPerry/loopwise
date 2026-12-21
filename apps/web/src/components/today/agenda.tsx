@@ -14,6 +14,7 @@ export const STEP_KIND_LABEL: Record<TodayStepKind, string> = {
   continue: "Keep going",
   refresher: "Refresher",
   "start-course": "New course",
+  "watch-lesson": "Companion",
   "add-topic": "Learn",
 };
 
@@ -139,15 +140,32 @@ export function AgendaPanel({ headline, body, tone, link }: AgendaPanelProps) {
 /** What In motion needs from a Learn row. */
 export type InMotionItem = Pick<
   LearnItem,
-  "id" | "kind" | "title" | "href" | "total" | "mastered" | "share"
+  "id" | "kind" | "title" | "href" | "total" | "mastered" | "share" | "watched"
 >;
 
 export const IN_MOTION_LIMIT = 3;
 
-const masteredWords = (item: InMotionItem) =>
-  item.kind === "program"
+function masteredWords(item: InMotionItem): string {
+  if (item.kind === "companion") {
+    const { done, total } = item.watched ?? { done: item.mastered, total: item.total };
+    return `${done} of ${plural(total, "lesson")} watched`;
+  }
+  return item.kind === "program"
     ? `${item.mastered} of ${plural(item.total, "course")} completed`
     : `${item.mastered} of ${plural(item.total, "module")} mastered`;
+}
+
+const KIND_PREFIX: Record<InMotionItem["kind"], string> = {
+  program: "Program: ",
+  companion: "Companion: ",
+  topic: "Topic: ",
+};
+
+const METER_LABEL: Record<InMotionItem["kind"], string> = {
+  program: "courses completed",
+  companion: "lessons watched",
+  topic: "mastered",
+};
 
 /** Up to three programs or topics with their mastered share, then a link to the rest in Learn. */
 export function InMotion({ items }: { items: InMotionItem[] }) {
@@ -173,9 +191,7 @@ export function InMotion({ items }: { items: InMotionItem[] }) {
                     href={item.href}
                     className="min-w-0 truncate rounded-sm text-[0.9375rem] font-bold tracking-[-0.01em] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
-                    <span className="sr-only">
-                      {item.kind === "program" ? "Program: " : "Topic: "}
-                    </span>
+                    <span className="sr-only">{KIND_PREFIX[item.kind]}</span>
                     {item.title}
                   </Link>
                   <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
@@ -184,7 +200,7 @@ export function InMotion({ items }: { items: InMotionItem[] }) {
                 </div>
                 <Meter
                   value={item.share}
-                  label={`${item.title} ${item.kind === "program" ? "courses completed" : "mastered"}`}
+                  label={`${item.title} ${METER_LABEL[item.kind]}`}
                   valueText={item.total === 0 ? "No path yet" : masteredWords(item)}
                 />
               </li>

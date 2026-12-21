@@ -1,6 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// WatchActions imports the real server action; stub it so no database is touched.
+vi.mock("@/server/actions/companion", () => ({ setLessonWatchedAction: vi.fn() }));
+const { WatchActions } = await import("@/components/today/watch-actions");
 import {
   AgendaPanel,
   IN_MOTION_LIMIT,
@@ -110,8 +114,79 @@ describe("InMotion", () => {
     expect(text(html)).toContain("No path yet");
   });
 
+  it("words a companion's share as lessons watched", () => {
+    const html = renderToStaticMarkup(
+      createElement(InMotion, {
+        items: [
+          item({
+            kind: "companion",
+            id: "cp1",
+            total: 4,
+            mastered: 2,
+            share: 0.5,
+            watched: { done: 2, total: 4 },
+          }),
+        ],
+      }),
+    );
+    expect(html).toContain('aria-valuetext="2 of 4 lessons watched"');
+    expect(html).toContain('aria-label="Closures lessons watched"');
+    expect(text(html)).toContain("Companion: ");
+  });
+
   it("says so when nothing is in motion", () => {
     const html = renderToStaticMarkup(createElement(InMotion, { items: [] }));
     expect(text(html)).toContain("Nothing started yet.");
+  });
+});
+
+describe("WatchActions", () => {
+  const render = (tone: "lead" | "queue") =>
+    renderToStaticMarkup(
+      createElement(WatchActions, {
+        lessonId: "l3",
+        lessonTitle: "Tool calling",
+        url: "https://courses.example/agents/tool-calling/",
+        tone,
+      }),
+    );
+
+  it("opens the lesson on the course site in a new tab, named for screen readers", () => {
+    const html = render("lead");
+    expect(html).toMatch(
+      /<a href="https:\/\/courses\.example\/agents\/tool-calling\/" target="_blank" rel="noopener noreferrer"/,
+    );
+    expect(text(html)).toContain("Watch Tool calling on the course site (opens in a new tab)");
+  });
+
+  it("marks that lesson watched through the action's hidden fields", () => {
+    const html = render("queue");
+    expect(html).toContain('name="lessonId" value="l3"');
+    expect(html).toContain('name="watched" value="true"');
+    expect(html).toMatch(/<button type="submit"[^>]*>.*Mark watched/);
+    expect(DASHES.test(text(html))).toBe(false);
+  });
+});
+
+describe("NextUp for a lesson to watch", () => {
+  it("labels the kind Companion and keeps the slot as the only action", () => {
+    const html = renderToStaticMarkup(
+      createElement(NextUp, {
+        step: step({
+          kind: "watch-lesson",
+          title: "Watch next: Tool calling",
+          detail: "AI Agents · Section 2",
+          minutes: 12,
+          href: "https://courses.example/agents/tool-calling/",
+          actionLabel: "Watch",
+          watch: { lessonId: "l3", lessonTitle: "Tool calling" },
+        }),
+        title: "Watch next: Tool calling",
+        actionSlot: createElement("span", null, "slot"),
+      }),
+    );
+    expect(text(html)).toMatch(/^Next up · Companion/);
+    expect(text(html)).toContain("AI Agents · Section 2 About 12 min");
+    expect(html).not.toContain("<a ");
   });
 });

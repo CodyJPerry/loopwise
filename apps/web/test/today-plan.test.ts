@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { PlanCompanion } from "@/lib/companion";
 import {
+  COMPANION_ACTIVE_DAYS,
   dayLabel,
   hasLearning,
+  MAX_WATCH_STEPS,
   planToday,
   type PlanStartableCourse,
   type PlanTodayInput,
@@ -605,6 +608,136 @@ describe("planToday: copy rules", () => {
       expect(text).not.toMatch(/[\u2013\u2014]/);
       expect(text.toLowerCase()).not.toMatch(/\bfail/);
     }
+  });
+});
+
+describe("planToday: watch the next lesson of a course companion", () => {
+  const companion = (over: Partial<PlanCompanion> = {}): PlanCompanion => ({
+    programId: "cp1",
+    programTitle: "AI Agents",
+    nextLesson: {
+      id: "l3",
+      title: "Tool calling",
+      url: "https://courses.example/agents/tool-calling/",
+      minutes: 12,
+      sectionPosition: 2,
+    },
+    lastActiveAt: hoursAgo(2),
+    ...over,
+  });
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+
+  it("offers the next lesson with an external link, its section and its minutes", () => {
+    const plan = planToday(input({ companions: [companion()] }));
+    expect(kinds(plan.steps)).toEqual(["watch-lesson"]);
+    expect(plan.steps[0]).toEqual({
+      kind: "watch-lesson",
+      title: "Watch next: Tool calling",
+      detail: "AI Agents · Section 2",
+      minutes: 12,
+      href: "https://courses.example/agents/tool-calling/",
+      actionLabel: "Watch",
+      watch: { lessonId: "l3", lessonTitle: "Tool calling" },
+    });
+    expect(plan.headline).toBe("About 12 minutes on the agenda.");
+    expect(plan.subline).toBe("The next lesson of your course is ready to watch.");
+    expect(plan.caughtUp).toBe(false);
+  });
+
+  it("comes after review, continue, refresher and start-course, without displacing them", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 2, estimatedMinutes: 3 }),
+        topics: [topic()],
+        needsWork: [needsWork("Block scope")],
+        startableCourses: [course()],
+        companions: [companion()],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "refresher", "watch-lesson"]);
+    expect(plan.subline).toMatch(/ Then watch the next lesson\.$/);
+
+    const withCourse = planToday(input({ startableCourses: [course()], companions: [companion()] }));
+    expect(kinds(withCourse.steps)).toEqual(["start-course", "watch-lesson"]);
+    expect(withCourse.subline).toBe(
+      "Your next course is ready to start. Then watch the next lesson.",
+    );
+  });
+
+  it(`shows at most ${MAX_WATCH_STEPS}, one per program, most recently touched first`, () => {
+    const plan = planToday(
+      input({
+        companions: [
+          companion({ programId: "a", programTitle: "A", lastActiveAt: hoursAgo(30) }),
+          companion({ programId: "b", programTitle: "B", lastActiveAt: hoursAgo(1) }),
+          companion({ programId: "c", programTitle: "C", lastActiveAt: hoursAgo(5) }),
+        ],
+      }),
+    );
+    expect(plan.steps.map((s) => s.detail)).toEqual(["B · Section 2", "C · Section 2"]);
+  });
+
+  it(`skips programs untouched for ${COMPANION_ACTIVE_DAYS} days, unless it is the only one`, () => {
+    const stale = companion({ programId: "old", lastActiveAt: daysAgo(COMPANION_ACTIVE_DAYS + 1) });
+    const fresh = companion({ programId: "new", programTitle: "Fresh", lastActiveAt: daysAgo(1) });
+    expect(planToday(input({ companions: [stale, fresh] })).steps.map((s) => s.detail)).toEqual([
+      "Fresh · Section 2",
+    ]);
+    expect(kinds(planToday(input({ companions: [stale] })).steps)).toEqual(["watch-lesson"]);
+  });
+
+  it("gives no step for a program with every lesson watched", () => {
+    const done = companion({ nextLesson: null });
+    const plan = planToday(input({ companions: [done] }));
+    expect(kinds(plan.steps)).not.toContain("watch-lesson");
+    // The program still counts as learning set up, so Today does not say there is nothing at all.
+    expect(hasLearning(input({ companions: [done] }))).toBe(true);
+    expect(plan.headline).not.toBe("Nothing on the agenda yet.");
+  });
+
+  it("keeps a lesson with unknown length on the agenda, and a waiting step beside it", () => {
+    const unknown = companion({ nextLesson: { ...companion().nextLesson!, minutes: null } });
+    const plan = planToday(input({ companions: [unknown] }));
+    expect(plan.steps[0]).toMatchObject({ kind: "watch-lesson", minutes: 0 });
+    expect(plan.headline).toBe("A lesson to watch is on the agenda.");
+
+    const cooling = topic({
+      step: { kind: "wait-retake", status: "Not Yet", action: "See what is left", href: "/h" },
+      retakeAvailableAt: new Date(now.getTime() + 5 * 3_600_000),
+    });
+    const both = planToday(input({ topics: [cooling], companions: [companion()] }));
+    expect(kinds(both.steps)).toEqual(["continue", "watch-lesson"]);
+    expect(both.steps[0]!.href).toBeNull();
+  });
+
+  it("names a ready companion section as a section to study, with no library pick", () => {
+    const plan = planToday(
+      input({ startableCourses: [course({ companion: true, position: 1, title: "Foundations" })] }),
+    );
+    expect(plan.steps[0]).toMatchObject({
+      kind: "start-course",
+      title: "Start Section 1: Foundations",
+      detail: "JavaScript · every lesson watched, ready to study",
+      actionLabel: "Start section",
+    });
+    expect(plan.subline).toBe("Your next section is ready to study.");
+    const withWatch = planToday(
+      input({
+        startableCourses: [course({ companion: true })],
+        companions: [companion()],
+      }),
+    );
+    expect(withWatch.subline).toBe("Your next section is ready to study. Then watch the next lesson.");
+  });
+
+  it("leaves every plan without companions exactly as before", () => {
+    const base = input({ review: review({ dueCount: 2, estimatedMinutes: 3 }), topics: [topic()] });
+    expect(planToday({ ...base, companions: [] })).toEqual(planToday(base));
+  });
+
+  it("writes no dashes", () => {
+    const text = JSON.stringify(planToday(input({ companions: [companion()] })));
+    expect(text).not.toMatch(/[\u2013\u2014]/);
   });
 });
 

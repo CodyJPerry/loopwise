@@ -24,17 +24,42 @@ import {
   type CourseState,
   type ProgramDepth,
 } from "@/lib/course-state";
+import {
+  buildOutlineMarkdown,
+  instructorFromGoal,
+  lessonDurationSeconds,
+  lessonMinutesFromSeconds,
+  type PlanCompanion,
+} from "@/lib/companion";
 import { describeTopicProgress } from "@/lib/next-step";
 import { SUBJECT_MAX_LENGTH, normalizeSubject } from "@/lib/subjects";
 import { db as defaultDb, type Db } from "@/server/db/client";
-import { learningTopics, programCourses, programs } from "@/server/db/schema";
+import { learningTopics, programCourses, programLessons, programs } from "@/server/db/schema";
 import { ServiceError } from "@/server/errors";
 import { addLibrarySourcesToTopic, approvedEntries } from "@/server/services/library";
+import { PASTE_TITLE_MAX, addPasteSource } from "@/server/services/sources";
 import { createTopic, deleteTopic, listTopicProgress } from "@/server/services/topics";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+
+/** One lesson of a companion program's section, from the course's public outline. */
+export type LessonView = {
+  id: string;
+  /** From 1 within the section. */
+  position: number;
+  title: string;
+  /** The lesson page on the course site; the app only links to it. */
+  url: string;
+  description: string | null;
+  startSeconds: number | null;
+  endSeconds: number | null;
+  durationSeconds: number | null;
+  /** Whole minutes, at least 1; null when the outline has no timings. */
+  minutes: number | null;
+  watchedAt: Date | null;
+};
 
 export type CourseView = {
   id: string;
@@ -51,6 +76,8 @@ export type CourseView = {
     label: string | null;
     status: string;
   } | null;
+  /** Companion programs only: the section's lessons in order. */
+  lessons?: LessonView[];
 };
 
 export type ProgramSummary = {
@@ -63,6 +90,26 @@ export type ProgramSummary = {
   completedCount: number;
   /** The first course that is not completed. */
   current: Pick<CourseView, "id" | "position" | "title" | "state" | "topicId"> | null;
+  /** Set for a program that follows an online course; absent for ordinary programs. */
+  companion?: CompanionSummary;
+};
+
+/** What the Learn list, Today and the program page need to know about a companion program. */
+export type CompanionSummary = {
+  site: string;
+  url: string;
+  lessonCount: number;
+  watchedCount: number;
+  /** The first unwatched lesson in course order, or null when everything is watched. */
+  nextLesson: {
+    id: string;
+    title: string;
+    url: string;
+    minutes: number | null;
+    sectionPosition: number;
+  } | null;
+  /** The program's `updated_at`: bumped by watched marks and by starting a section. */
+  lastActiveAt: Date;
 };
 
 export type ProgramDetail = ProgramSummary & { courses: CourseView[]; createdAt: Date };
@@ -79,6 +126,8 @@ export class CourseStartedPartiallyError extends ServiceError {
 }
 
 const ALREADY_STARTED = "This course has already started.";
+const COMPANION_NOT_EDITABLE =
+  "This program follows its course, so its sections come from the course outline.";
 const CANNOT_EDIT_STARTED = "That course has already started and cannot be edited.";
 
 // ─── Validation ──────────────────────────────────────────────────────────────
@@ -190,6 +239,12 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
     )
     .orderBy(asc(programCourses.programId), asc(programCourses.position));
 
+  const lessonsByCourse = await loadLessons(
+    db,
+    programRows.filter((p) => p.companionUrl !== null).map((p) => p.id),
+    courseRows,
+  );
+
   const topicIds = courseRows.flatMap((c) => (c.topicId ? [c.topicId] : []));
   const topicInfo = new Map<string, { generationStatus: string; sourceCount: number }>();
   if (topicIds.length > 0) {
@@ -215,8 +270,10 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
   for (const program of programRows) {
     const rows = byProgram.get(program.id) ?? [];
     const courses: CourseView[] = [];
-    let previous: { position: number; title: string; completedAt: Date | null } | null = null;
+    const isCompanion = program.companionUrl !== null;
+    let previous: GateInput["previous"] = null;
     for (const row of rows) {
+      const lessons = isCompanion ? (lessonsByCourse.get(row.id) ?? []) : undefined;
       const topicProgress = row.topicId ? (progressByTopic.get(row.topicId) ?? null) : null;
       const counts = topicProgress
         ? { moduleCount: topicProgress.moduleCount, masteredCount: topicProgress.masteredCount }
@@ -238,6 +295,12 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         topicId: row.topicId,
         previous,
         topicProgress: counts,
+        companion: lessons
+          ? {
+              lessonCount: lessons.length,
+              watchedCount: lessons.filter((l) => l.watchedAt !== null).length,
+            }
+          : null,
       });
 
       let progress: CourseView["progress"] = null;
@@ -273,11 +336,13 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         state,
         reasons,
         progress,
+        ...(lessons ? { lessons } : {}),
       });
-      previous = { position: row.position, title: row.title, completedAt };
+      previous = { position: row.position, title: row.title, completedAt, topicId: row.topicId };
     }
 
     const current = courses.find((c) => c.state !== "completed") ?? null;
+    const allLessons = courses.flatMap((c) => c.lessons ?? []);
     details.push({
       id: program.id,
       title: program.title,
@@ -295,11 +360,76 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
             topicId: current.topicId,
           }
         : null,
+      ...(program.companionUrl !== null
+        ? {
+            companion: {
+              site: program.companionSite ?? "",
+              url: program.companionUrl,
+              lessonCount: allLessons.length,
+              watchedCount: allLessons.filter((l) => l.watchedAt !== null).length,
+              nextLesson: nextUnwatched(courses),
+              lastActiveAt: program.updatedAt,
+            },
+          }
+        : {}),
       courses,
       createdAt: program.createdAt,
     });
   }
   return details;
+}
+
+function nextUnwatched(courses: CourseView[]): CompanionSummary["nextLesson"] {
+  for (const course of courses) {
+    const lesson = course.lessons?.find((l) => l.watchedAt === null);
+    if (lesson) {
+      return {
+        id: lesson.id,
+        title: lesson.title,
+        url: lesson.url,
+        minutes: lesson.minutes,
+        sectionPosition: course.position,
+      };
+    }
+  }
+  return null;
+}
+
+type GateInput = Parameters<typeof decideCourseState>[0];
+
+/** Lessons of every course of the given companion programs, in order, as views. */
+async function loadLessons(
+  db: Db,
+  companionProgramIds: string[],
+  courseRows: CourseRow[],
+): Promise<Map<string, LessonView[]>> {
+  const courseIds = courseRows
+    .filter((c) => companionProgramIds.includes(c.programId))
+    .map((c) => c.id);
+  const byCourse = new Map<string, LessonView[]>();
+  if (courseIds.length === 0) return byCourse;
+  const rows = await db
+    .select()
+    .from(programLessons)
+    .where(inArray(programLessons.courseId, courseIds))
+    .orderBy(asc(programLessons.courseId), asc(programLessons.position));
+  for (const row of rows) {
+    const durationSeconds = lessonDurationSeconds(row.startSeconds, row.endSeconds);
+    const view: LessonView = {
+      id: row.id,
+      position: row.position,
+      title: row.title,
+      url: row.url,
+      description: row.description,
+      startSeconds: row.startSeconds,
+      endSeconds: row.endSeconds,
+      durationSeconds,
+      minutes: lessonMinutesFromSeconds(durationSeconds),
+      watchedAt: row.watchedAt,
+    };
+    byCourse.set(row.courseId, [...(byCourse.get(row.courseId) ?? []), view]);
+  }
+  return byCourse;
 }
 
 /** Writes the missing completion time (once) and returns what is stored. */
@@ -332,6 +462,51 @@ export async function getProgram(id: string): Promise<ProgramDetail> {
 
 // ─── Writing programs ────────────────────────────────────────────────────────
 
+export type ProgramTx = Tx;
+
+/**
+ * Inserts a program and its numbered courses inside the caller's transaction and returns their
+ * ids in course order. The one insert path for ordinary and companion programs, so both number
+ * courses the same way. `courses` must already be validated.
+ */
+export async function insertProgramWithCourses(
+  tx: Tx,
+  program: {
+    title: string;
+    subject: string;
+    depth: ProgramDepth;
+    goal?: string | null;
+    companion?: { site: string; url: string };
+  },
+  courses: { title: string; goal?: string | null }[],
+): Promise<{ programId: string; courseIds: string[] }> {
+  const [row] = await tx
+    .insert(programs)
+    .values({
+      title: program.title,
+      subject: program.subject,
+      depth: program.depth,
+      goal: program.goal,
+      companionSite: program.companion?.site,
+      companionUrl: program.companion?.url,
+    })
+    .returning({ id: programs.id });
+  if (!row) throw new Error("Insert into programs returned no row.");
+  const inserted = await tx
+    .insert(programCourses)
+    .values(
+      courses.map((course, index) => ({
+        programId: row.id,
+        position: index + 1,
+        title: course.title,
+        goal: course.goal,
+      })),
+    )
+    .returning({ id: programCourses.id, position: programCourses.position });
+  const courseIds = inserted.sort((a, b) => a.position - b.position).map((c) => c.id);
+  return { programId: row.id, courseIds };
+}
+
 export async function createProgram(input: {
   title: string;
   subject: string;
@@ -340,27 +515,9 @@ export async function createProgram(input: {
   courses: { title: string; goal?: string }[];
 }): Promise<{ programId: string }> {
   const parsed = parseOrServiceError(createInputSchema, input);
-  const programId = await defaultDb.transaction(async (tx) => {
-    const [program] = await tx
-      .insert(programs)
-      .values({
-        title: parsed.title,
-        subject: parsed.subject,
-        depth: parsed.depth,
-        goal: parsed.goal,
-      })
-      .returning({ id: programs.id });
-    if (!program) throw new Error("Insert into programs returned no row.");
-    await tx.insert(programCourses).values(
-      parsed.courses.map((course, index) => ({
-        programId: program.id,
-        position: index + 1,
-        title: course.title,
-        goal: course.goal,
-      })),
-    );
-    return program.id;
-  });
+  const { programId } = await defaultDb.transaction((tx) =>
+    insertProgramWithCourses(tx, parsed, parsed.courses),
+  );
   return { programId };
 }
 
@@ -410,6 +567,11 @@ export async function updatePlannedCourses(
 
   await defaultDb.transaction(async (tx) => {
     await lockProgram(tx, programId);
+    const [owner] = await tx
+      .select({ companionUrl: programs.companionUrl })
+      .from(programs)
+      .where(eq(programs.id, programId));
+    if (owner?.companionUrl) throw new ServiceError(COMPANION_NOT_EDITABLE);
     const courses = await tx
       .select()
       .from(programCourses)
@@ -486,7 +648,7 @@ export async function deleteProgram(id: string): Promise<void> {
  */
 export async function startCourse(
   courseId: string,
-  input: { librarySourceIds: string[] },
+  input: { librarySourceIds?: string[] },
 ): Promise<{ topicId: string }> {
   requireId(courseId, "course");
   const [row] = await defaultDb
@@ -503,7 +665,8 @@ export async function startCourse(
   if (course.state !== "ready") throw new ServiceError(ALREADY_STARTED);
 
   const ids = [...new Set(input.librarySourceIds ?? [])];
-  if (ids.length === 0) throw new ServiceError("Pick at least one source.");
+  // A companion section starts from its course outline, so library picks are optional extras.
+  if (ids.length === 0 && !detail.companion) throw new ServiceError("Pick at least one source.");
   ids.forEach((id) => requireId(id, "library source"));
   // Every pick must be approved before anything is created.
   await approvedEntries(ids);
@@ -540,7 +703,8 @@ export async function startCourse(
   }
 
   try {
-    await addLibrarySourcesToTopic(topic.id, ids);
+    if (detail.companion) await addOutlineSource(detail, course, topic.id);
+    if (ids.length > 0) await addLibrarySourcesToTopic(topic.id, ids);
   } catch (error) {
     const reason =
       error instanceof ServiceError ? error.message : "Something went wrong queueing it.";
@@ -552,6 +716,35 @@ export async function startCourse(
   return { topicId: topic.id };
 }
 
+/** The section's lesson titles and descriptions as the one source a companion course starts with. */
+async function addOutlineSource(
+  detail: ProgramDetail,
+  course: CourseView,
+  topicId: string,
+): Promise<void> {
+  const companion = detail.companion;
+  if (!companion) return;
+  const text = buildOutlineMarkdown({
+    courseTitle: detail.title,
+    instructor: instructorFromGoal(detail.goal),
+    courseUrl: companion.url,
+    sectionTitle: course.title,
+    sectionPosition: course.position,
+    sectionCount: detail.courseCount,
+    lessons: (course.lessons ?? []).map((l) => ({
+      title: l.title,
+      description: l.description,
+      minutes: l.minutes,
+    })),
+  });
+  await addPasteSource(
+    topicId,
+    { title: `Course outline: ${course.title}`.slice(0, PASTE_TITLE_MAX), text },
+    { meta: { companion: { programId: detail.id, courseId: course.id, kind: "outline" } } },
+  );
+  await defaultDb.update(programs).set({ updatedAt: new Date() }).where(eq(programs.id, detail.id));
+}
+
 // ─── Course context for other pages ──────────────────────────────────────────
 
 export type CourseContext = {
@@ -561,6 +754,8 @@ export type CourseContext = {
   position: number;
   courseCount: number;
   completed: boolean;
+  /** True for a section of a companion program (named "Section n", not "Course n"). */
+  companion: boolean;
   next: { id: string; position: number; title: string; state: CourseState } | null;
 };
 
@@ -583,6 +778,7 @@ export async function getCourseContextForTopic(topicId: string): Promise<CourseC
     position: course.position,
     courseCount: detail.courseCount,
     completed: course.state === "completed",
+    companion: Boolean(detail.companion),
     next: next
       ? { id: next.id, position: next.position, title: next.title, state: next.state }
       : null,
@@ -596,6 +792,8 @@ export type StartableCourse = {
   position: number;
   courseCount: number;
   title: string;
+  /** A section of a companion program: it starts with no library pick. */
+  companion?: boolean;
 };
 
 const startableIn = (details: ProgramDetail[]): StartableCourse[] =>
@@ -609,6 +807,7 @@ const startableIn = (details: ProgramDetail[]): StartableCourse[] =>
         position: c.position,
         courseCount: program.courseCount,
         title: c.title,
+        ...(program.companion ? { companion: true } : {}),
       })),
   );
 
@@ -624,6 +823,8 @@ export async function listStartableCourses(): Promise<StartableCourse[]> {
 export async function getProgramsForToday(): Promise<{
   startableCourses: StartableCourse[];
   courseTopics: Map<string, { title: string; position: number; count: number }>;
+  /** Companion programs with a lesson still to watch, most recently touched first. */
+  companions: PlanCompanion[];
 }> {
   const details = await loadDetails(defaultDb);
   const courseTopics = new Map<string, { title: string; position: number; count: number }>();
@@ -638,7 +839,16 @@ export async function getProgramsForToday(): Promise<{
       }
     }
   }
-  return { startableCourses: startableIn(details), courseTopics };
+  const companions = details
+    .filter((p) => p.companion?.nextLesson)
+    .map((p) => ({
+      programId: p.id,
+      programTitle: p.title,
+      nextLesson: p.companion?.nextLesson ?? null,
+      lastActiveAt: p.companion?.lastActiveAt ?? p.createdAt,
+    }))
+    .sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime());
+  return { startableCourses: startableIn(details), courseTopics, companions };
 }
 
 // ─── Completion ──────────────────────────────────────────────────────────────

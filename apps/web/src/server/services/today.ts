@@ -5,6 +5,7 @@
 import { and, desc, eq, isNotNull, max } from "drizzle-orm";
 import { nextStepFor } from "@/components/topic/next-step-data";
 import { getConfig } from "@/config";
+import type { PlanCompanion } from "@/lib/companion";
 import type {
   PendingStatus,
   PlanNeedsWork,
@@ -77,14 +78,20 @@ async function programsForToday(): Promise<Awaited<ReturnType<typeof getPrograms
     return await getProgramsForToday();
   } catch (error) {
     console.error("[today] skipped programs:", error);
-    return { startableCourses: [], courseTopics: new Map() };
+    return { startableCourses: [], courseTopics: new Map(), companions: [] };
   }
 }
+
+/**
+ * `companions` is extra to `PlanTodayInput` until lib/today-plan.ts adds
+ * `companions?: PlanCompanion[]` to it; the planner ignores what it does not know.
+ */
+export type TodayPlanInput = PlanTodayInput & { companions: PlanCompanion[] };
 
 export async function getTodayPlanInput(
   options: { clock?: () => Date } = {},
   db: Db = defaultDb,
-): Promise<PlanTodayInput> {
+): Promise<TodayPlanInput> {
   const clock = options.clock ?? (() => new Date());
   const now = clock();
 
@@ -161,5 +168,6 @@ export async function getTodayPlanInput(
     topics: planTopics.filter((t): t is PlanTopic => t !== null),
     pending,
     startableCourses: programData.startableCourses,
+    companions: programData.companions,
   };
 }
