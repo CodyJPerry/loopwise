@@ -36,10 +36,10 @@ Instructions:
 
 - Pull out concepts at a consistent level of detail: things you could be quizzed on, not whole
   chapters or single facts.
-- Concept count by depth: skim 5–10, learn 10–25, master as many as the source supports.
-- For each concept: a one-sentence summary, difficulty 1–5, the anchors that ground it, its
+- Concept count by depth: skim 5 to 10, learn 10 to 25, master as many as the source supports.
+- For each concept: a one-sentence summary, difficulty 1 to 5, the anchors that ground it, its
   prerequisites (concept slugs), and up to 5 common misconceptions with corrections (use `[]` when
-  the source gives none; aim for 1–3).
+  the source gives none; aim for 1 to 3).
 - Edges: `prerequisite`, `related` or `contrasts`. For a `prerequisite` edge, `from` is the concept
   to learn first and `to` is the concept that depends on it. No cycles in prerequisites.
 
@@ -48,7 +48,7 @@ rebuilds the edges.
 
 ## 2. Learning path → `schemas/learning-path.schema.json`
 
-- Sort the concepts by prerequisites (topological order), then group them into modules of 2–5
+- Sort the concepts by prerequisites (topological order), then group them into modules of 2 to 5
   concepts.
 - Each module has a goal phrased as something the learner can _do_ afterwards.
 - Put the hardest concepts late, but never before their prerequisites.
@@ -57,14 +57,21 @@ rebuilds the edges.
 
 - Mix: about 60% short answer or explain-why, 25% multiple choice, 15% predict or apply.
 - Multiple choice distractors come from the concept's misconceptions, not random wrong answers.
-- Each item has: the concept slugs it covers, `anchors` (one or more citations, at least 1; use
-  several when the answer draws on more than one chunk), the expected answer, and a grading rubric
+- Each item has: the concept slugs it covers, `anchors` (one or more citations; use
+  several when the answer draws on more than one chunk. The array may be empty only on a
+  `beyond_source: true` item, see below), the expected answer, and a grading rubric
   (what a full, partial and wrong answer look like). The old single `anchor` field is gone.
-- `kind` is one of `short_answer`, `explain_why`, `multiple_choice`, `predict`, `apply`,
-  `code_challenge` (section 3e).
+- `kind` is one of `short_answer`, `explain_why`, `multiple_choice`, `multi_select`, `predict`,
+  `apply`, `code_challenge` (section 3e), `predict_output` (section 3f).
 - `multiple_choice` items must include `options` (at least 2, exactly one with `correct: true`).
   Other kinds omit `options`.
-- Set `beyond_source: true` on an item that tests something the source does not cover.
+- `multi_select` (select all that apply) items must include 4 to 6 `options` with at least 2
+  `correct: true` and at least 1 `correct: false`; wrong options carry `misconception` like
+  multiple choice. Use it when a question has several right answers (section 3g).
+- Set `beyond_source: true` on an item that tests something the source does not cover, for
+  example material a lesson taught from general knowledge. Only such an item may have no anchors;
+  `checkQuiz` reports `has no citation` for any other item with an empty `anchors` array. Chunks it
+  does cite must still exist.
 - No trivia (dates, names) unless the source makes them central.
 
 ### 3b. Assessment (reuses `schemas/quiz.schema.json`)
@@ -76,8 +83,8 @@ practice. Beyond the quiz rules above, `checkAssessmentCoverage(quiz, moduleConc
 - Every concept in the module is covered by at least one item, and no item covers a concept from
   outside the module.
 - At least 70% of items are written: `short_answer`, `explain_why` or `code_challenge`.
-- At most 20% of items are `multiple_choice`, and `multiple_choice` plus `predict_output` together
-  at most 30%. `predict_output` (section 3f) is code topics only and does not count as written. The
+- At most 20% of items are `multiple_choice`, and `multiple_choice`, `multi_select` and
+  `predict_output` together at most 30% (`multi_select` is recall, not written). `predict_output` (section 3f) is code topics only and does not count as written. The
   rest are `predict` or `apply`.
 - Code topics (the topic has a code language): at least 1 and at most 40% of items are
   `code_challenge`. Non-code topics: none.
@@ -359,6 +366,110 @@ partial `predict-output/v1` next to `code-challenges/v1`):
 - `toLearnerView` adds `predict: { language, program, lineCount }` and never `expected_output`.
   The learner answers with `{ output }` (not trimmed: leading spaces on the first line count).
 
+### 3g. Multiple select (`kind: "multi_select"` in `schemas/quiz.schema.json`)
+
+Fact questions whose answer is a name, keyword, term or "which one" are `multiple_choice`. A
+question with several right answers (for example "which keywords declare a variable?") is
+`multi_select`: checkboxes, "select all that apply", graded by rule with no model call.
+
+- **Shape.** The usual item fields plus `options`: 4 to 6 entries, at least 2 with `correct: true`
+  and at least 1 with `correct: false`. Exactly one correct option is a `multiple_choice` question,
+  not a `multi_select` (`checkQuiz` says so). Wrong options carry `misconception` text.
+- **Checks** (`checkQuiz`, constants in `MULTI_SELECT_OPTIONS`): option count, correct count and
+  incorrect count, each with its own retry-ready message.
+- **Mix.** `multi_select` counts toward the recall share with `multiple_choice` and
+  `predict_output` (at most 30% of an assessment together) and **not** toward written. The 70%
+  written minimum and the 20% `multiple_choice` cap are unchanged.
+- **Grading** (app, not contracts): `response` is `{ optionIndexes: number[] }`, non-empty, unique
+  and in range. Score is `max(0, (correct picks - wrong picks) / number of correct options)`
+  rounded to 2 decimals.
+  `gradeMultiSelect` in `services/attempts.ts`, pure score in `progress/multi-select-score.ts`. The
+  feedback says how many right answers were picked, lists the right answers when any were missed
+  and adds the known correction for each wrong option picked; `multiSelect` on the result marks
+  every option (picked or not, right or wrong) and `reveal.correctOptionIndexes` lists the right
+  ones. Concepts count as shown only on a perfect answer. Not written evidence
+  (`NOT_WRITTEN_KINDS`); reusable in review with the same priority as `multiple_choice`.
+- **Prompts** (`quiz/v4`, `practice-targeted/v4`, `assessment/v4`): a "Which kind for which
+  question" block (any answer that is a name, keyword, term, value or a pick among options MUST be
+  `multiple_choice` or `multi_select`; `short_answer` only for definitions and rules in the
+  learner's own words, never names or lists; `explain_why` only for "why" and "what happens if"
+  questions, plus the per-concept own-words item in practice sets) and a "Multiple choice and
+  select all" block with the option rules. The module quiz states the mix as counts per
+  10 items, scaled and rounding the choice count up: at least 3 `multiple_choice` or
+  `multi_select`, at most 5 written (`short_answer`, `explain_why`), the rest `predict`, `apply`,
+  `predict_output` or `code_challenge` (satisfiable at 6 items: 2 choice, 3 written, 1 more, with
+  the code items counted in the rest). Practice-targeted states the mix per target concept
+  instead, because absolute counts cannot be met by small sets (one concept is only 3 items,
+  `TARGETED_ITEMS_PER_CONCEPT`): each concept gets exactly one `explain_why`, at least one and at
+  most two choice items, and its remaining items from `predict`, `apply`, `predict_output` or
+  `code_challenge`. On a code topic the set holds at least one `predict_output` or
+  `code_challenge` (either, not both; `checkTargetedCodeItem`), and each kind is capped at one
+  per target concept with no minimum of its own (`targetedChallenges` and `targetedPredicts`
+  have `min: 0`). The first v4 run gave small sets (targeted, refresher) no choice item because
+  both kinds were required on top of the `explain_why`. This mix is prompt guidance
+  only, with no semantic check, because a failed check costs a full generation retry. The
+  assessment keeps its enforced mix (at least 70% written, at most 30% recall).
+
+### 3h. Lessons → `schemas/lessons.schema.json`
+
+One stage per module (`lessons`) writes 2 to 6 ordered lessons, easiest first, that together cover
+every module concept. Learners read them before any testing. The stage keeps the shared envelope
+schema: `lessons` is one more envelope member beside `concept_map`, `learning_path`, `quiz` and
+`study_guide`, with exactly one member filled (the envelope lives in
+`apps/web/src/server/llm/generate.ts`; the member holds an object `{ "lessons": [...] }`).
+Adding the member changes the envelope bytes once, so the first call per topic afterwards
+re-writes the prompt cache.
+
+```json
+{
+  "lessons": [
+    {
+      "title": "Terminal vs Node",
+      "concept_slugs": ["running-code"],
+      "objectives": ["how to run JavaScript from a file", "..."], // "In this lesson", 2 to 6
+      "estimated_minutes": 8, // integer, 3 to 30
+      "sections": [
+        {
+          // 1 to 8
+          "heading": "The terminal and the shell",
+          "body_markdown": "...markdown with fenced code blocks...", // hard cap 8000 characters; aim for 6000
+          "anchors": ["c12", "c13"], // chunk ids; may be empty only when beyond_source
+          "beyond_source": false
+        }
+      ],
+      "clear_on": ["The shell interprets commands; node runs JavaScript", "..."] // "Be sure you're clear on", 2 to 6
+    }
+  ]
+}
+```
+
+**Grounding is relaxed for lessons.** Lessons cite the sources where they cover the material. Where
+they fall short, Claude may teach from general knowledge, and that section sets `beyond_source: true`
+(the learner sees a "Beyond the source" label). Concept maps, paths, study guide definitions and
+grading rubrics stay grounded as before.
+
+**Static checks** (`checkLessons(lessons, moduleConceptSlugs, allowedChunkIds)`): every module
+concept is taught by at least one lesson; no lesson lists a concept from outside the module; every
+cited chunk id is allowed (also on `beyond_source` sections); a section with `beyond_source: false`
+cites at least one chunk; lesson titles are unique ignoring case and surrounding space. Lesson and
+section counts, objective and `clear_on` counts, minutes and `body_markdown` length are schema rules.
+
+**Generation** (prompt `lessons/v1`, version recorded as `system/v2+lessons/v1` in
+`module_lessons.prompt_version`): `runLessons` in `generation/module-stages.ts`, queued as
+`generate-lessons` by `ensureLessons` and processed by `processLessonsJob`. The prompt gets the
+module's concepts (with citations and misconceptions, as the study guide does) and a code note
+(the topic's code language, or "use code only where the sources do"), and asks for a teaching
+voice like a good course: short paragraphs, small runnable examples, misconceptions named. Static
+check failures get the one retry; `persistLessons` replaces the module's lessons and marks the row
+ready in one transaction, only while the row is still generating, so a late duplicate job never
+wipes read marks. Anchors are stored as chunk uuids.
+
+**Quizzes use the lessons.** `quiz/v4` and `practice-targeted/v4` add the module's lesson outline
+to the user message (`loadLessonOutline`: per lesson its title, concepts, objectives, "clear on"
+points and the headings of beyond-source sections), so the cached system prompt is unchanged.
+Items about beyond-source lesson material set `beyond_source: true` and may then have no anchors.
+The assessment prompt gets no outline: assessment questions must be answerable from the source.
+
 ## 4. Project → `schemas/project.schema.json`
 
 - Three sizes: `drill` (about 15 minutes), `build` (a weekend), `portfolio` (a larger piece).
@@ -369,8 +480,8 @@ partial `predict-output/v1` next to `code-challenges/v1`):
 ## 5. Teach-back (conversation)
 
 Persona: a curious student who is a bit confused. Asks one question at a time and probes whatever
-the learner glossed over or got wrong. After 4–8 turns, or when the learner ends it, output a
-grading object: score 0–1, the concept ids shown or missed, and the corrections, with citations.
+the learner glossed over or got wrong. After 4 to 8 turns, or when the learner ends it, output a
+grading object: score 0 to 1, the concept ids shown or missed, and the corrections, with citations.
 
 ## 6. Grading (short answer)
 
@@ -380,7 +491,7 @@ summary of the hidden test results (`describeTestSummary`). The grader scores on
 in `<learner_answer>`; the app combines it with the test fraction. Entry point:
 `gradeCodeExplanation` in `apps/web/src/server/llm/grade.ts`.
 
-Inputs: the item, its rubric, and the learner's answer. Output: score 0–1, short feedback, the
+Inputs: the item, its rubric, and the learner's answer. Output: score 0 to 1, short feedback, the
 concept slugs shown or missed, and a `reread` citation (`chunk_id` and `label`) that is required
 when the score is under 0.7 (`schemas/grading-result.schema.json`).
 

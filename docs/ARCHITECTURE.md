@@ -60,6 +60,12 @@ concept_mastery   concept_id, score (0-1), stability, difficulty, due_at, last_r
 ## Grading
 
 - Multiple choice: deterministic.
+- Select all that apply (`multi_select`): deterministic, no model call. The response is
+  `{ optionIndexes }` (non-empty, unique, in range). Score is `max(0, (right picks - wrong picks) /
+  right options)` to 2 decimals, so picking everything scores low. Feedback marks every option and
+  gives the misconception text for wrong picks. Like `multiple_choice` it is not written evidence
+  for mastery, and a concept counts as shown only on a perfect answer. Options carry `correct` and
+  `misconception`, which `toLearnerView` drops before an attempt.
 - Short answer, explain-why, teach-back: the model grades against a rubric made at generation time
   and returns a score, feedback, and which concept ids the answer showed or missed.
 - Projects: a self-check against a requirements checklist, with optional model review of pasted
@@ -211,6 +217,36 @@ learner know this now", and gates modules. Review answers "when should this come
   picker, edit planned courses, settings). Topic pages show their course context
   (`getCourseContextForTopic`). Action ids travel as hidden form fields.
 - **Depth hours** (10, 40, 100) are labels only until the hours-based plan milestone.
+
+## Lessons and the reading gate
+
+Each unlocked module gets 2 to 6 Claude-written lessons before any testing. It is one lazy stage per
+module (`ensureLessons`, queue `generate-lessons`, `runLessons` in `generation/module-stages.ts`,
+`persistLessons` in `generation/persist.ts`), run the first time the module is viewed, on the
+generation model.
+
+- **Envelope.** The call reuses the shared envelope schema with a fourth member, `lessons`, so the
+  cached prefix still hits. Exactly one member is filled. `schemas/lessons.schema.json` and
+  `validateLessons` (concept coverage, allowed anchors, titles unique, a section needs an anchor
+  unless `beyond_source`) back the usual single retry.
+- **Grounding.** Lessons cite the topic's chunks where the sources cover the point and may teach from
+  general knowledge, labelled "Beyond the source". Anchors are stored as chunk uuids.
+- **Tables.** `module_lessons` (status per module, like `study_guides`), `lessons` (one row per
+  lesson, payload jsonb, unique on module and position) and `lesson_reads` (write once).
+  Persisting replaces the module's lessons in one transaction only while `module_lessons` is still
+  generating, so a late duplicate job never wipes read marks.
+- **Gate.** Pure `decideReadingGate` (`lib/reading-gate.ts`) closes while generating, failed or
+  unread. `requireLessonsRead` enforces it in quiz view and submit, practice start and answer, code
+  run and check, and assessment start. Review and the study guide are not gated, and a module with
+  `mastered_at` set is exempt, so a passed module never re-locks. Answering and submitting an assessment already in progress is deliberately not gated; only `startAssessment` is.
+- **Next step.** `decideNextStep` has a `read` kind ahead of practise and study; Today takes minutes
+  from `lessonMinutes` (`lib/lesson-minutes.ts`: prose at 200 words per minute plus 4 seconds per
+  code line, rounded up, clamped 2 to 30), computed at read time because the model's
+  `estimated_minutes` ran about 3x too long. The stored value is only a fallback.
+- **Quizzes use lessons.** The lesson outline goes into the quiz and practice-targeted user message
+  only, never the system prompt or the assessment.
+- **Rendering.** Lesson markdown is rendered on the server (`lib/lesson-markdown.ts`, code through
+  `server/highlight.ts`, no raw HTML).
 
 ## Claude API usage
 

@@ -36,6 +36,12 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/services/review*.ts` | Review queue, sessions, refresher and heatmap; enrollment at Pass |
 | `apps/web/src/server/services/library.ts`  | Source library: entries, review, starter packs, add to topic    |
 | `apps/web/src/server/services/programs.ts` | Programs and courses: gate, start, planned edits, completion    |
+| `apps/web/src/server/services/lessons.ts`  | Lessons: ensure, get, mark read, retry, `requireLessonsRead`    |
+| `apps/web/src/lib/reading-gate.ts`         | Pure `decideReadingGate`                                        |
+| `apps/web/src/lib/lesson-minutes.ts`       | `lessonMinutes`: reading time from text, not the model's guess  |
+| `apps/web/src/lib/lesson-markdown.ts`      | Server markdown renderer for lessons (no raw HTML)              |
+| `apps/web/src/components/lesson/`          | Lesson body, Lessons section, mark-read button                  |
+| `apps/web/src/app/topics/[id]/modules/[moduleId]/lessons/[position]/` | Lesson page (not a focus route)     |
 | `apps/web/src/lib/course-state.ts`         | Pure course gate (`decideCourseState`), depths, `topicDepthFor` |
 | `apps/web/data/starter-packs/`             | Starter pack JSON (suggested sources per subject)               |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
@@ -113,6 +119,9 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - A drizzle select inside a single-table query renders columns unqualified: a raw `sql` subquery that refers to an outer column must write it qualified (`"library_sources"."id"`), or it silently matches the inner table's column.
 - React 19 resets uncontrolled form fields after every form action, including a failed one, so `<form action>` wipes what the learner typed on a server error. Use `submitKeepingValues` (`lib/submit-keeping-values.ts`) on forms that can fail. The topic Link and Paste source forms do not yet (follow-up in ROADMAP).
 - `getTodayPlanInput` skips a topic whose reads throw (it may have been deleted mid-call) instead of failing Today; the dev database is shared, so tests must scope assertions to their own fixture ids.
+- Lessons: one lazy stage per module (`generate-lessons`), carried in the shared envelope as the `lessons` member (exactly one member filled). `requireLessonsRead` is called by quiz view and submit, practice set request and answer, `runExamples`, `checkHidden`, and `startAssessment`/`requestPracticeSet`; never by review or the study guide. A module with `mastered_at` set is exempt, so the gate only affects open modules. Answering and submitting an assessment already in progress is deliberately not gated (only `startAssessment` is). Lessons persist only while `module_lessons` is `generating`, so read marks survive a duplicate job.
+- `multi_select` is graded by rule (response `{ optionIndexes }`, no model call) and is not written evidence, like `multiple_choice`. It counts toward the assessment recall share, not written.
+- Viewing a module page auto-queues a study guide AND lessons (a real Claude call each). Test fixtures must pre-insert ready or failed rows. `seedTopicWithQuiz` gives every module one read lesson by default; pass `{ lessons: false }` to test the gate. It deletes its half-built topic if a stage throws.
 
 ## Workflows
 

@@ -87,6 +87,14 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] "Add from library" on a topic's Sources card, "Save to library" on web sources, and Start a topic from selected library sources
 - [ ] Follow-up: the topic's Link and Paste source forms still lose what was typed when the server returns an error (see `lib/submit-keeping-values.ts`, which the library forms use)
 
+### Milestone 4d: lessons and question types
+
+- [x] Ordered Claude-written lessons per module, read in the app, with citations and "Beyond the source" labels
+- [x] Strict reading gate on the quiz, practice and assessment (mastered modules and review exempt), and a `read` next step on Today
+- [x] `multi_select` (select all that apply) graded by rule with partial credit, and prompts that make fact questions multiple choice
+- [ ] Follow-up: deeper lessons. A real run gave sections of 285 to 826 characters against the 600 to 2500 the prompt asks for; change the lessons prompt depth guidance only with real runs to verify
+- [ ] Next: auto-drafted programs (see learning programs, milestone 3)
+
 ### Learning programs (eight milestones, decided 2026-12-19)
 
 1. [x] Source library
