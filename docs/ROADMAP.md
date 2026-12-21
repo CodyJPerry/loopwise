@@ -76,8 +76,9 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Today page: a plan of at most three steps (due review, one step forward, one refresher) with a minutes estimate
 - [x] Topics and Progress pages; weekly study time estimated from answer timestamps against a goal
 - [x] Focus mode for the quiz, practice, assessment and review runners (no header, Exit plus progress)
-- [x] Coach tokens, Plus Jakarta Sans, a teal heatmap ramp and a matching dark palette (no toggle yet)
-- [ ] A dark mode toggle (later)
+- [x] Coach tokens, Plus Jakarta Sans, a teal heatmap ramp and a matching dark palette
+- [x] Dark mode: follows the OS appearance, with a Light / Dark / System switch in the top bar, no flash on load, and every page checked at 4.5:1 in both themes (2026-12-20)
+- [x] Launch School style code blocks: always dark, header bar with a Copy button, line numbers, and the code editor on the same surface (2026-12-20)
 
 ### Milestone 4c: source library (learning programs, milestone 1 of 8)
 

@@ -119,11 +119,12 @@ learner know this now", and gates modules. Review answers "when should this come
   teal accent (`#0f766e`) for every action; light teal marks the current place; dashed outlines
   mark what is locked or later. Plus Jakarta Sans for everything (headings get weight, not a new
   face), IBM Plex Mono for code. Tokens sit on the shadcn variable names in
-  `apps/web/src/app/globals.css`, so `components/ui/*` follows; a matching `.dark` palette exists
-  but nothing toggles it yet.
-- **Navigation.** `components/app-header.tsx` has four places: Today (`/`, also `/review`),
-  Topics (`/topics`, also topic, module and source pages), Library (`/library`) and Progress
-  (`/progress`).
+  `apps/web/src/app/globals.css`, so `components/ui/*` follows; a matching `.dark` palette is
+  switched by the theme (see Theme and code surfaces below).
+- **Navigation.** `components/app-header.tsx` has five places: Today (`/`, also `/review`),
+  Programs (`/programs`), Topics (`/topics`, also topic, module and source pages), Progress
+  (`/progress`) and Library (`/library`), then the theme switch at the right. Below 640 px the
+  nav takes its own row and the switch sits beside the wordmark.
 - **Today.** `services/today.ts` gathers the review queue, each topic's next step and the
   needs-work concepts; `lib/today-plan.ts` (`planToday`, pure) turns them into at most three
   ordered steps with a minutes estimate: due review first, then one step forward in the most
@@ -144,9 +145,74 @@ learner know this now", and gates modules. Review answers "when should this come
   each page wraps every read in `settled()` (`lib/settled.ts`) so one failed read shows its own
   error instead of breaking the page.
 - **Heatmap.** `components/mastery/heatmap.tsx` shades each concept with a five-step teal ramp
-  (validated as an ordinal ramp, labels at least 4.5:1); never-answered cells are hatched, due
+  (validated as an ordinal ramp, labels at least 4.5:1; in dark mode the ramp runs the other way,
+  dim to bright, so a stronger score always stands further from the page); never-answered cells are hatched, due
   cells ringed and needs-work cells get an amber corner. It appears on the topic page and, per
   topic, on Progress.
+
+## Theme and code surfaces
+
+- **Resolution.** `lib/theme.ts` is the one source of the rules: a preference (`light`, `dark` or
+  `system`, stored in `localStorage` under `loopwise-theme`; anything else means `system`),
+  `resolveTheme(preference, systemDark)` and `applyTheme`, which sets the `dark` class and a
+  `data-theme-pref` attribute on `<html>`. Tailwind's `dark:` variant and the `.dark` token block
+  key off that class; `color-scheme` is set in the `:root` and `.dark` blocks so native controls
+  and scrollbars follow.
+- **No flash.** `app/layout.tsx` renders `THEME_SCRIPT` (a constant string built only from the
+  constants in `lib/theme.ts`) as a plain inline `<script>` in `<head>` (React hoists the stylesheet link above it; the script still runs before first paint), with
+  `suppressHydrationWarning` on `<html>` for the class and attribute it adds. A plain inline script
+  is parser-blocking, so the theme is set before first paint. `next/script` with
+  `beforeInteractive` is not used: its execution is queued by the Next runtime and does not block
+  hydration, so the light theme could paint first (Next 16 guide "preventing flash before
+  hydration"). The app has no CSP; adding one requires this script's hash.
+- **Switch.** `components/theme-switch.tsx` sits at the right of the header: a radio group
+  labelled Theme (Light, Dark, System; one tab stop, arrow keys move and choose). Choosing writes
+  storage (System clears it) and applies the theme at once with transitions paused for the swap.
+  On System it follows `prefers-color-scheme` live; other tabs follow through the `storage` event.
+  The chosen option is styled from the `<html>` attribute, not React state, so it is right on
+  first paint. Focus routes hide the header and so the switch, but they still follow the theme.
+- **Dark pass.** Every page uses tokens; no light surface is hard-coded. The ink panel (This week,
+  "Be sure you're clear on", the last Not Yet) is dark in both themes, so its accents are
+  `--ink-panel-accent`, `-accent-foreground`, `-accent-hover`, `-link` and `-track`, one value
+  each with no `.dark` override. Dialog backdrops use `--scrim` (it would light the page if it
+  used `--foreground`). The heatmap names a label colour per step (`--heat-N-ink`). Copy that
+  names a colour ("the dark tick", "Darker tiles") goes through `components/theme-word.tsx`
+  (`ThemeWord`), which displays only the current theme's word; the other is `display: none`, so
+  screen readers skip it too. `app/not-found.tsx` replaces Next's built-in 404, whose inline
+  styles painted white in dark mode.
+- **Contrast.** `test/contrast.test.ts` reads `globals.css` and checks every text and background
+  pair in use, in both themes (including the 10% status washes and `teal-ink/85`), at 4.5:1; it
+  also checks that the ink panel tokens are identical in both themes and that each heatmap step
+  stands further from the card than the last.
+- **Code blocks.** Every code block goes through `components/code/code-block.tsx` (`CodeBlock`,
+  server-renderable, props `lines`, `lang`, `title?`, `showLineNumbers?`, `copy?`; it also exports
+  `codeText`, `plainCodeLines`, `showsLineNumbers` and `languageName`): a header bar with the
+  language (or the title) and a Copy button, a line-number gutter (on for two or more lines, off
+  for one) and horizontal scroll for long lines. The Copy button (`code/copy-button.tsx`, a small
+  client island) copies the rendered `pre code` text and says Copied for 2 s; the gutter is an
+  `aria-hidden`, unselectable sibling outside `<code>`, so neither copying nor selecting picks
+  the numbers up. Program output uses `plainCodeLines` with `lang="text"` and a title (for
+  example "Your output").
+  `components/rich-text.tsx`, the lesson body, predict-output, assessment and attempt results use
+  it; `test/code-block.test.ts` fails on any raw `<pre>` in `components/` outside `CodeBlock`
+  and the challenge console.
+- **Always-dark code.** The `.code-surface` scope (in `@layer components`, so a consumer's utility
+  class still wins) gives the `--shiki-*` token variables and its own `--code-*` surface values
+  (panel `#3a3f42`, bar `#2b2e30`, rule, gutter, label, active line, selection, cursor, focus)
+  regardless of `.dark`. Highlighting (`server/highlight`) is unchanged; it already emits
+  `var(--shiki-token-*)`. The Launch School style palette was lightened until every token reaches
+  4.5:1 on the panel (constants `#c3a6ff`, comments `#a7b1b5`, grey italic).
+  `test/code-surface-contrast.test.ts` checks the tokens, the gutter, the label, selected text,
+  and the editor's active line and selection (plain text 4.5:1; tokens keep their colour under a
+  CodeMirror selection, so they get the 3:1 floor there). Inline code in prose stays on `bg-muted`
+  and follows the page theme.
+- **Editor.** `challenge/code-editor.tsx` builds `codeSurfaceTheme` and its highlight style from
+  the same `--code-*` and `--shiki-*` variables (background, gutter, active line, selection,
+  caret); its host element carries `.code-surface`, so it matches every code block.
+  `challenge/console-panel.tsx` is a dark terminal on the code bar colour directly under the
+  editor, with the key-hint strip below it; it keeps its own wrapped, unnumbered `<pre>`. The
+  `--shiki-*` entries left in `:root` and `.dark` now only colour the "Calls" text in the
+  challenge examples (`challenge/examples.tsx`).
 
 ## Source library
 

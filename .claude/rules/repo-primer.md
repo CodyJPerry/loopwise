@@ -15,7 +15,7 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 - **Database:** Postgres 17 in Docker on 127.0.0.1:5433, Drizzle ORM 0.45 (migrations in `apps/web/drizzle`), pg-boss 12 queue in the `pgboss` schema
 - **Auth:** none (local only). Capture routes need `X-Loopwise-Token`; other mutating `/api/*` routes reject foreign Origins (`apps/web/src/proxy.ts`)
 - **Payments / analytics:** none
-- **Styling:** Tailwind 4, shadcn/ui (base-nova, `@base-ui/react`), "Daily coach" tokens in `app/globals.css` (teal `#0f766e` accent, Plus Jakarta Sans, IBM Plex Mono); building blocks in `components/coach/`
+- **Styling:** Tailwind 4, shadcn/ui (base-nova, `@base-ui/react`), "Daily coach" tokens in `app/globals.css` (teal `#0f766e` accent, Plus Jakarta Sans, IBM Plex Mono) with a `.dark` palette chosen by the theme switch (System by default); building blocks in `components/coach/`
 - **LLM:** `ClaudeCliClient` (`claude -p --output-format json --json-schema`) behind the `LlmClient` interface; no Anthropic SDK
 - **Validation:** Ajv 2020 against `schemas/` plus semantic validators; one retry on failure
 
@@ -48,6 +48,11 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/server/jobs/sweep.ts`        | Worker-startup sweep of orphaned generation jobs                |
 | `apps/web/src/lib/today-plan.ts`          | Pure Today plan (`planToday`); data from `services/today.ts`    |
 | `apps/web/src/components/coach/`          | Coach building blocks (StepCard, Meter, StatusPill, FocusBar)   |
+| `apps/web/src/lib/theme.ts`                | Theme preference, `resolveTheme`, `applyTheme`, `THEME_SCRIPT`  |
+| `apps/web/src/components/theme-switch.tsx` | Light / Dark / System switch in the header                      |
+| `apps/web/src/components/theme-word.tsx`   | `ThemeWord`: a colour word that differs by theme                |
+| `apps/web/src/components/code/`            | `CodeBlock` and the Copy button: every code block in the app    |
+| `apps/web/test/contrast.test.ts`, `code-surface-contrast.test.ts` | WCAG checks that read `globals.css` |
 | `apps/web/src/proxy.ts`                    | Origin guard and capture token check                            |
 | `packages/contracts/src/`                  | Validators, semantic checks, generated types                    |
 | `packages/runner/`                         | Sandbox for learner code: `RunnerPool`, child, engines (README) |
@@ -122,6 +127,10 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - Lessons: one lazy stage per module (`generate-lessons`), carried in the shared envelope as the `lessons` member (exactly one member filled). `requireLessonsRead` is called by quiz view and submit, practice set request and answer, `runExamples`, `checkHidden`, and `startAssessment`/`requestPracticeSet`; never by review or the study guide. A module with `mastered_at` set is exempt, so the gate only affects open modules. Answering and submitting an assessment already in progress is deliberately not gated (only `startAssessment` is). Lessons persist only while `module_lessons` is `generating`, so read marks survive a duplicate job.
 - `multi_select` is graded by rule (response `{ optionIndexes }`, no model call) and is not written evidence, like `multiple_choice`. It counts toward the assessment recall share, not written.
 - Viewing a module page auto-queues a study guide AND lessons (a real Claude call each). Test fixtures must pre-insert ready or failed rows. `seedTopicWithQuiz` gives every module one read lesson by default; pass `{ lessons: false }` to test the gate. It deletes its half-built topic if a stage throws.
+- Theme: the `THEME_SCRIPT` inline `<script>` must stay a plain inline script in `<head>` in `app/layout.tsx` (React hoists the stylesheet link above it, which is fine: it still runs before first paint) (it sets the `dark` class and `data-theme-pref` before first paint; `<html>` has `suppressHydrationWarning` for them). Do not move it to `next/script` `beforeInteractive`, which can paint the light theme first. The app has no CSP; adding one needs this script's hash.
+- Every code block goes through `CodeBlock` (`components/code/code-block.tsx`), which sits on the always-dark `.code-surface` scope; use `plainCodeLines` for unhighlighted text. `test/code-block.test.ts` fails on a raw `<pre>` in `components/` outside `CodeBlock` and the challenge console. Inline code in prose stays theme-aware on `bg-muted`. To change code colours, edit the `.code-surface` block, not `:root` or `.dark`; the `--shiki-*` entries left there only colour the "Calls" text in `challenge/examples.tsx`.
+- Copy that names a colour ("the dark tick", "Darker tiles") must go through `ThemeWord`, because the colour flips in dark mode (the dark heatmap ramp runs dim to bright). The ink panel is dark in both themes: use the `ink-panel-*` tokens on it, never `teal-mid` or a hex literal. Dialog backdrops use `bg-scrim`, not `bg-foreground/NN`.
+- `test/contrast.test.ts` (page tokens, both themes) and `test/code-surface-contrast.test.ts` (the `.code-surface` block) parse `globals.css` directly. Keep token values as 6-digit hex or `var(--x)` and add any new text and background pair to the test's list. The study-surfaces block is delimited by `/* ── Code surface (owned by study surfaces) ── */`.
 
 ## Workflows
 
