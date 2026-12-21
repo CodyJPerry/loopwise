@@ -1,8 +1,8 @@
 "use client";
 
 // The CodeMirror 6 editor. Loaded only through `next/dynamic` from the workspace, so pages
-// without a code challenge never download it. Colours come from the same `--shiki-*` variables
-// as the server-highlighted code, so the editor and every code block share one palette.
+// without a code challenge never download it. Colours come from the same `--shiki-*` and
+// `--code-*` variables as the server-highlighted code, so the editor matches every code block.
 import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
@@ -63,46 +63,54 @@ const coachHighlight = HighlightStyle.define([
   { tag: [t.propertyName, t.attributeName], color: "var(--shiki-foreground)" },
   { tag: [t.comment, t.lineComment, t.blockComment], color: token("comment"), fontStyle: "italic" },
   { tag: [t.operator, t.punctuation, t.bracket, t.separator], color: token("punctuation") },
-  { tag: t.invalid, color: "var(--status-failed)" },
+  { tag: t.invalid, color: token("deleted") },
 ]);
 
-// The Coach surface: a white card, a muted gutter, IBM Plex Mono and a teal caret.
-const coachTheme = EditorView.theme({
-  "&": {
-    backgroundColor: "var(--card)",
-    color: "var(--shiki-foreground)",
-    fontSize: "0.86rem",
-    height: "100%",
+// The code surface: the same always-dark panel, gutter rule, active line, selection and caret as
+// every CodeBlock. The host element carries `.code-surface`, which defines these variables.
+const codeSurfaceTheme = EditorView.theme(
+  {
+    "&": {
+      backgroundColor: "var(--code-panel)",
+      color: "var(--shiki-foreground)",
+      fontSize: "0.86rem",
+      height: "100%",
+    },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": {
+      fontFamily: "var(--font-mono), ui-monospace, monospace",
+      lineHeight: "1.65",
+      overflow: "auto",
+    },
+    ".cm-content": { padding: "0.875rem 0", caretColor: "var(--code-cursor)" },
+    ".cm-line": { padding: "0 1rem 0 1rem" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--code-cursor)", borderLeftWidth: "2px" },
+    ".cm-gutters": {
+      backgroundColor: "var(--code-panel)",
+      color: "var(--code-gutter)",
+      border: "none",
+      borderRight: "1px solid var(--code-rule)",
+    },
+    ".cm-lineNumbers .cm-gutterElement": {
+      padding: "0 0.625rem 0 0.75rem",
+      minWidth: "2.75rem",
+      fontVariantNumeric: "tabular-nums",
+    },
+    ".cm-activeLine": { backgroundColor: "var(--code-active-line)" },
+    ".cm-activeLineGutter": {
+      backgroundColor: "var(--code-active-line)",
+      color: "var(--shiki-foreground)",
+    },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
+      { backgroundColor: "var(--code-selection)" },
+    ".cm-matchingBracket": {
+      backgroundColor: "transparent",
+      outline: "1px solid var(--code-focus)",
+    },
+    ".cm-placeholder": { color: "var(--code-gutter)", fontStyle: "italic" },
   },
-  "&.cm-focused": { outline: "none" },
-  ".cm-scroller": {
-    fontFamily: "var(--font-mono), ui-monospace, monospace",
-    lineHeight: "1.65",
-    overflow: "auto",
-  },
-  ".cm-content": { padding: "0.9rem 0", caretColor: "var(--primary)" },
-  ".cm-line": { padding: "0 1rem 0 0.9rem" },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--primary)", borderLeftWidth: "2px" },
-  ".cm-gutters": {
-    backgroundColor: "var(--muted)",
-    color: "var(--muted-foreground)",
-    border: "none",
-    borderRight: "1px solid var(--border)",
-  },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 0.7rem 0 0.9rem", minWidth: "2.6rem" },
-  ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--primary) 5%, transparent)" },
-  ".cm-activeLineGutter": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 10%, transparent)",
-    color: "var(--foreground)",
-  },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
-    { backgroundColor: "color-mix(in oklab, var(--shiki-token-function) 20%, transparent)" },
-  ".cm-matchingBracket": {
-    backgroundColor: "color-mix(in oklab, var(--status-ready) 18%, transparent)",
-    outline: "1px solid color-mix(in oklab, var(--status-ready) 45%, transparent)",
-  },
-  ".cm-placeholder": { color: "var(--muted-foreground)", fontStyle: "italic" },
-});
+  { dark: true },
+);
 
 function languageSupport(language: CodeLanguage): Extension {
   if (language === "python") return python();
@@ -166,7 +174,7 @@ export default function CodeEditor({
           keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
           languageSupport(language),
           syntaxHighlighting(coachHighlight),
-          coachTheme,
+          codeSurfaceTheme,
           placeholder("Write your code here"),
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
@@ -204,5 +212,5 @@ export default function CodeEditor({
     }
   }, [value]);
 
-  return <div ref={hostRef} className="h-full" />;
+  return <div ref={hostRef} className="code-surface h-full rounded-none" />;
 }

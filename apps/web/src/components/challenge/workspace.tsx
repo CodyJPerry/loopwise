@@ -40,18 +40,22 @@ const CodeEditor = dynamic(() => import("@/components/challenge/code-editor"), {
 function EditorPlaceholder() {
   return (
     <div
-      className="flex h-full items-start gap-3 bg-card px-4 py-4"
+      className="code-surface flex h-full items-start gap-3 rounded-none px-4 py-4"
       role="status"
       aria-label="Loading the editor"
     >
-      <div aria-hidden className="w-6 space-y-2.5 border-r border-border pr-2 pt-1">
+      <div aria-hidden className="w-6 space-y-2.5 border-r border-[var(--code-rule)] pt-1 pr-2">
         {[1, 2, 3, 4, 5].map((n) => (
-          <div key={n} className="h-2 rounded-full bg-muted-foreground/15" />
+          <div key={n} className="h-2 rounded-full bg-[var(--code-rule)]" />
         ))}
       </div>
       <div aria-hidden className="flex-1 space-y-2.5 pt-1">
         {[62, 80, 45, 70, 30].map((w) => (
-          <div key={w} className="h-2 rounded-full bg-muted" style={{ width: `${w}%` }} />
+          <div
+            key={w}
+            className="h-2 rounded-full bg-[var(--code-active-line)]"
+            style={{ width: `${w}%` }}
+          />
         ))}
       </div>
     </div>
@@ -282,7 +286,8 @@ function WorkspaceBody({
           />
         </div>
 
-        {/* Editor: sticky beside the brief on wide screens, between brief and results when stacked. */}
+        {/* Editor: sticky beside the brief on wide screens, between brief and results when stacked.
+            The editor and its console are one dark code surface; the key hints sit below them. */}
         <div className="challenge-editor lg:border-l lg:border-border">
           <div className="lg:sticky lg:top-0">
             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted px-3 py-2">
@@ -366,6 +371,8 @@ function WorkspaceBody({
               />
             </div>
 
+            <ConsolePanel state={consoleState} rules={rules} language={challenge.language} />
+
             <p
               id={`${id}-editor-hint`}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-muted px-3 py-1.5 text-[0.75rem] text-muted-foreground"
@@ -384,8 +391,6 @@ function WorkspaceBody({
                 <span className="kbd">Tab</span> leaves the editor
               </span>
             </p>
-
-            <ConsolePanel state={consoleState} rules={rules} language={challenge.language} />
           </div>
         </div>
 

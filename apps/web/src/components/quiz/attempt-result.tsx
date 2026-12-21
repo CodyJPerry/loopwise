@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CodeBlock, plainCodeLines } from "@/components/code/code-block";
 import { RichTextView } from "@/components/rich-text";
 import { PredictComparison } from "@/components/quiz/predict-output";
 import { formatValue } from "@/lib/challenge";
@@ -355,9 +356,10 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
             {result.rich.code ? (
               <RichTextView value={result.rich.code} />
             ) : (
-              <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.82rem]">
-                <code>{result.response.code}</code>
-              </pre>
+              <CodeBlock
+                lines={plainCodeLines(result.response.code)}
+                lang={item.code?.language ?? "text"}
+              />
             )}
             <p className="max-w-prose whitespace-pre-wrap text-muted-foreground">
               {result.response.explanation}

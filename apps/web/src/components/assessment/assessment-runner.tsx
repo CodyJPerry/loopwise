@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ChallengeWorkspace } from "@/components/challenge/workspace";
+import { CodeBlock, plainCodeLines } from "@/components/code/code-block";
 import { FocusBar, type SegmentState } from "@/components/coach/focus-bar";
 import { StatusPill } from "@/components/coach/status-pill";
 import { FOCUS_COLUMN, PROMPT_TEXT, QuestionJump, QuestionMeta } from "@/components/quiz/focus";
@@ -319,17 +320,16 @@ export function AssessmentRunner({
                 <p className="mb-1.5 text-[0.8125rem] font-bold">Your answer</p>
                 {"code" in kept ? (
                   <div className="space-y-3">
-                    <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.8rem] leading-relaxed text-muted-foreground">
-                      <code>{kept.code}</code>
-                    </pre>
+                    <CodeBlock
+                      lines={plainCodeLines(kept.code)}
+                      lang={item.code?.language ?? "text"}
+                    />
                     <p className="border-l-2 border-teal-soft pl-4 whitespace-pre-wrap text-muted-foreground">
                       {kept.explanation}
                     </p>
                   </div>
                 ) : "output" in kept ? (
-                  <pre className="overflow-x-auto rounded-[0.875rem] border border-border bg-background px-4 py-3 font-mono text-[0.82rem] leading-6 text-muted-foreground">
-                    {kept.output}
-                  </pre>
+                  <CodeBlock lines={plainCodeLines(kept.output)} lang="text" title="Your output" />
                 ) : (
                   <p className="border-l-2 border-teal-soft pl-4 whitespace-pre-wrap text-muted-foreground">
                     {"text" in kept

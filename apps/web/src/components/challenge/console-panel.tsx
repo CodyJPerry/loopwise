@@ -10,7 +10,10 @@ export type ConsoleState = {
 
 const MAX_LINES = 200;
 
-/** Captured output of the last Run, plus why the code stopped when it did not finish. */
+/**
+ * Captured output of the last Run, plus why the code stopped when it did not finish. A dark
+ * terminal on the code surface, directly under the editor.
+ */
 export function ConsolePanel({
   state,
   rules,
@@ -29,21 +32,21 @@ export function ConsolePanel({
   return (
     <section
       aria-labelledby="console-heading"
-      className="border-t border-border bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))]"
+      className="code-surface rounded-none border-t border-[var(--code-rule)] bg-[var(--code-bar)]"
     >
       <h3
         id="console-heading"
-        className="flex items-center gap-2 px-4 pt-2.5 text-xs font-bold text-muted-foreground"
+        className="flex items-center gap-2 px-4 pt-2.5 font-sans text-xs font-bold text-[var(--code-label)]"
       >
-        <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+        <span aria-hidden className="size-1.5 rounded-full bg-[var(--shiki-token-keyword)]" />
         Console
       </h3>
       <div className="max-h-48 overflow-auto px-4 pt-1.5 pb-3 font-mono text-[0.78rem] leading-relaxed">
-        {stopped ? <p className="text-status-action">{stopped}</p> : null}
+        {stopped ? <p className="text-[var(--shiki-token-parameter)]">{stopped}</p> : null}
         {error ? (
-          <div className="text-status-failed">
+          <div className="text-[var(--shiki-token-deleted)]">
             <p>{error.head}</p>
-            {error.rest ? <p className="text-status-failed/75">{error.rest}</p> : null}
+            {error.rest ? <p className="text-[var(--code-label)]">{error.rest}</p> : null}
           </div>
         ) : null}
         {shown.length > 0 ? (
@@ -52,7 +55,7 @@ export function ConsolePanel({
             {lines.length > MAX_LINES ? `\n… ${lines.length - MAX_LINES} more lines` : null}
           </pre>
         ) : !stopped && !error ? (
-          <p className="font-sans text-muted-foreground">
+          <p className="font-sans text-[var(--code-label)]">
             {state
               ? "Nothing printed."
               : `Run your code to see what ${printFn} prints. Hidden tests stay quiet.`}

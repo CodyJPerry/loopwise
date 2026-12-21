@@ -1,4 +1,4 @@
-import { CodeBlock } from "@/components/rich-text";
+import { CodeBlock } from "@/components/code/code-block";
 import {
   inlineText,
   parseLessonInline,

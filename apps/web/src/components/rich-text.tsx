@@ -1,23 +1,10 @@
-import { Fragment } from "react";
+import { CodeBlock } from "@/components/code/code-block";
+import type { Inline, RichText } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
-import { THEME_COLOR, type CodeToken, type Inline, type RichText } from "@/lib/rich-text";
 
 // Pure renderer for RichText, usable from server and client components. Every piece of text is
-// a React text node; the only style ever applied is a colour that matched THEME_COLOR, so
-// stored content can never inject HTML or arbitrary CSS.
-
-const LANG_LABEL: Record<string, string> = {
-  javascript: "js",
-  typescript: "ts",
-  jsx: "jsx",
-  tsx: "tsx",
-  python: "py",
-  json: "json",
-  shellscript: "sh",
-  html: "html",
-  css: "css",
-  sql: "sql",
-};
+// a React text node; code blocks go through CodeBlock, which applies only colours that match
+// THEME_COLOR, so stored content can never inject HTML or arbitrary CSS.
 
 function InlineRuns({ runs }: { runs: Inline[] }) {
   return (
@@ -40,48 +27,6 @@ function InlineRuns({ runs }: { runs: Inline[] }) {
         return <span key={i}>{run.text}</span>;
       })}
     </>
-  );
-}
-
-function Token({ token }: { token: CodeToken }) {
-  const color = token.color && THEME_COLOR.test(token.color) ? token.color : undefined;
-  if (!color && !token.italic) return <>{token.content}</>;
-  return (
-    <span style={{ color, fontStyle: token.italic ? "italic" : undefined }}>{token.content}</span>
-  );
-}
-
-export function CodeBlock({ lang, lines }: { lang: string; lines: CodeToken[][] }) {
-  const label = LANG_LABEL[lang];
-  return (
-    <div className="code-block group/code relative">
-      {label ? (
-        <span
-          aria-hidden
-          className="absolute top-2 right-3 font-mono text-[0.62rem] tracking-[0.14em] text-muted-foreground/70 uppercase select-none"
-        >
-          {label}
-        </span>
-      ) : null}
-      <pre
-        data-lang={lang}
-        className="overflow-x-auto rounded-md border border-border bg-[var(--shiki-background)] px-4 py-3 font-mono text-[0.82rem] leading-relaxed text-[var(--shiki-foreground)]"
-      >
-        <code>
-          {lines.map((line, i) => (
-            // Real newlines between lines, so copying code from the page keeps its line breaks.
-            <Fragment key={i}>
-              {i > 0 ? "\n" : null}
-              <span className="line">
-                {line.map((token, j) => (
-                  <Token key={j} token={token} />
-                ))}
-              </span>
-            </Fragment>
-          ))}
-        </code>
-      </pre>
-    </div>
   );
 }
 
