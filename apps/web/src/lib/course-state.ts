@@ -46,11 +46,38 @@ export type CourseGateInput = {
   topicProgress: { moduleCount: number; masteredCount: number } | null;
   /** Set only for a section of a companion program; absent or null for ordinary courses. */
   companion?: { lessonCount: number; watchedCount: number } | null;
+  /**
+   * The course project of an ordinary program. When set with `required: true`, finishing the
+   * course also needs a Met review. Absent or null keeps the older rule (mastery alone), which is
+   * what companions and the gate's older callers rely on.
+   */
+  project?: CourseProjectGate | null;
 };
+
+export type CourseProjectGate = {
+  required: boolean;
+  /** A Met review exists (sticky). */
+  met: boolean;
+  requiredMet: number;
+  requiredTotal: number;
+  /** A ready brief exists. */
+  hasBrief: boolean;
+  kind: "course" | "capstone";
+};
+
+/** Why a fully mastered course is not finished yet, shown on the course card. */
+export function projectGateReason(project: CourseProjectGate): string {
+  if (!project.hasBrief) return "Get your project brief to finish this course.";
+  const label = project.kind === "capstone" ? "capstone project" : "course project";
+  return `Finish the ${label}: ${project.requiredMet} of ${project.requiredTotal} required stories met.`;
+}
 
 /**
  * - completed: `completedAt` is set (sticky, even if the topic is gone or progress says otherwise),
- *   or the topic's path has modules and every one is mastered;
+ *   or the topic's path has modules and every one is mastered. When the course has a required
+ *   project (`project`), that also needs a Met review: a fully mastered course without one stays
+ *   in-progress with the reason from `projectGateReason`, and a course with no topic completes on
+ *   a Met review alone;
  * - locked: the previous course is not completed, with the reason "Finish Course {n}: {title} first.";
  * - ready: unlocked and no topic yet;
  * - in-progress: unlocked, has a topic, not completed.
@@ -58,7 +85,16 @@ export type CourseGateInput = {
 export function decideCourseState(i: CourseGateInput): { state: CourseState; reasons: string[] } {
   const p = i.topicProgress;
   const fullyMastered = p !== null && p.moduleCount > 0 && p.masteredCount === p.moduleCount;
-  if (i.completedAt !== null || fullyMastered) return { state: "completed", reasons: [] };
+  if (i.completedAt !== null) return { state: "completed", reasons: [] };
+
+  const project = !i.companion && i.project?.required ? i.project : null;
+  if (project === null) {
+    if (fullyMastered) return { state: "completed", reasons: [] };
+  } else {
+    const readingDone = i.topicId === null || fullyMastered;
+    if (readingDone && project.met) return { state: "completed", reasons: [] };
+    if (fullyMastered) return { state: "in-progress", reasons: [projectGateReason(project)] };
+  }
 
   if (i.companion) return decideCompanionCourse(i, i.companion);
 

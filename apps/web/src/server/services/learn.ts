@@ -8,6 +8,7 @@ import { db } from "@/server/db/client";
 import { programCourses, programs, sources } from "@/server/db/schema";
 import { listLibrary, type LibraryEntry } from "@/server/services/library";
 import { listOpenDrafts, type OpenDraft } from "@/server/services/program-drafts";
+import { listBuildingProjects, type BuildingProject } from "@/server/services/projects";
 import { listPrograms, type ProgramSummary } from "@/server/services/programs";
 import { getTodayPlanInput } from "@/server/services/today";
 import {
@@ -66,8 +67,8 @@ export type BuildingItem = {
   detail: string;
   /** Set when the topic is a course of a program. */
   programTitle: string | null;
-  /** "draft" for a program draft; "topic" (or absent) for a topic. */
-  kind?: "topic" | "draft";
+  /** "draft" for a program draft, "project" for a project brief or review being built; "topic" (or absent) for a topic. */
+  kind?: "topic" | "draft" | "project";
 };
 
 export type SuggestionEntry = {
@@ -380,6 +381,18 @@ function draftBuilding(draft: OpenDraft): BuildingItem {
   return { ...base, phase: "generating", detail: draft.stageLabel ?? "Drafting your program" };
 }
 
+/** A project brief being written or a submission being reviewed. Keyed by `href`, no topic id. */
+function projectBuilding(project: BuildingProject): BuildingItem {
+  return {
+    kind: "project",
+    title: project.title,
+    href: project.href,
+    phase: project.phase,
+    detail: project.detail,
+    programTitle: project.programTitle,
+  };
+}
+
 /** Entries no topic uses yet, first SUGGESTION_LIMIT of them, grouped by their first subject. */
 export function groupSuggestions(entries: LibraryEntry[]): Suggestion[] {
   const unused = entries.filter((entry) => entry.usedInTopics === 0).slice(0, SUGGESTION_LIMIT);
@@ -456,7 +469,8 @@ export async function getLearnHub(options: LearnHubOptions = {}): Promise<LearnH
     .map(({ item }) => item);
 
   const draftItems = (await listOpenDrafts()).map(draftBuilding);
-  building.unshift(...draftItems);
+  const projectItems = (await listBuildingProjects()).map(projectBuilding);
+  building.unshift(...projectItems, ...draftItems);
 
   const programCount = items.filter((i) => i.kind !== "topic").length;
   return {

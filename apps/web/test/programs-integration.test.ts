@@ -31,6 +31,7 @@ import {
 import { getLearningPath } from "@/server/services/generation";
 import { createProgram, getProgram, listStartableCourses } from "@/server/services/programs";
 import { FakeLlmClient } from "./helpers/fake-llm";
+import { seedMetProject } from "./helpers/projects";
 import { seedTopicWithQuiz } from "./helpers/seed-topic";
 
 let dbUp = false;
@@ -124,6 +125,8 @@ describe.skipIf(!dbUp)("programs in the gates", () => {
     }
     const program = await newProgram(["Course one", "Course two", "Course three"]);
     await link(program.courses[0]!.id, seed.topicId);
+    // Every ordinary course also needs a Met project; this test is about the Pass.
+    await seedMetProject(db, program.courses[0]!.id);
     expect((await getProgram(program.id)).courses.map((c) => c.state)).toEqual([
       "in-progress",
       "locked",

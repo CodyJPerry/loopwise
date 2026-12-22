@@ -673,6 +673,7 @@ export async function acceptDraft(
         hours: c.hours,
         whyHere: c.why_here || null,
         plannedSourceIds: planned(c),
+        kind: c.kind === "capstone" ? "capstone" : "core",
       })),
     );
     await tx

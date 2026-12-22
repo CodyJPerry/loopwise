@@ -20,6 +20,8 @@ import {
 } from "drizzle-orm/pg-core";
 import type { ProgramDraft, ProgramReplan, ProgramResearch } from "contracts";
 import type { DraftIntake, DraftRedraft } from "@/lib/program-draft";
+import type { BundleFile, RepoManifest } from "@/server/projects/types";
+import type { ProjectBrief, ProjectReview } from "contracts";
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -111,6 +113,22 @@ export const replanStatusEnum = pgEnum("replan_status", [
   "failed",
   "accepted",
   "dismissed",
+]);
+
+export const projectDifficultyEnum = pgEnum("project_difficulty", [
+  "newbie",
+  "junior",
+  "intermediate",
+  "advanced",
+  "guru",
+]);
+export const projectStatusEnum = pgEnum("project_status", ["generating", "ready", "failed"]);
+export const submissionStatusEnum = pgEnum("submission_status", [
+  "queued",
+  "fetching",
+  "reviewing",
+  "ready",
+  "failed",
 ]);
 
 export const programDepthEnum = pgEnum("program_depth", ["overview", "working", "deep"]);
@@ -245,15 +263,102 @@ export const programCourses = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::uuid[]`),
+    /** "core", or "capstone" for the closing course of a drafted program. */
+    kind: text("kind").notNull().default("core"),
     createdAt: createdAt(),
   },
   (t) => [
+    check("program_courses_kind_check", sql`${t.kind} in ('core', 'capstone')`),
     unique("program_courses_program_position_uq").on(t.programId, t.position),
     // A topic belongs to at most one course.
     uniqueIndex("program_courses_topic_id_uq")
       .on(t.topicId)
       .where(sql`${t.topicId} is not null`),
     index("program_courses_program_id_idx").on(t.programId),
+  ],
+);
+
+/**
+ * The Frontend Mentor style project of one course (every course of an ordinary program has at
+ * most one). `met_at` is written once, by the first Met review, and is sticky.
+ */
+export const courseProjects = pgTable(
+  "course_projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => programCourses.id, { onDelete: "cascade" }),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    /** "course" or "capstone". */
+    kind: text("kind").notNull(),
+    status: projectStatusEnum("status").notNull().default("generating"),
+    brief: jsonb("brief").$type<ProjectBrief>(),
+    difficulty: projectDifficultyEnum("difficulty"),
+    metAt: timestamp("met_at", { withTimezone: true }),
+    error: text("error"),
+    attempts: jsonb("attempts").$type<Record<string, unknown>[]>().notNull().default([]),
+    promptVersion: text("prompt_version"),
+    model: text("model"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("course_projects_kind_check", sql`${t.kind} in ('course', 'capstone')`),
+    uniqueIndex("course_projects_course_id_uq").on(t.courseId),
+    index("course_projects_program_id_idx").on(t.programId),
+  ],
+);
+
+/**
+ * One hand-in of a repo for review. `bundle` is the record of the files that were sent to the
+ * model (secrets already dropped and redacted); the views never expose its text. Only one
+ * submission per project can be in flight.
+ */
+export const projectSubmissions = pgTable(
+  "project_submissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => courseProjects.id, { onDelete: "cascade" }),
+    repoOwner: text("repo_owner").notNull(),
+    repoName: text("repo_name").notNull(),
+    /** Null means the repo's default branch. */
+    ref: text("ref"),
+    commitSha: text("commit_sha"),
+    isPrivate: boolean("is_private"),
+    liveUrl: text("live_url"),
+    note: text("note"),
+    status: submissionStatusEnum("status").notNull().default("queued"),
+    manifest: jsonb("manifest").$type<RepoManifest>(),
+    bundle: jsonb("bundle").$type<BundleFile[]>(),
+    review: jsonb("review").$type<ProjectReview>(),
+    /** "met" or "not_yet", computed in code; null until the review is ready. */
+    verdict: text("verdict"),
+    requiredMet: integer("required_met"),
+    requiredTotal: integer("required_total"),
+    error: text("error"),
+    attempts: jsonb("attempts").$type<Record<string, unknown>[]>().notNull().default([]),
+    promptVersion: text("prompt_version"),
+    model: text("model"),
+    /** When the owner opened the ready review on the project page. */
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      "project_submissions_verdict_check",
+      sql`${t.verdict} is null or ${t.verdict} in ('met', 'not_yet')`,
+    ),
+    // One submission per project in flight.
+    uniqueIndex("project_submissions_in_flight_uq")
+      .on(t.projectId)
+      .where(sql`${t.status} in ('queued', 'fetching', 'reviewing')`),
+    index("project_submissions_project_id_idx").on(t.projectId),
   ],
 );
 

@@ -9,6 +9,8 @@ import learningPath from "../../../schemas/learning-path.schema.json" with { typ
 import programDraft from "../../../schemas/program-draft.schema.json" with { type: "json" };
 import programReplan from "../../../schemas/program-replan.schema.json" with { type: "json" };
 import programResearch from "../../../schemas/program-research.schema.json" with { type: "json" };
+import projectBrief from "../../../schemas/project-brief.schema.json" with { type: "json" };
+import projectReview from "../../../schemas/project-review.schema.json" with { type: "json" };
 import project from "../../../schemas/project.schema.json" with { type: "json" };
 import quiz from "../../../schemas/quiz.schema.json" with { type: "json" };
 import studyGuide from "../../../schemas/study-guide.schema.json" with { type: "json" };
@@ -24,6 +26,8 @@ import type {
   ProgramReplan,
   ProgramResearch,
   Project,
+  ProjectBrief,
+  ProjectReview,
   Quiz,
   StudyGuide,
 } from "./types";
@@ -42,6 +46,8 @@ export interface SchemaTypes {
   "program-draft": ProgramDraft;
   "course-redraft": CourseRedraft;
   "program-replan": ProgramReplan;
+  "project-brief": ProjectBrief;
+  "project-review": ProjectReview;
 }
 
 export type SchemaId = keyof SchemaTypes;
@@ -60,6 +66,8 @@ export const SCHEMAS: Record<SchemaId, Record<string, unknown>> = {
   "program-draft": programDraft,
   "course-redraft": courseRedraft,
   "program-replan": programReplan,
+  "project-brief": projectBrief,
+  "project-review": projectReview,
 };
 
 export const SCHEMA_IDS = Object.keys(SCHEMAS) as SchemaId[];

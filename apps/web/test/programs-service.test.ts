@@ -38,6 +38,7 @@ import {
   updateProgram,
 } from "@/server/services/programs";
 import { deleteTopic } from "@/server/services/topics";
+import { seedMetProject } from "./helpers/projects";
 import { seedTopicWithQuiz } from "./helpers/seed-topic";
 
 let dbUp = false;
@@ -689,7 +690,9 @@ describe.skipIf(!dbUp)("programs and courses", () => {
         .where(eq(pathModules.id, modules[0]!.id));
       expect(await syncCourseCompletion(db, topic.topicId, now)).toBe(false);
 
-      // Every module mastered: written once.
+      // Every module mastered: written once (the course's project is Met, which every ordinary
+      // course needs besides mastery).
+      await seedMetProject(db, program.courses[0]!.id);
       await masterEveryModule(topic.topicId, now);
       expect(await syncCourseCompletion(db, topic.topicId, now)).toBe(true);
       expect((await courseRow(program.courses[0]!.id)).completedAt?.toISOString()).toBe(
@@ -723,6 +726,7 @@ describe.skipIf(!dbUp)("programs and courses", () => {
         .update(programCourses)
         .set({ topicId: topic.topicId })
         .where(eq(programCourses.id, program.courses[0]!.id));
+      await seedMetProject(db, program.courses[0]!.id);
       await masterEveryModule(topic.topicId);
       expect((await courseRow(program.courses[0]!.id)).completedAt).toBeNull();
 

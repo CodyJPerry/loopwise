@@ -51,6 +51,17 @@ async function main() {
   await boss.work(QUEUES.draftProgram, generationOptions, handlers[QUEUES.draftProgram]);
   await boss.work(QUEUES.redraftCourse, generationOptions, handlers[QUEUES.redraftCourse]);
   await boss.work(QUEUES.replanProgram, generationOptions, handlers[QUEUES.replanProgram]);
+  // Owner-pressed project calls (the brief, and the review after a repo fetch), same limit.
+  await boss.work(
+    QUEUES.generateProjectBrief,
+    generationOptions,
+    handlers[QUEUES.generateProjectBrief],
+  );
+  await boss.work(
+    QUEUES.reviewProjectSubmission,
+    generationOptions,
+    handlers[QUEUES.reviewProjectSubmission],
+  );
 
   console.log(
     `[worker] ${appName} worker started, listening on ${Object.values(QUEUES).join(", ")}`,

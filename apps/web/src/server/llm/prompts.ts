@@ -37,6 +37,10 @@ export const PROMPT_VERSIONS = {
   "program-draft": 1,
   "course-redraft": 1,
   "program-replan": 1,
+  // Project challenges: their own system prompt (brief and review share it byte for byte).
+  "project-system": 1,
+  "project-brief": 1,
+  "project-review": 1,
 } as const;
 
 export type PromptStage = keyof typeof PROMPT_VERSIONS;

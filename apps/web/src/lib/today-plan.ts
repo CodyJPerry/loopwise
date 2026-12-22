@@ -2,12 +2,15 @@
 // topic's next step and the concepts that need work, and gets back at most three ordered steps
 // with a minutes estimate. Order: due review first (it is cheapest while the memory is fresh),
 // then one step forward in the most recently active topic, then one refresher, then a course to
-// start, then a program draft or plan check waiting for the owner; after those, up to two "watch next" lessons for active course companions. No database and no
+// start, then a program draft or plan check waiting for the owner, then a course project; after
+// those, up to two "watch next" lessons for active course companions. A project that is the only
+// thing keeping the next course locked ranks right after review instead. No database and no
 // clock reads: callers pass `now` and the evidence. Copy rules: no dashes as punctuation, and an
 // assessment is "Not Yet", never "fail".
 import type { PlanCompanion } from "@/lib/companion";
 import { plural } from "@/lib/format";
 import type { NextStep } from "@/lib/next-step";
+import type { ProjectState, TodayProject } from "@/lib/project-view";
 import { minutesLabel, nextReviewDay, refresherHref, reviewHref } from "@/lib/review";
 import { displaySubject } from "@/lib/subjects";
 import { formatWait } from "@/server/progress/rules";
@@ -115,6 +118,8 @@ export type PlanTodayInput = {
   drafts?: PlanDraft[];
   /** Ready plan checks. Only the first becomes a step. */
   replans?: PlanReplan[];
+  /** Course projects of ordinary programs. At most one becomes a step. */
+  projects?: TodayProject[];
 };
 
 // ─── Output ──────────────────────────────────────────────────────────────────
@@ -126,6 +131,7 @@ export type TodayStepKind =
   | "start-course"
   | "review-draft"
   | "review-replan"
+  | "project"
   | "watch-lesson"
   | "add-topic";
 
@@ -179,6 +185,9 @@ const START_COURSE_MINUTES = 5;
 const REVIEW_DRAFT_MINUTES = 10;
 const REVIEW_REPLAN_MINUTES = 3;
 const NO_CHANGES_MINUTES = 1;
+const PROJECT_MINUTES = 30;
+const PROJECT_REVIEW_MINUTES = 5;
+const PROJECT_RETRY_MINUTES = 2;
 
 /** The start-course button for a companion section, which the subline also names as a section. */
 const START_SECTION_LABEL = "Start section";
@@ -371,6 +380,121 @@ function reviewReplanStep(replans: PlanReplan[]): TodayStep | null {
   };
 }
 
+// ─── Course projects ─────────────────────────────────────────────────────────
+
+/** Nothing to press while a brief is written or a review runs; Learn's Being built shows those. */
+const PROJECT_WAITING: ReadonlySet<ProjectState> = new Set(["generating", "in-review"]);
+
+const mostRecent = (projects: TodayProject[]): TodayProject | null =>
+  projects.toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())[0] ?? null;
+
+/**
+ * Every module is mastered and only the project keeps the course from completing. A course with
+ * no topic counts as mastered, so it blocks only once the owner started its project (a brief was
+ * asked for); a plain unstarted course is the start-course step's job.
+ */
+const isBlocking = (p: TodayProject): boolean =>
+  p.modulesMastered &&
+  p.state !== "met" &&
+  !PROJECT_WAITING.has(p.state) &&
+  (p.hasTopic || p.state !== "no-brief");
+
+/** Has a brief to work on (or a failed press to retry), and is not Met yet. */
+const isWorkable = (p: TodayProject): boolean =>
+  p.state === "brief-ready" ||
+  p.state === "not-yet" ||
+  p.state === "brief-failed" ||
+  p.state === "review-failed";
+
+export type ProjectPick = { project: TodayProject; slot: "early" | "late"; review: boolean };
+
+/**
+ * The one project step, if any. A blocking project ranks right after review (it unlocks the next
+ * course); its own unopened review stands in for it there. Otherwise an unopened review, then the
+ * most recent workable project, take the slot after the plan check.
+ */
+export function pickProject(projects: TodayProject[]): ProjectPick | null {
+  const review = mostRecent(projects.filter((p) => p.unviewedReview));
+  const blocking = mostRecent(projects.filter(isBlocking));
+  if (blocking) {
+    const ownReview = review?.courseId === blocking.courseId;
+    return { project: ownReview ? review! : blocking, slot: "early", review: ownReview };
+  }
+  if (review) return { project: review, slot: "late", review: true };
+  const workable = mostRecent(projects.filter(isWorkable));
+  return workable ? { project: workable, slot: "late", review: false } : null;
+}
+
+function projectStep({ project: p, slot, review }: ProjectPick): TodayStep {
+  const name = p.title ?? p.courseTitle;
+  const where = `${p.programTitle} · ${p.courseTitle}`;
+  const capstone = p.kind === "capstone";
+  const stories = `${p.requiredMet} of ${plural(p.requiredTotal, "required story", "required stories")} met`;
+  const base = { kind: "project" as const, href: p.href };
+  if (review) {
+    return {
+      ...base,
+      title: `Your project review is ready: ${name}`,
+      detail:
+        p.state === "met"
+          ? `${where}. Met: all required stories.`
+          : `${where}. Not Yet: ${stories}. See what to improve, then resubmit.`,
+      minutes: PROJECT_REVIEW_MINUTES,
+      actionLabel: "Open review",
+    };
+  }
+  const title = capstone ? `Work on your capstone: ${name}` : `Build your course project: ${name}`;
+  const why =
+    slot === "early"
+      ? capstone
+        ? "Every module is mastered; the capstone is what completes the program."
+        : "Every module is mastered; the project is what opens the next course."
+      : null;
+  const lead = why ? `${where}. ${why}` : `${where}.`;
+  switch (p.state) {
+    case "no-brief":
+      return {
+        ...base,
+        title,
+        detail: `${lead} Get the project brief to start.`,
+        minutes: PROJECT_RETRY_MINUTES,
+        actionLabel: "Open project",
+      };
+    case "brief-failed":
+      return {
+        ...base,
+        title,
+        detail: `${lead} The brief could not be written; open the project to try again.`,
+        minutes: PROJECT_RETRY_MINUTES,
+        actionLabel: "Open project",
+      };
+    case "review-failed":
+      return {
+        ...base,
+        title,
+        detail: `${lead} The last review could not finish; open the project to try again.`,
+        minutes: PROJECT_RETRY_MINUTES,
+        actionLabel: "Open project",
+      };
+    case "not-yet":
+      return {
+        ...base,
+        title,
+        detail: `${lead} Not Yet: ${stories}. Improve your solution and resubmit.`,
+        minutes: PROJECT_MINUTES,
+        actionLabel: "Improve solution",
+      };
+    default:
+      return {
+        ...base,
+        title,
+        detail: `${lead} Your brief is ready.`,
+        minutes: PROJECT_MINUTES,
+        actionLabel: "Open project",
+      };
+  }
+}
+
 /**
  * The next lesson to watch in each active companion program, most recently touched first. With a
  * single companion program it is always active; with several, only those touched lately.
@@ -455,18 +579,44 @@ const ADD_TOPIC: TodayStep = {
   actionLabel: "Add something to learn",
 };
 
-function subline(steps: TodayStep[], topicTitle: string | null): string {
+function subline(
+  steps: TodayStep[],
+  topicTitle: string | null,
+  project: ProjectPick | null,
+): string {
   const watch = steps.some((s) => s.kind === "watch-lesson");
-  const withoutWatch = sublineWithoutWatch(steps, topicTitle);
+  // The cap may have dropped the project step; only a shown step is named.
+  const shown = project && steps.some((s) => s.kind === "project") ? project : null;
+  const withoutWatch = sublineWithoutWatch(steps, topicTitle, shown);
   if (!watch) return withoutWatch ?? "A short refresher for what slipped.";
   return withoutWatch === null
     ? "The next lesson of your course is ready to watch."
     : `${withoutWatch} Then watch the next lesson.`;
 }
 
-/** Program drafts and plan checks come last before watching, so they close the sentence. */
-function sublineWithoutWatch(steps: TodayStep[], topicTitle: string | null): string | null {
-  const base = sublineWithoutPlanning(steps, topicTitle);
+/** A late project step comes last before watching, so it closes the sentence. */
+function sublineWithoutWatch(
+  steps: TodayStep[],
+  topicTitle: string | null,
+  project: ProjectPick | null,
+): string | null {
+  const base = sublineWithoutProjectLate(steps, topicTitle, project);
+  if (project?.slot !== "late") return base;
+  if (project.review) {
+    return base === null ? "Your project review is ready." : `${base} Then open your project review.`;
+  }
+  return base === null
+    ? "Your project is ready to work on."
+    : `${base} Then work on your project.`;
+}
+
+/** Program drafts and plan checks come after starting a course. */
+function sublineWithoutProjectLate(
+  steps: TodayStep[],
+  topicTitle: string | null,
+  project: ProjectPick | null,
+): string | null {
+  const base = sublineWithoutPlanning(steps, topicTitle, project);
   const waiting = [
     steps.some((s) => s.kind === "review-draft") ? "your program draft" : null,
     steps.some((s) => s.kind === "review-replan") ? "the suggested plan changes" : null,
@@ -480,8 +630,12 @@ function sublineWithoutWatch(steps: TodayStep[], topicTitle: string | null): str
     : `${base} Then review ${what}.`;
 }
 
-function sublineWithoutPlanning(steps: TodayStep[], topicTitle: string | null): string | null {
-  const base = sublineWithoutCourse(steps, topicTitle);
+function sublineWithoutPlanning(
+  steps: TodayStep[],
+  topicTitle: string | null,
+  project: ProjectPick | null,
+): string | null {
+  const base = sublineWithEarlyProject(steps, topicTitle, project);
   const course = steps.find((s) => s.kind === "start-course");
   if (!course) return base;
   if (course.actionLabel === START_SECTION_LABEL) {
@@ -492,6 +646,24 @@ function sublineWithoutPlanning(steps: TodayStep[], topicTitle: string | null): 
   return base === null
     ? "Your next course is ready to start."
     : `${base} Then start your next course.`;
+}
+
+/** A blocking project sits right after review; say why it matters, whatever else is planned. */
+function sublineWithEarlyProject(
+  steps: TodayStep[],
+  topicTitle: string | null,
+  project: ProjectPick | null,
+): string | null {
+  const base = sublineWithoutCourse(steps, topicTitle);
+  if (project?.slot !== "early") return base;
+  const note = project.review
+    ? "Your project review is ready, and it decides whether the course is done."
+    : project.project.kind === "capstone"
+      ? "Your capstone is what completes the program."
+      : "Your project is what opens the next course.";
+  if (base === null) return note;
+  // The project step sits right after review: name it after the review sentence, else first.
+  return steps.some((s) => s.kind === "review") ? `${base} ${note}` : `${note} ${base}`;
 }
 
 function sublineWithoutCourse(steps: TodayStep[], topicTitle: string | null): string | null {
@@ -532,13 +704,18 @@ export function planToday(input: PlanTodayInput): TodayPlan {
   const pending = topic ? null : pickPending(input.pending ?? []);
   const forward = topic ? continueStep(topic, now) : pending ? pendingStep(pending) : null;
   const forwardTitle = topic?.title ?? pending?.title ?? null;
+  const project = pickProject(input.projects ?? []);
+  const early = project?.slot === "early" ? projectStep(project) : null;
+  const late = project?.slot === "late" ? projectStep(project) : null;
   const candidates = [
     reviewStep(input.review),
+    early,
     forward,
     refresherStep(input.needsWork),
     startCourseStep(input.startableCourses ?? []),
     reviewDraftStep(input.drafts ?? []),
     reviewReplanStep(input.replans ?? []),
+    late,
   ].filter((s): s is TodayStep => s !== null);
   const watching = watchSteps(input.companions ?? [], now);
   const totalMinutes = candidates.reduce((sum, s) => sum + s.minutes, 0);
@@ -553,7 +730,7 @@ export function planToday(input: PlanTodayInput): TodayPlan {
         minutes > 0
           ? `About ${plural(minutes, "minute")} on the agenda.`
           : "A lesson to watch is on the agenda.",
-      subline: subline(steps, forwardTitle),
+      subline: subline(steps, forwardTitle, project),
       steps,
       totalMinutes: minutes,
       caughtUp: false,

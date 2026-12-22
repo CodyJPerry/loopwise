@@ -54,3 +54,15 @@ export {
   type RedraftCheckContext,
   type ReplanCheckContext,
 } from "./program-draft";
+export {
+  PROJECT_LIMITS,
+  allowedDifficulties,
+  checkProjectBrief,
+  checkProjectReview,
+  isSafeWireframeSvg,
+  maxProjectHours,
+  type BriefCheckContext,
+  type ProjectDepth,
+  type ProjectKind,
+  type ReviewCheckContext,
+} from "./project";

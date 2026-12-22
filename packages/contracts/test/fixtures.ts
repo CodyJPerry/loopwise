@@ -10,6 +10,8 @@ import type {
   ProgramDraft,
   ProgramReplan,
   ProgramResearch,
+  ProjectBrief,
+  ProjectReview,
   Project,
   Quiz,
   StudyGuide,
@@ -478,4 +480,69 @@ export const programReplan = (): ProgramReplan => ({
       course: draftCourse({ title: "Generics drill" }),
     },
   ],
+});
+
+export const WIREFRAME =
+  '<svg viewBox="0 0 375 600" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="355" height="60" fill="none" stroke="black"/><text x="20" y="45">Todo list</text></svg>';
+
+const story = (n: number, required: boolean) => ({
+  id: `s${n}`,
+  text: `Add item number ${n} to the list`,
+  required,
+  checks: [`Item ${n} shows up after pressing Add`],
+});
+
+/** A valid course project brief: 3 required and 1 Bonus story, junior, 4 hours. */
+export const projectBrief = (): ProjectBrief => ({
+  title: "Typed todo API",
+  pitch: "Build a tiny typed API for a todo list.",
+  difficulty: "junior",
+  skills: ["TypeScript", "Node"],
+  estimated_hours: 4,
+  brief_markdown:
+    "Your challenge is to build a small todo API in TypeScript and keep it type safe.",
+  user_stories: [story(1, true), story(2, true), story(3, true), story(4, false)],
+  ideas_to_test_yourself: ["Add a due date field", "Return a 404 for an unknown id"],
+  assets: {
+    spec_markdown: "GET /todos returns a list. POST /todos adds one.",
+    sample_data: [
+      { filename: "todos.json", language: "json", content: '[{"id":1,"title":"Buy milk"}]' },
+    ],
+    starter_readme_markdown: "# Typed todo API\n\n- [ ] Add a todo\n\nRun npm test.",
+    wireframe_svg: "",
+    acceptance_tests: {
+      kind: "commands",
+      filename: "check.sh",
+      language: "bash",
+      content: "curl -s localhost:3000/todos",
+      run: "bash check.sh",
+    },
+  },
+});
+
+export const reviewFiles = [
+  { path: "src/app.ts", lineCount: 40 },
+  { path: "README.md", lineCount: 10 },
+];
+
+/** A valid review of `projectBrief()` against `reviewFiles`. */
+export const projectReview = (): ProjectReview => ({
+  summary: "A clean start: the list works and the types are tight.",
+  stories: ["s1", "s2", "s3", "s4"].map((id) => ({
+    story_id: id,
+    status: "met" as const,
+    evidence: [{ path: "src/app.ts", line_start: 3, line_end: 12, note: "Handles the story" }],
+    feedback: "Works as described.",
+  })),
+  strengths: ["Small, readable functions"],
+  improvements: [
+    {
+      title: "Validate the body",
+      why: "Bad input reaches the store.",
+      path: "src/app.ts",
+      line: 8,
+      suggestion_markdown: "Check the title before saving.",
+    },
+  ],
+  next_steps: ["Add a test for the 404 path"],
 });

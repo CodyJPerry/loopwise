@@ -6,11 +6,13 @@ import { handleGenerateConceptMap } from "./generate-concept-map";
 import { handleGenerateLearningPath } from "./generate-learning-path";
 import { handleGenerateLessons } from "./generate-lessons";
 import { handleGeneratePracticeSet } from "./generate-practice-set";
+import { handleGenerateProjectBrief } from "./generate-project-brief";
 import { handleGenerateQuiz } from "./generate-quiz";
 import { handleGenerateStudyGuide } from "./generate-study-guide";
 import { handleIngestSource } from "./ingest-source";
 import { handleRedraftCourse } from "./redraft-course";
 import { handleReplanProgram } from "./replan-program";
+import { handleReviewProjectSubmission } from "./review-project-submission";
 
 type Handlers = { [Q in QueueName]: (jobs: Job<JobPayloads[Q]>[]) => Promise<void> };
 
@@ -26,4 +28,6 @@ export const handlers: Handlers = {
   [QUEUES.draftProgram]: handleDraftProgram,
   [QUEUES.redraftCourse]: handleRedraftCourse,
   [QUEUES.replanProgram]: handleReplanProgram,
+  [QUEUES.generateProjectBrief]: handleGenerateProjectBrief,
+  [QUEUES.reviewProjectSubmission]: handleReviewProjectSubmission,
 };

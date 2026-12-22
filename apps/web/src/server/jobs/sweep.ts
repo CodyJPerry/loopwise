@@ -24,6 +24,7 @@ import {
   studyGuides,
 } from "@/server/db/schema";
 import { failInterruptedDrafts } from "@/server/services/program-drafts";
+import { failInterruptedProjects } from "@/server/services/projects";
 import { failInterruptedReplans } from "@/server/services/program-replans";
 import { getBoss } from "./boss";
 import { CONCEPT_MAP_CALLS, SINGLE_STAGE_CALLS, generationJobOptions } from "./generation-jobs";
@@ -188,10 +189,50 @@ export async function sweepOrphanedDraftJobs(
   return { cancelledJobs, failedRows };
 }
 
+/** Queues that spend the owner-pressed project calls. Their rows are failed, not re-queued. */
+export const PROJECT_SWEPT_QUEUES = [
+  QUEUES.generateProjectBrief,
+  QUEUES.reviewProjectSubmission,
+] as const satisfies readonly QueueName[];
+
+/**
+ * Project briefs and reviews are owner-pressed, so an orphaned one is failed (the owner presses
+ * Try again) and its job cancelled, never re-queued. Returns jobs cancelled and rows failed.
+ */
+export async function sweepOrphanedProjectJobs(
+  db: Db,
+  queue: SweepQueue,
+  /** Tests only: touch just these rows (the development database is shared). */
+  onlyIds?: Parameters<typeof failInterruptedProjects>[2],
+): Promise<{ cancelledJobs: number; failedRows: number }> {
+  let cancelledJobs = 0;
+  for (const name of PROJECT_SWEPT_QUEUES) {
+    const ids = await queue.activeJobIds(name);
+    if (ids.length === 0) continue;
+    await queue.cancel(name, ids);
+    cancelledJobs += ids.length;
+  }
+  const failedRows = await failInterruptedProjects(
+    db,
+    {
+      briefs: await queue.waitingKeys(QUEUES.generateProjectBrief, "projectId"),
+      submissions: await queue.waitingKeys(QUEUES.reviewProjectSubmission, "submissionId"),
+    },
+    onlyIds,
+  );
+  return { cancelledJobs, failedRows };
+}
+
 export async function runStartupSweep(db: Db): Promise<SweepResult> {
   const sweepQueue = await createBossSweepQueue(db);
   const result = await sweepOrphanedGenerationJobs(db, sweepQueue);
   const drafts = await sweepOrphanedDraftJobs(db, sweepQueue);
+  const projects = await sweepOrphanedProjectJobs(db, sweepQueue);
+  if (projects.cancelledJobs > 0 || projects.failedRows > 0) {
+    console.log(
+      `[worker] sweep: cancelled ${projects.cancelledJobs} project job(s), failed ${projects.failedRows} interrupted brief or review row(s)`,
+    );
+  }
   if (drafts.cancelledJobs > 0 || drafts.failedRows > 0) {
     console.log(
       `[worker] sweep: cancelled ${drafts.cancelledJobs} draft job(s), failed ${drafts.failedRows} interrupted draft or plan check row(s)`,

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PlanCompanion } from "@/lib/companion";
+import type { TodayProject } from "@/lib/project-view";
 import {
   COMPANION_ACTIVE_DAYS,
   dayLabel,
   hasLearning,
   MAX_WATCH_STEPS,
+  pickProject,
   planToday,
   type PlanDraft,
   type PlanReplan,
@@ -878,6 +880,239 @@ describe("planToday: program drafts and plan checks", () => {
   it("writes no dashes", () => {
     const text = JSON.stringify(
       planToday(input({ drafts: [draft()], replans: [replan(), replan({ changeCount: 0 })] })),
+    );
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("planToday: course projects", () => {
+  const project = (over: Partial<TodayProject> = {}): TodayProject => ({
+    courseId: "c1",
+    programId: "p1",
+    programTitle: "TypeScript",
+    courseTitle: "Unions and narrowing",
+    kind: "course",
+    state: "brief-ready",
+    title: "Shape sorter",
+    requiredMet: 0,
+    requiredTotal: 4,
+    unviewedReview: false,
+    modulesMastered: false,
+    hasTopic: true,
+    lastActiveAt: hoursAgo(5),
+    href: "/programs/p1/courses/c1/project",
+    ...over,
+  });
+  const busy = {
+    review: review({ dueCount: 2, estimatedMinutes: 3 }),
+    topics: [topic()],
+    needsWork: [needsWork("Hoisting")],
+  };
+
+  it("offers a project in progress after the plan check, linking to the project page", () => {
+    const plan = planToday(input({ projects: [project()] }));
+    expect(plan.steps).toEqual([
+      {
+        kind: "project",
+        title: "Build your course project: Shape sorter",
+        detail: "TypeScript · Unions and narrowing. Your brief is ready.",
+        minutes: 30,
+        href: "/programs/p1/courses/c1/project",
+        actionLabel: "Open project",
+      },
+    ]);
+    expect(plan.subline).toBe("Your project is ready to work on.");
+  });
+
+  it("names a capstone as the capstone", () => {
+    const [step] = planToday(input({ projects: [project({ kind: "capstone", title: "Typed API" })] })).steps;
+    expect(step?.title).toBe("Work on your capstone: Typed API");
+  });
+
+  it("falls back to the course title before a brief exists", () => {
+    const [step] = planToday(
+      input({ projects: [project({ state: "no-brief", title: null, modulesMastered: true })] }),
+    ).steps;
+    expect(step).toMatchObject({
+      title: "Build your course project: Unions and narrowing",
+      detail:
+        "TypeScript · Unions and narrowing. Every module is mastered; the project is what opens the next course. Get the project brief to start.",
+      actionLabel: "Open project",
+    });
+  });
+
+  it("counts required stories on a Not Yet project and offers to improve it", () => {
+    const [step] = planToday(
+      input({ projects: [project({ state: "not-yet", requiredMet: 2, requiredTotal: 4 })] }),
+    ).steps;
+    expect(step).toMatchObject({
+      detail: "TypeScript · Unions and narrowing. Not Yet: 2 of 4 required stories met. Improve your solution and resubmit.",
+      actionLabel: "Improve solution",
+    });
+  });
+
+  it("offers an unopened review, Met or Not Yet", () => {
+    const met = planToday(input({ projects: [project({ state: "met", unviewedReview: true })] }));
+    expect(met.steps[0]).toMatchObject({
+      kind: "project",
+      title: "Your project review is ready: Shape sorter",
+      detail: "TypeScript · Unions and narrowing. Met: all required stories.",
+      minutes: 5,
+      actionLabel: "Open review",
+    });
+    expect(met.subline).toBe("Your project review is ready.");
+    const notYet = planToday(
+      input({ projects: [project({ state: "not-yet", unviewedReview: true, requiredMet: 1 })] }),
+    );
+    expect(notYet.steps[0]?.detail).toBe(
+      "TypeScript · Unions and narrowing. Not Yet: 1 of 4 required stories met. See what to improve, then resubmit.",
+    );
+  });
+
+  it("offers nothing while a brief is written or a review runs, or once a project is Met", () => {
+    for (const state of ["generating", "in-review", "met"] as const) {
+      const plan = planToday(input({ projects: [project({ state, modulesMastered: true })] }));
+      expect(kinds(plan.steps)).toEqual(["add-topic"]);
+    }
+  });
+
+  it("offers a failed brief or review for another try", () => {
+    const brief = planToday(input({ projects: [project({ state: "brief-failed" })] })).steps[0];
+    expect(brief?.detail).toBe(
+      "TypeScript · Unions and narrowing. The brief could not be written; open the project to try again.",
+    );
+    const reviewStep = planToday(input({ projects: [project({ state: "review-failed" })] })).steps[0];
+    expect(reviewStep?.detail).toBe(
+      "TypeScript · Unions and narrowing. The last review could not finish; open the project to try again.",
+    );
+  });
+
+  it("ranks a blocking project right after review, ahead of continue and refresher", () => {
+    const plan = planToday(input({ ...busy, projects: [project({ modulesMastered: true })] }));
+    expect(kinds(plan.steps)).toEqual(["review", "project", "continue"]);
+    expect(plan.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures. Your project is what opens the next course.",
+    );
+  });
+
+  it("drops a project that is not blocking on a busy day, inside the three-step cap", () => {
+    const plan = planToday(input({ ...busy, projects: [project()] }));
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "refresher"]);
+    expect(plan.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures, then a refresher.",
+    );
+  });
+
+  it("puts a late project after the plan check and before watching, and still caps at three", () => {
+    const plan = planToday(
+      input({
+        startableCourses: [course()],
+        replans: [{ replanId: "r1", programId: "p1", programTitle: "JavaScript", changeCount: 1 }],
+        projects: [project()],
+        companions: [
+          {
+            programId: "cp1",
+            programTitle: "AI Agents",
+            nextLesson: { id: "l3", title: "Tool calling", url: "https://courses.example/a/", minutes: 12, sectionPosition: 2 },
+            lastActiveAt: hoursAgo(2),
+          },
+        ],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["start-course", "review-replan", "project", "watch-lesson"]);
+    expect(plan.subline).toBe(
+      "Your next course is ready to start. Then review the suggested plan changes. Then work on your project. Then watch the next lesson.",
+    );
+  });
+
+  it("says a blocking capstone completes the program", () => {
+    const plan = planToday(
+      input({ projects: [project({ kind: "capstone", title: "Typed API", modulesMastered: true })] }),
+    );
+    expect(plan.steps[0]?.detail).toBe(
+      "TypeScript · Unions and narrowing. Every module is mastered; the capstone is what completes the program. Your brief is ready.",
+    );
+    expect(plan.subline).toBe("Your capstone is what completes the program.");
+  });
+
+  it("shows at most one project step", () => {
+    const plan = planToday(
+      input({
+        projects: [
+          project({ courseId: "c1", modulesMastered: true }),
+          project({ courseId: "c2", state: "met", unviewedReview: true }),
+          project({ courseId: "c3", state: "not-yet" }),
+        ],
+      }),
+    );
+    expect(plan.steps.filter((s) => s.kind === "project")).toHaveLength(1);
+  });
+
+  it("keeps the blocking project over another project's unopened review", () => {
+    const pick = pickProject([
+      project({ courseId: "c1", modulesMastered: true, lastActiveAt: hoursAgo(9) }),
+      project({ courseId: "c2", state: "met", unviewedReview: true, lastActiveAt: hoursAgo(1) }),
+    ]);
+    expect(pick).toMatchObject({ slot: "early", review: false, project: { courseId: "c1" } });
+  });
+
+  it("lets the blocking project's own review stand in for it, still right after review", () => {
+    const projects = [
+      project({ modulesMastered: true, state: "not-yet", unviewedReview: true, requiredMet: 3 }),
+    ];
+    expect(pickProject(projects)).toMatchObject({ slot: "early", review: true });
+    const plan = planToday(input({ ...busy, projects }));
+    expect(kinds(plan.steps)).toEqual(["review", "project", "continue"]);
+    expect(plan.steps[1]?.title).toBe("Your project review is ready: Shape sorter");
+    expect(plan.subline).toBe(
+      "Review first while it is cheap, then one step forward in Closures. Your project review is ready, and it decides whether the course is done.",
+    );
+  });
+
+  it("prefers the most recent of several blocking or workable projects", () => {
+    const older = project({ courseId: "c1", lastActiveAt: hoursAgo(30) });
+    const newer = project({ courseId: "c2", lastActiveAt: hoursAgo(2) });
+    expect(pickProject([older, newer])?.project.courseId).toBe("c2");
+    expect(
+      pickProject([
+        { ...older, modulesMastered: true },
+        { ...newer, modulesMastered: true },
+      ])?.project.courseId,
+    ).toBe("c2");
+  });
+
+  it("never treats a course with no topic and no brief as a blocking project", () => {
+    const topicless = project({ hasTopic: false, modulesMastered: true, state: "no-brief", title: null });
+    expect(pickProject([topicless])).toBeNull();
+    const plan = planToday(input({ ...busy, startableCourses: [course()], projects: [topicless] }));
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "refresher"]);
+  });
+
+  it("names a blocking project first when no review comes before it", () => {
+    const plan = planToday(input({ topics: [topic()], projects: [project({ modulesMastered: true })] }));
+    expect(kinds(plan.steps)).toEqual(["project", "continue"]);
+    expect(plan.subline).toBe(
+      "Your project is what opens the next course. One step forward in Closures.",
+    );
+  });
+
+  it("still blocks on a project-only course once its brief exists", () => {
+    const projectOnly = project({ hasTopic: false, modulesMastered: true, state: "brief-ready" });
+    expect(pickProject([projectOnly])).toMatchObject({ slot: "early", review: false });
+  });
+
+  it("leaves every plan without projects exactly as before", () => {
+    const base = input({ ...busy, startableCourses: [course()] });
+    expect(planToday({ ...base, projects: [] })).toEqual(planToday(base));
+  });
+
+  it("writes no dashes", () => {
+    const states = ["no-brief", "brief-ready", "brief-failed", "review-failed", "not-yet", "met"] as const;
+    const text = JSON.stringify(
+      states.flatMap((state) => [
+        planToday(input({ projects: [project({ state, unviewedReview: state === "met" })] })),
+        planToday(input({ projects: [project({ state, kind: "capstone", modulesMastered: true })] })),
+      ]),
     );
     expect(text).not.toMatch(/[\u2013\u2014]/);
   });

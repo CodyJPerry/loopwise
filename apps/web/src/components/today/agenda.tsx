@@ -16,6 +16,7 @@ export const STEP_KIND_LABEL: Record<TodayStepKind, string> = {
   "start-course": "New course",
   "review-draft": "Program draft",
   "review-replan": "Plan check",
+  project: "Project",
   "watch-lesson": "Companion",
   "add-topic": "Learn",
 };

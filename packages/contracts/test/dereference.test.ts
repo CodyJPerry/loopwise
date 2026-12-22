@@ -16,6 +16,8 @@ const fixtures: Record<SchemaId, () => unknown> = {
   "study-guide": f.studyGuide,
   "program-research": f.programResearch,
   "program-draft": f.programDraft,
+  "project-brief": f.projectBrief,
+  "project-review": f.projectReview,
   "course-redraft": f.courseRedraft,
   "program-replan": f.programReplan,
 };

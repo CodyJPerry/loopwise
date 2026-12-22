@@ -94,10 +94,10 @@ describe("client wiring", () => {
 
 describe("job expiry headroom for the shared permit", () => {
   it("budgets one full single-stage job per other active generation job", () => {
-    expect(GENERATION_QUEUE_COUNT).toBe(7);
-    // Limit 1: six other jobs, two 600 s calls each.
-    expect(semaphoreWaitBudgetSeconds(600_000, 1)).toBe(7200);
-    // Limit 2: thirteen other jobs over two permits.
-    expect(semaphoreWaitBudgetSeconds(600_000, 2)).toBe(7800);
+    expect(GENERATION_QUEUE_COUNT).toBe(8);
+    // Limit 1: seven other jobs, two 600 s calls each.
+    expect(semaphoreWaitBudgetSeconds(600_000, 1)).toBe(8400);
+    // Limit 2: fifteen other jobs over two permits.
+    expect(semaphoreWaitBudgetSeconds(600_000, 2)).toBe(9000);
   });
 });

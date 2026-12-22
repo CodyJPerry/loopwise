@@ -16,6 +16,7 @@ import { LibraryPicker } from "@/components/library/library-picker";
 import { nextStepFor } from "@/components/topic/next-step-data";
 import { WhereYouAre, type WhereCourse, type WhereState } from "@/components/topic/where-you-are";
 import { TopicHeader } from "@/components/topics/topic-header";
+import { ProjectCard } from "@/components/projects/project-card";
 import { getConfig } from "@/config";
 import { plural } from "@/lib/format";
 import { settled } from "@/lib/settled";
@@ -35,6 +36,7 @@ import {
   getProgram,
   type CourseContext,
 } from "@/server/services/programs";
+import { getProjectSummaryForTopic } from "@/server/services/projects";
 import { getTopicStatus } from "@/server/services/status";
 import { getTopic } from "@/server/services/topics";
 
@@ -212,6 +214,10 @@ export default async function TopicPage(props: TopicPageProps) {
   const masteredModules = modules.filter((m) => m.state === "mastered").length;
   const course = courseCtx ? await whereCourse(courseCtx, where?.kind === "mastered") : null;
   const crumbs = topicCrumbs(topic, courseCtx);
+  // Only a course topic has a project; a failed read just leaves the card out.
+  const project = courseCtx
+    ? await settled(getProjectSummaryForTopic(topic.id), "course project")
+    : null;
 
   return (
     <div className="space-y-8">
@@ -320,6 +326,7 @@ export default async function TopicPage(props: TopicPageProps) {
         </div>
 
         <aside aria-label="Topic overview" className="min-w-0 space-y-5">
+          {project ? <ProjectCard summary={project} /> : null}
           {heatmap === null ? (
             <SectionError what="concept mastery" />
           ) : heatmap.some((m) => m.concepts.length > 0) ? (

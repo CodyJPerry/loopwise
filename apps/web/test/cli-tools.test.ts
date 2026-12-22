@@ -4,6 +4,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCliArgs, RESEARCH_TOOLS } from "@/server/llm/claude-cli";
+import { callProjectBrief, callProjectReview } from "@/server/projects/calls";
+import { FakeLlmClient } from "./helpers/fake-llm";
+import { BUNDLE, projectBrief, projectReview } from "./helpers/projects";
 
 const base = (tools?: Parameters<typeof buildCliArgs>[3]) =>
   buildCliArgs("claude-opus-5-5", { type: "object" }, "/tmp/x/system.md", tools);
@@ -65,5 +68,54 @@ describe("buildCliArgs tools", () => {
     walk(dir);
     // Empty until the research call lands; afterwards exactly that one file.
     expect(hits.every((h) => h === "server/drafting/calls.ts")).toBe(true);
+  });
+
+  it('the project brief and review calls send no tools, so the CLI gets `--tools ""`', async () => {
+    const client = new FakeLlmClient([projectBrief(), projectReview()]);
+    const deps = { client, model: "fake", record: async () => {} };
+    await callProjectBrief(
+      {
+        programTitle: "P",
+        programGoal: "G",
+        goalChecks: [],
+        depth: "working",
+        checkDepth: "working",
+        intake: null,
+        courseNumber: 1,
+        courseCount: 1,
+        kind: "course",
+        course: { title: "C", goal: null, objectives: [], hours: null, whyHere: null },
+        topic: null,
+        courses: [],
+      },
+      deps,
+    );
+    await callProjectReview(
+      {
+        brief: projectBrief(),
+        note: null,
+        liveUrl: null,
+        repoName: "o/r",
+        commitSha: "abc1234",
+        files: BUNDLE,
+        skippedCount: 0,
+      },
+      deps,
+    );
+    expect(client.requests).toHaveLength(2);
+    for (const request of client.requests) {
+      expect(request.tools).toBeUndefined();
+      const args = buildCliArgs("fake", request.schema, "/tmp/x/system.md", request.tools);
+      expect(args[args.indexOf("--tools") + 1]).toBe("");
+      expect(args).not.toContain("--allowedTools");
+    }
+  });
+
+  it("nothing under server/projects names a tool list", () => {
+    const dir = path.join(import.meta.dirname, "../src/server/projects");
+    for (const entry of readdirSync(dir)) {
+      const source = readFileSync(path.join(dir, entry), "utf8");
+      expect(source, entry).not.toMatch(/RESEARCH_TOOLS|allowedTools|\btools\s*:/);
+    }
   });
 });

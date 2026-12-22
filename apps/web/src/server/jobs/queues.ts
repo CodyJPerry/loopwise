@@ -10,6 +10,8 @@ export const QUEUES = {
   draftProgram: "draft-program",
   redraftCourse: "redraft-course",
   replanProgram: "replan-program",
+  generateProjectBrief: "generate-project-brief",
+  reviewProjectSubmission: "review-project-submission",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -27,4 +29,6 @@ export type JobPayloads = {
   [QUEUES.draftProgram]: { draftId: string };
   [QUEUES.redraftCourse]: { draftId: string; index: number; instruction?: string };
   [QUEUES.replanProgram]: { replanId: string };
+  [QUEUES.generateProjectBrief]: { projectId: string };
+  [QUEUES.reviewProjectSubmission]: { submissionId: string };
 };

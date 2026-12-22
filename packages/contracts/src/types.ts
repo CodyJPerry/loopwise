@@ -581,3 +581,114 @@ export interface ReplanChange {
   objectives?: string[];
   hours?: number;
 }
+
+export interface ProjectBrief {
+  title: string;
+  pitch: string;
+  difficulty: "newbie" | "junior" | "intermediate" | "advanced" | "guru";
+  /**
+   * @minItems 1
+   * @maxItems 8
+   */
+  skills: string[];
+  estimated_hours: number;
+  brief_markdown: string;
+  /**
+   * @minItems 4
+   * @maxItems 14
+   */
+  user_stories: ProjectStory[];
+  /**
+   * @minItems 2
+   * @maxItems 4
+   */
+  ideas_to_test_yourself: string[];
+  assets: ProjectAssets;
+}
+
+export interface ProjectStory {
+  id: string;
+  text: string;
+  required: boolean;
+  /**
+   * @minItems 1
+   * @maxItems 3
+   */
+  checks: string[];
+}
+
+export interface ProjectAssets {
+  spec_markdown: string;
+  /**
+   * @minItems 0
+   * @maxItems 3
+   */
+  sample_data: ProjectSampleFile[];
+  starter_readme_markdown: string;
+  wireframe_svg: string;
+  acceptance_tests: ProjectAcceptanceTests;
+}
+
+export interface ProjectSampleFile {
+  filename: string;
+  language: string;
+  content: string;
+}
+
+export interface ProjectAcceptanceTests {
+  kind: "commands" | "test_file";
+  filename: string;
+  language: string;
+  content: string;
+  run: string;
+}
+
+export interface ProjectReview {
+  summary: string;
+  /**
+   * @minItems 1
+   * @maxItems 14
+   */
+  stories: ProjectStoryResult[];
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  strengths: string[];
+  /**
+   * @minItems 0
+   * @maxItems 5
+   */
+  improvements: ProjectImprovement[];
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  next_steps: string[];
+}
+
+export interface ProjectStoryResult {
+  story_id: string;
+  status: "met" | "partly" | "not_yet" | "cannot_tell";
+  /**
+   * @minItems 0
+   * @maxItems 4
+   */
+  evidence: ProjectEvidence[];
+  feedback: string;
+}
+
+export interface ProjectEvidence {
+  path: string;
+  line_start: number;
+  line_end: number;
+  note: string;
+}
+
+export interface ProjectImprovement {
+  title: string;
+  why: string;
+  path: string;
+  line: number;
+  suggestion_markdown: string;
+}

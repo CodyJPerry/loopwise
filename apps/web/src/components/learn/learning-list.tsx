@@ -59,7 +59,30 @@ const DRAFT_PHASE_LABEL: Record<BuildingPhase, string> = {
   "ready-to-generate": "Ready to review",
 };
 
+/** A project brief being written or a submission being fetched and reviewed. */
+const PROJECT_PHASE_LABEL: Record<BuildingPhase, string> = {
+  ingesting: "Fetching",
+  generating: "Working",
+  "needs-attention": "Needs attention",
+  "ready-to-generate": "Ready",
+};
+
 const DRAFT_TAG = "Program draft";
+const PROJECT_TAG = "Project";
+
+type BuildingKind = NonNullable<BuildingItem["kind"]>;
+
+const KIND_PHASE_LABEL: Record<BuildingKind, Record<BuildingPhase, string>> = {
+  topic: PHASE_LABEL,
+  draft: DRAFT_PHASE_LABEL,
+  project: PROJECT_PHASE_LABEL,
+};
+
+/** The tag naming what is being built, unless the detail already says it. */
+function buildingTag(item: BuildingItem): string | null {
+  const tag = item.kind === "draft" ? DRAFT_TAG : item.kind === "project" ? PROJECT_TAG : null;
+  return tag && !item.detail.startsWith(tag) ? tag : null;
+}
 
 /** Rows matching the kind filter. */
 export function filterItems(items: LearnItem[], show: LearnShow): LearnItem[] {
@@ -98,13 +121,13 @@ function BuildingStrip({ building }: { building: BuildingItem[] }) {
               {item.programTitle ? (
                 <span className="text-xs text-ink-muted">in {item.programTitle}</span>
               ) : null}
-              {/* A running draft's detail is only its stage, so name what is being built. */}
-              {item.kind === "draft" && !item.detail.startsWith(DRAFT_TAG) ? (
-                <span className="text-xs text-ink-muted">{DRAFT_TAG}</span>
+              {/* A running draft's or project's detail is only its stage, so name what is built. */}
+              {buildingTag(item) ? (
+                <span className="text-xs text-ink-muted">{buildingTag(item)}</span>
               ) : null}
               <span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
                 <span className="sr-only">
-                  {(item.kind === "draft" ? DRAFT_PHASE_LABEL : PHASE_LABEL)[item.phase]}:{" "}
+                  {KIND_PHASE_LABEL[item.kind ?? "topic"][item.phase]}:{" "}
                 </span>
                 {item.detail}
                 <ArrowRight aria-hidden className="size-4 text-primary" />

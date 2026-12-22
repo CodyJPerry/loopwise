@@ -9,6 +9,7 @@ import { ModuleBar } from "@/components/coach/module-bar";
 import { StatusPill } from "@/components/coach/status-pill";
 import { CompanionSection } from "@/components/programs/companion-lessons";
 import { CourseListEditor } from "@/components/programs/course-list-editor";
+import { CourseProject } from "@/components/programs/course-project";
 import { updatePlannedCoursesAction } from "@/server/actions/programs";
 import type { CourseView } from "@/server/services/programs";
 import { StartCourseDialog } from "@/components/programs/start-course-dialog";
@@ -64,6 +65,19 @@ export function CourseOutline({
   );
 }
 
+const PROJECT_TO_FINISH = "Project to finish";
+
+/** Every module is mastered and only the project keeps the course in progress. */
+export const awaitsProject = (
+  course: Pick<CourseView, "state" | "progress" | "project">,
+): boolean =>
+  course.state === "in-progress" &&
+  course.project !== undefined &&
+  course.project.state !== "met" &&
+  course.progress !== null &&
+  course.progress.moduleCount > 0 &&
+  course.progress.masteredCount >= course.progress.moduleCount;
+
 function CourseRow({
   course,
   last,
@@ -76,7 +90,7 @@ function CourseRow({
   site: string | null;
   onStart: (course: CourseView, opener: HTMLButtonElement) => void;
 }) {
-  const label = courseStateLabel(course);
+  const label = awaitsProject(course) ? PROJECT_TO_FINISH : courseStateLabel(course);
   const headingId = `course-${course.id}`;
 
   return (
@@ -122,6 +136,14 @@ function CourseRow({
               <>
                 <p>{course.reasons.join(" ") || "Opens when the course before it is completed."}</p>
                 <CourseOutline course={course} className="mt-3" />
+                {course.project ? (
+                  <CourseProject
+                    project={course.project}
+                    position={course.position}
+                    locked
+                    className="mt-3"
+                  />
+                ) : null}
               </>
             }
           />
@@ -136,7 +158,15 @@ function CourseRow({
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
               <div className="min-w-0 flex-1">
-                <p className="text-[0.8125rem] font-bold text-primary">Course {course.position}</p>
+                <p className="text-[0.8125rem] font-bold text-primary">
+                  Course {course.position}
+                  {course.kind === "capstone" ? (
+                    <>
+                      <span aria-hidden> · </span>
+                      <span className="sr-only">, </span>Capstone
+                    </>
+                  ) : null}
+                </p>
                 <h3
                   id={headingId}
                   className="text-[1.0625rem] leading-snug font-bold tracking-[-0.01em] text-balance"
@@ -170,6 +200,15 @@ function CourseRow({
                   }
                 />
               </div>
+            ) : null}
+
+            {/* The gate's reason a mastered course is not completed yet (its project). */}
+            {course.state === "in-progress" && course.reasons.length > 0 ? (
+              <p className="mt-3 text-sm font-medium">{course.reasons.join(" ")}</p>
+            ) : null}
+
+            {course.project ? (
+              <CourseProject project={course.project} position={course.position} className="mt-4" />
             ) : null}
 
             <div className="mt-4 flex flex-wrap items-center gap-3 empty:hidden">

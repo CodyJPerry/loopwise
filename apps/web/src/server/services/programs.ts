@@ -12,6 +12,8 @@
 //   ever touches the planned tail and "a started course is never locked" holds by construction.
 // - A topic belongs to at most one course; nothing here adopts an existing topic.
 // - No model calls and no fetching: starting a course goes through `addLibrarySourcesToTopic`.
+import type { ProjectSummary } from "@/lib/project-view";
+import { courseProjectGate, loadProjectFacts, projectSummaryFor } from "./project-gate";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -35,6 +37,7 @@ import { describeTopicProgress } from "@/lib/next-step";
 import { SUBJECT_MAX_LENGTH, normalizeSubject } from "@/lib/subjects";
 import { db as defaultDb, type Db } from "@/server/db/client";
 import {
+  courseProjects,
   learningTopics,
   librarySources,
   programCourses,
@@ -93,6 +96,10 @@ export type CourseView = {
    * that are approved now; the rest show "Approve in Sources to use".
    */
   plannedSourceIds?: string[];
+  /** "capstone" for the closing course of a drafted program, else "core". */
+  kind?: "core" | "capstone";
+  /** The course project (absent for companion programs and until task 3 fills it). */
+  project?: ProjectSummary;
 };
 
 export type ProgramSummary = {
@@ -277,6 +284,14 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
       .where(inArray(learningTopics.id, topicIds));
     for (const r of rows) topicInfo.set(r.id, r);
   }
+  // Projects gate every course of an ordinary program (never a companion's).
+  const ordinaryProgramIds = new Set(
+    programRows.filter((p) => p.companionUrl === null).map((p) => p.id),
+  );
+  const projectFacts = await loadProjectFacts(
+    db,
+    courseRows.filter((c) => ordinaryProgramIds.has(c.programId)).map((c) => c.id),
+  );
   // One read for every topic's latest-path progress, shared with the Topics page.
   const progressByTopic = topicIds.length > 0 ? await listTopicProgress() : new Map();
   const now = new Date();
@@ -298,13 +313,16 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         ? { moduleCount: topicProgress.moduleCount, masteredCount: topicProgress.masteredCount }
         : null;
 
+      const courseKind = row.kind === "capstone" ? "capstone" : "core";
+      const gate = isCompanion ? null : courseProjectGate(courseKind, projectFacts.get(row.id));
       let completedAt = row.completedAt;
-      if (
-        !completedAt &&
-        counts &&
-        counts.moduleCount > 0 &&
-        counts.masteredCount === counts.moduleCount
-      ) {
+      const masteredAll =
+        counts !== null && counts.moduleCount > 0 && counts.masteredCount === counts.moduleCount;
+      // A course with a required project is finished by mastery and a Met review together; a
+      // course with no topic is finished by the Met review alone.
+      const finished =
+        gate === null ? masteredAll : gate.met && (masteredAll || row.topicId === null);
+      if (!completedAt && finished) {
         completedAt = await healCompletion(db, row, now);
       }
       const { state, reasons } = decideCourseState({
@@ -320,6 +338,7 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
               watchedCount: lessons.filter((l) => l.watchedAt !== null).length,
             }
           : null,
+        project: gate,
       });
 
       let progress: CourseView["progress"] = null;
@@ -360,6 +379,15 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         hours: row.hours,
         whyHere: row.whyHere,
         plannedSourceIds: row.plannedSourceIds,
+        kind: courseKind,
+        ...(isCompanion
+          ? {}
+          : {
+              project: projectSummaryFor(
+                { id: row.id, programId: row.programId, kind: courseKind },
+                projectFacts.get(row.id),
+              ),
+            }),
       });
       previous = { position: row.position, title: row.title, completedAt, topicId: row.topicId };
     }
@@ -501,6 +529,7 @@ export type DraftedCourseInput = {
   hours?: number | null;
   whyHere?: string | null;
   plannedSourceIds?: string[];
+  kind?: "core" | "capstone";
 };
 
 export async function insertProgramWithCourses(
@@ -543,6 +572,7 @@ export async function insertProgramWithCourses(
         hours: course.hours,
         whyHere: course.whyHere,
         plannedSourceIds: course.plannedSourceIds ?? [],
+        kind: course.kind ?? "core",
       })),
     )
     .returning({ id: programCourses.id, position: programCourses.position });
@@ -899,7 +929,9 @@ export type StartableCourse = {
 const startableIn = (details: ProgramDetail[]): StartableCourse[] =>
   details.flatMap((program) =>
     program.courses
-      .filter((c) => c.state === "ready")
+      // A course whose project already exists is being done as a project, so Today does not offer
+      // to start its reading (the program page still can).
+      .filter((c) => c.state === "ready" && (c.project?.state ?? "no-brief") === "no-brief")
       .map((c) => ({
         programId: program.id,
         programTitle: program.title,
@@ -954,33 +986,54 @@ export async function getProgramsForToday(): Promise<{
 // ─── Completion ──────────────────────────────────────────────────────────────
 
 /**
- * Records a course as completed when its topic's latest path has modules and every one is
- * mastered. Call inside the transaction that sets `path_modules.mastered_at`. Idempotent: returns
- * true only the first time it writes `completed_at`.
+ * Records a course as completed once it is finished (idempotent: returns true only the first time
+ * it writes `completed_at`). A course of an ordinary program is finished when its topic's latest
+ * path has modules that are all mastered AND its project has a Met review; a course with no
+ * topic is finished by the Met review alone. A companion section has no project and is finished
+ * by mastery alone. Call inside the transaction that wrote the mastery or the review.
  */
-export async function syncCourseCompletion(
+export async function syncCourseCompletionForCourse(
   tx: Db | Tx,
-  topicId: string,
+  courseId: string,
   now: Date,
 ): Promise<boolean> {
   const [course] = await tx
-    .select({ id: programCourses.id, completedAt: programCourses.completedAt })
+    .select({
+      id: programCourses.id,
+      topicId: programCourses.topicId,
+      completedAt: programCourses.completedAt,
+      companionUrl: programs.companionUrl,
+    })
     .from(programCourses)
-    .where(eq(programCourses.topicId, topicId));
+    .innerJoin(programs, eq(programs.id, programCourses.programId))
+    .where(eq(programCourses.id, courseId));
   if (!course || course.completedAt) return false;
 
-  const result = await tx.execute(sql`
-    select count(*)::int as module_count, count(m.mastered_at)::int as mastered_count
-    from path_modules m
-    where m.path_id = (
-      select id from learning_paths where topic_id = ${topicId} order by version desc limit 1
-    )
-  `);
-  const [counts] = (
-    result as unknown as { rows: { module_count: number; mastered_count: number }[] }
-  ).rows;
-  if (!counts || counts.module_count === 0 || counts.mastered_count !== counts.module_count) {
-    return false;
+  let masteredAll = false;
+  if (course.topicId) {
+    const result = await tx.execute(sql`
+      select count(*)::int as module_count, count(m.mastered_at)::int as mastered_count
+      from path_modules m
+      where m.path_id = (
+        select id from learning_paths where topic_id = ${course.topicId} order by version desc limit 1
+      )
+    `);
+    const [counts] = (
+      result as unknown as { rows: { module_count: number; mastered_count: number }[] }
+    ).rows;
+    masteredAll =
+      !!counts && counts.module_count > 0 && counts.mastered_count === counts.module_count;
+  }
+
+  if (course.companionUrl !== null) {
+    if (!masteredAll) return false;
+  } else {
+    const [project] = await tx
+      .select({ metAt: courseProjects.metAt })
+      .from(courseProjects)
+      .where(eq(courseProjects.courseId, courseId));
+    const readingDone = course.topicId === null || masteredAll;
+    if (!project?.metAt || !readingDone) return false;
   }
   const updated = await tx
     .update(programCourses)
@@ -988,4 +1041,17 @@ export async function syncCourseCompletion(
     .where(and(eq(programCourses.id, course.id), sql`${programCourses.completedAt} is null`))
     .returning({ id: programCourses.id });
   return updated.length > 0;
+}
+
+/** Same rule, found from the course's topic (called where a module is mastered). */
+export async function syncCourseCompletion(
+  tx: Db | Tx,
+  topicId: string,
+  now: Date,
+): Promise<boolean> {
+  const [course] = await tx
+    .select({ id: programCourses.id })
+    .from(programCourses)
+    .where(eq(programCourses.topicId, topicId));
+  return course ? syncCourseCompletionForCourse(tx, course.id, now) : false;
 }

@@ -31,6 +31,13 @@ const envSchema = z.object({
   CLAUDE_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   // The program research call browses the web, so it gets longer than a plain generation call.
   CLAUDE_RESEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000),
+  // Project reviews read code, so they get their own model setting (default: the generation model).
+  CLAUDE_MODEL_REVIEW: z.string().min(1).default("claude-opus-5-5"),
+  // The GitHub CLI used to copy a submitted repo with the owner's own login.
+  LOOPWISE_GH_PATH: z.string().min(1).default("gh"),
+  PROJECT_REPO_MAX_MB: z.coerce.number().int().positive().default(50),
+  PROJECT_REVIEW_MAX_FILES: z.coerce.number().int().positive().default(200),
+  PROJECT_REVIEW_MAX_BYTES: z.coerce.number().int().positive().default(400_000),
   GENERATION_CONCURRENCY: z.coerce.number().int().min(1).default(1),
   LOOPWISE_PORT: z.coerce.number().int().min(1).max(65535).default(3737),
   LOOPWISE_CAPTURE_TOKEN: z.string().optional(),
@@ -98,7 +105,9 @@ export type FsrsParams = {
 export type AppConfig = {
   appName: string;
   databaseUrl: string;
-  models: { generation: string; grading: string };
+  models: { generation: string; grading: string; review: string };
+  /** Project challenges: the GitHub CLI path and the repo fetch limits. */
+  projects: { ghPath: string; repoMaxMb: number; reviewMaxFiles: number; reviewMaxBytes: number };
   claudeCliPath: string;
   claudeTimeoutMs: number;
   claudeResearchTimeoutMs: number;
@@ -135,7 +144,17 @@ export function getConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const config: AppConfig = {
     appName: e.APP_NAME,
     databaseUrl: e.DATABASE_URL,
-    models: { generation: e.CLAUDE_MODEL_GENERATION, grading: e.CLAUDE_MODEL_GRADING },
+    models: {
+      generation: e.CLAUDE_MODEL_GENERATION,
+      grading: e.CLAUDE_MODEL_GRADING,
+      review: e.CLAUDE_MODEL_REVIEW,
+    },
+    projects: {
+      ghPath: e.LOOPWISE_GH_PATH,
+      repoMaxMb: e.PROJECT_REPO_MAX_MB,
+      reviewMaxFiles: e.PROJECT_REVIEW_MAX_FILES,
+      reviewMaxBytes: e.PROJECT_REVIEW_MAX_BYTES,
+    },
     claudeCliPath: e.CLAUDE_CLI_PATH,
     claudeTimeoutMs: e.CLAUDE_TIMEOUT_MS,
     claudeResearchTimeoutMs: e.CLAUDE_RESEARCH_TIMEOUT_MS,

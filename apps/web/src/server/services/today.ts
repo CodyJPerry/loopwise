@@ -26,6 +26,8 @@ import {
 } from "@/server/db/schema";
 import { getModuleProgress } from "@/server/services/assessments";
 import { getProgramsForToday } from "@/server/services/programs";
+import type { TodayProject } from "@/lib/project-view";
+import { getProjectsForToday } from "@/server/services/projects";
 import { listOpenDrafts } from "@/server/services/program-drafts";
 import { listReadyReplans } from "@/server/services/program-replans";
 import { getReviewQueue } from "@/server/services/review";
@@ -92,6 +94,8 @@ export type TodayPlanInput = PlanTodayInput & {
   companions: PlanCompanion[];
   drafts: NonNullable<PlanTodayInput["drafts"]>;
   replans: NonNullable<PlanTodayInput["replans"]>;
+  /** Courses whose project needs the owner (brief to request, repo to submit, review to read). */
+  projects: TodayProject[];
 };
 
 export async function getTodayPlanInput(
@@ -179,5 +183,6 @@ export async function getTodayPlanInput(
       .filter((d) => d.status === "ready")
       .map((d) => ({ draftId: d.id, subject: d.subject, title: d.title })),
     replans: await listReadyReplans(),
+    projects: await getProjectsForToday(),
   };
 }
