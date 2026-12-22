@@ -6,6 +6,7 @@ import {
   checkProjectReview,
   isSafeWireframeSvg,
   maxProjectHours,
+  projectBriefNotes,
   validate,
 } from "../src/index.js";
 import * as f from "./fixtures";
@@ -225,5 +226,68 @@ describe("checkProjectReview", () => {
     const r = f.projectReview();
     r.summary = `Nice ${String.fromCharCode(0x2014)} work`;
     expect(checkProjectReview(r, reviewCtx).join(" ")).toMatch(/\$\.summary/);
+  });
+});
+
+describe("concept tags on stories", () => {
+  const tagged = () => {
+    const b = f.projectBrief();
+    b.estimated_hours = 2;
+    b.user_stories.forEach((story, i) => {
+      story.concepts = [`c${(i % 3) + 1}`];
+    });
+    return b;
+  };
+  const keys = ["c1", "c2", "c3"];
+
+  it("accepts tags that were offered", () => {
+    expect(validate("project-brief", tagged()).ok).toBe(true);
+    expect(checkProjectBrief(tagged(), { ...course, conceptKeys: keys })).toEqual([]);
+  });
+
+  it("rejects an unknown key", () => {
+    const b = tagged();
+    b.user_stories[0]!.concepts = ["c9"];
+    expect(checkProjectBrief(b, { ...course, conceptKeys: keys }).join(" ")).toMatch(
+      /story s1 names concept c9, which is not one of: c1, c2, c3/,
+    );
+  });
+
+  it("rejects more than three tags and malformed keys at the schema", () => {
+    const many = tagged();
+    many.user_stories[0]!.concepts = ["c1", "c2", "c3", "c4"];
+    expect(validate("project-brief", many).ok).toBe(false);
+    expect(
+      checkProjectBrief(many, { ...course, conceptKeys: ["c1", "c2", "c3", "c4"] }).join(" "),
+    ).toMatch(/names 4 concepts; at most 3/);
+
+    const bad = tagged();
+    bad.user_stories[0]!.concepts = ["concept-1"];
+    expect(validate("project-brief", bad).ok).toBe(false);
+    const repeated = tagged();
+    repeated.user_stories[0]!.concepts = ["c1", "c1"];
+    expect(validate("project-brief", repeated).ok).toBe(false);
+  });
+
+  it("treats any tag as an error when no keys were offered", () => {
+    expect(checkProjectBrief(tagged(), course).join(" ")).toMatch(/no concepts were offered/);
+    expect(checkProjectBrief(tagged(), { ...course, conceptKeys: [] }).join(" ")).toMatch(
+      /no concepts were offered/,
+    );
+    const none = f.projectBrief();
+    none.estimated_hours = 2;
+    expect(checkProjectBrief(none, { ...course, conceptKeys: [] })).toEqual([]);
+  });
+
+  it("notes an untagged required story without failing the brief", () => {
+    const b = tagged();
+    b.user_stories[1]!.concepts = undefined;
+    expect(checkProjectBrief(b, { ...course, conceptKeys: keys })).toEqual([]);
+    const notes = projectBriefNotes(b, keys);
+    expect(notes).toEqual(["required story s2 has no concept tag, so it adds no mastery evidence"]);
+    expect(projectBriefNotes(b, [])).toEqual([]);
+    const bonusOnly = tagged();
+    for (const story of bonusOnly.user_stories) if (!story.required) story.concepts = [];
+    expect(projectBriefNotes(bonusOnly, keys)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { ExternalLink, GitCommitHorizontal, Lock } from "lucide-react";
+import { ExternalLink, Gauge, GitCommitHorizontal, Lock } from "lucide-react";
 import { LessonBody } from "@/components/lesson/lesson-body";
 import { renderLessonMarkdown } from "@/components/lesson/render";
 import { formatDate, plural } from "@/lib/format";
@@ -17,6 +17,20 @@ function NewTab() {
       <span className="sr-only">(opens in a new tab)</span>
     </>
   );
+}
+
+/**
+ * What a ready review did to concept mastery, or null when it did nothing worth saying (an older
+ * review, or one with no tagged stories). Evidence never unlocks a module or changes the verdict.
+ */
+export function evidenceText(evidence: SubmissionView["evidence"]): string | null {
+  if (evidence.skipped === "same_commit") {
+    return "Same commit as an earlier review, so mastery was not updated again";
+  }
+  if (evidence.applied && evidence.concepts > 0) {
+    return `Updated mastery for ${plural(evidence.concepts, "concept")}`;
+  }
+  return null;
 }
 
 export function VerdictPill({ submission }: { submission: SubmissionView }) {
@@ -116,6 +130,7 @@ export function ProjectReview({
   const review = submission.review;
   if (!review) return null;
   const storyText = new Map(stories.map((s) => [s.id, s]));
+  const evidence = evidenceText(submission.evidence);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -131,6 +146,13 @@ export function ProjectReview({
           </p>
         ) : null}
       </div>
+
+      {evidence ? (
+        <p className="flex items-center gap-2 text-sm font-semibold text-teal-ink">
+          <Gauge aria-hidden className="size-4 shrink-0" />
+          {evidence}
+        </p>
+      ) : null}
 
       <p className="text-[1.0625rem] leading-relaxed">{review.summary}</p>
 

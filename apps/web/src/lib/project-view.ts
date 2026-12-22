@@ -42,6 +42,11 @@ export type StoryView = {
   /** False for a Bonus story. Bonus stories never affect the verdict. */
   required: boolean;
   checks: string[];
+  /**
+   * The concepts this story exercises (names only; the internal keys never reach the UI). Empty when the
+   * brief was written before concept tags, the course has no topic, or the story is untagged.
+   */
+  concepts: { name: string }[];
 };
 
 export type AssetFile = { filename: string; language: string; content: string };
@@ -123,6 +128,18 @@ export type ManifestView = {
   redactions: number;
 };
 
+/**
+ * `applied`: this review's evidence was written to concept mastery (`concepts` says for how many).
+ * `skipped: "same_commit"`: an earlier review of the same commit already applied it, so nothing
+ * was updated again. Both false/null: an older review, a failed one, or one with no tagged stories
+ * (show nothing).
+ */
+export type SubmissionEvidence = {
+  applied: boolean;
+  concepts: number;
+  skipped: "same_commit" | null;
+};
+
 export type SubmissionView = {
   id: string;
   status: SubmissionStatus;
@@ -144,6 +161,8 @@ export type SubmissionView = {
   error: string | null;
   /** False for a ready review the owner has not opened on the project page yet. */
   viewed: boolean;
+  /** What this review did to concept mastery; see `SubmissionEvidence`. */
+  evidence: SubmissionEvidence;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -177,8 +196,17 @@ export type ProjectView = {
   canRegenerate: boolean;
   /** "Submit for review" / "Improve solution" may be pressed. */
   canSubmit: boolean;
-  /** Why the project is unavailable (companion program, course locked), else null. */
+  /**
+   * Why the project is unavailable (course locked, or a companion's final project before the last
+   * section has started), else null.
+   */
   unavailableReason: string | null;
+  /**
+   * True for the one final project of a companion program (kind is "capstone", it sits on the
+   * last section's course). Label it "Final project" with the program title, not "Course n
+   * project". It never gates anything.
+   */
+  companionFinal: boolean;
 };
 
 /** The small summary on program cards, Today and the topic card. */
@@ -196,6 +224,10 @@ export type ProjectSummary = {
   unviewedReview: boolean;
   /** `/programs/<programId>/courses/<courseId>/project` */
   href: string;
+  /** The final project of a companion program (on its last section's course); never gates. */
+  companionFinal: boolean;
+  /** Set only for a companion final project that cannot start yet ("Start Section 3: X first."). */
+  lockedReason: string | null;
 };
 
 export const projectHref = (programId: string, courseId: string) =>
@@ -229,4 +261,33 @@ export type TodayProject = {
   /** Latest submission or brief change, for "most recent". */
   lastActiveAt: Date;
   href: string;
+  /**
+   * A companion program's final project. Never blocking: `modulesMastered` is false for it, so
+   * `pickProject` treats it as an ordinary step. Returned only once it is available (the last
+   * section has started) or already has a project row.
+   */
+  companionFinal: boolean;
 };
+
+export type CompanionSection = {
+  title: string;
+  topicId: string | null;
+  completedAt: Date | null;
+};
+
+export type CompanionFinalProjectState =
+  { state: "available" } | { state: "locked"; reason: string };
+
+/**
+ * A companion program's final project is available once the LAST section has started (it has a
+ * topic or is completed), and locked before that. Pure; `sections` are in course order.
+ * Nothing about it gates a section.
+ */
+export function companionFinalProjectState(
+  sections: readonly CompanionSection[],
+): CompanionFinalProjectState {
+  const last = sections[sections.length - 1];
+  if (!last) return { state: "locked", reason: "This program has no sections yet." };
+  if (last.topicId !== null || last.completedAt !== null) return { state: "available" };
+  return { state: "locked", reason: `Start Section ${sections.length}: ${last.title} first.` };
+}

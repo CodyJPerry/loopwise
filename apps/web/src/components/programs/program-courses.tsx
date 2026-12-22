@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Lock, Pencil } from "lucide-react";
+import { Check, Lock, Pencil, Trophy } from "lucide-react";
 import { FormMessage } from "@/components/form-message";
 import { LockedCard } from "@/components/coach/locked-card";
 import { ModuleBar } from "@/components/coach/module-bar";
@@ -11,6 +11,7 @@ import { CompanionSection } from "@/components/programs/companion-lessons";
 import { CourseListEditor } from "@/components/programs/course-list-editor";
 import { CourseProject } from "@/components/programs/course-project";
 import { updatePlannedCoursesAction } from "@/server/actions/programs";
+import type { ProjectSummary } from "@/lib/project-view";
 import type { CourseView } from "@/server/services/programs";
 import { StartCourseDialog } from "@/components/programs/start-course-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -73,10 +74,82 @@ export const awaitsProject = (
 ): boolean =>
   course.state === "in-progress" &&
   course.project !== undefined &&
+  !course.project.companionFinal &&
   course.project.state !== "met" &&
   course.progress !== null &&
   course.progress.moduleCount > 0 &&
   course.progress.masteredCount >= course.progress.moduleCount;
+
+/** The companion's one final project: the last section's project, shown as its own step. */
+export const companionFinalProject = (courses: CourseView[]): ProjectSummary | null => {
+  const project = courses.at(-1)?.project;
+  return project?.companionFinal ? project : null;
+};
+
+/** The final project's disc, in the course disc vocabulary. */
+const finalDisc = (p: ProjectSummary): CourseView["state"] =>
+  p.lockedReason !== null
+    ? "locked"
+    : p.state === "met"
+      ? "completed"
+      : p.state === "no-brief"
+        ? "ready"
+        : "in-progress";
+
+/**
+ * The companion Final project after the last section. It never gates anything: sections complete
+ * on lessons and topics alone, so this row has no lock reason of its own beyond "start the last
+ * section first" (shown inside the project block) and no "needed to finish" copy.
+ */
+function FinalProjectRow({ project }: { project: ProjectSummary }) {
+  const disc = finalDisc(project);
+  const headingId = "companion-final-project";
+  return (
+    <li aria-labelledby={headingId} className="relative flex gap-4 sm:gap-5">
+      <div className="relative flex w-11 shrink-0 justify-center">
+        <span
+          aria-hidden
+          className={cn(
+            "relative z-10 flex size-11 items-center justify-center rounded-full",
+            DISC[disc],
+          )}
+        >
+          {disc === "completed" ? <Check className="size-5" /> : <Trophy className="size-5" />}
+        </span>
+      </div>
+      <div
+        className={cn(
+          "min-w-0 flex-1 rounded-xl border bg-card px-4 py-4 sm:px-5",
+          disc === "locked"
+            ? "border-[1.5px] border-dashed border-locked"
+            : "border-primary/35 shadow-[0_1px_2px_rgb(23_32_30/0.04)]",
+        )}
+      >
+        <p className="text-[0.8125rem] font-bold text-primary">After the last section</p>
+        <h3
+          id={headingId}
+          className="text-[1.0625rem] leading-snug font-bold tracking-[-0.01em] text-balance"
+        >
+          Final project
+          {disc === "locked" ? <span className="sr-only">, not open yet</span> : null}
+        </h3>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">
+          One build that puts the whole course to work. It is optional: watching and sections carry
+          on without it.
+        </p>
+        {project.lockedReason !== null ? (
+          // Same strip as a locked section's reason: nothing to open yet.
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground">
+            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <span>{project.lockedReason}</span>
+          </p>
+        ) : (
+          <CourseProject project={project} position={0} showKind={false} className="mt-3" />
+        )}
+      </div>
+    </li>
+  );
+}
 
 function CourseRow({
   course,
@@ -312,6 +385,7 @@ export function ProgramCourses({
   companionSite?: string | null;
 }) {
   const companion = companionSite !== null;
+  const finalProject = companion ? companionFinalProject(courses) : null;
   const request = startRequest(courses, startId);
   const [starting, setStarting] = useState<CourseView | null>(
     request?.kind === "open" ? request.course : null,
@@ -393,7 +467,8 @@ export function ProgramCourses({
             <CourseRow
               key={c.id}
               course={c}
-              last={i === courses.length - 1}
+              // The final project continues the path past the last section.
+              last={i === courses.length - 1 && finalProject === null}
               site={companionSite}
               onStart={(course, button) => {
                 opener.current = button;
@@ -401,6 +476,7 @@ export function ProgramCourses({
               }}
             />
           ))}
+          {finalProject ? <FinalProjectRow project={finalProject} /> : null}
         </ol>
       )}
 

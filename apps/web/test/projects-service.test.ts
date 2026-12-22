@@ -232,14 +232,15 @@ describe.skipIf(!dbUp)("project challenges", () => {
       const companion = await createCompanionProgram({ outline: syntheticOutline(`pj-${run}`) });
       programIds.push(companion.programId);
       const section = (await getProgram(companion.programId)).courses[0]!;
+      // Only the last section holds the one final project (see companion-project.test.ts).
       expect((await rejection(requestProjectBrief(section.id, depsWith([])))).message).toMatch(
-        /companion/i,
+        /one final project, after the last section/i,
       );
       expect((await getProjectForCourse(section.id, depsWith([]))).unavailableReason).toMatch(
-        /companion/i,
+        /one final project/i,
       );
       expect((await getProgram(companion.programId)).courses[0]!.project).toBeUndefined();
-      expect(await listProjectsForProgram(companion.programId)).toEqual([]);
+      expect(await listProjectsForProgram(companion.programId)).toHaveLength(1);
 
       const missing = await rejection(requestProjectBrief(crypto.randomUUID(), depsWith([])));
       expect(missing.code).toBe("not_found");
@@ -324,7 +325,7 @@ describe.skipIf(!dbUp)("project challenges", () => {
         status: "ready",
         difficulty: "junior",
         error: null,
-        promptVersion: "project-system/v1+project-brief/v1",
+        promptVersion: "project-system/v1+project-brief/v2",
         model: "fake-opus",
       });
       expect(row.brief?.title).toBe("Typed todo API");

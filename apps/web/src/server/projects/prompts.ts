@@ -56,18 +56,61 @@ export type BriefPromptInput = {
   };
   /** Concept names and module titles of the course topic, when it has one. */
   topic: { concepts: string[]; modules: string[] } | null;
+  /**
+   * The concepts stories may be tagged with, as short keys (`c1`...). Empty when the course has no
+   * topic: the prompt then tells the model to leave the tags out. `courseNumber` is set for a
+   * capstone, which draws concepts from every course.
+   */
+  conceptOffers: { key: string; name: string; courseNumber: number | null }[];
   /** Capstone only: every course of the program. */
   courses: { position: number; title: string; objectives: string[] }[];
+  /** A companion program's final project (the program follows a video course). */
+  companion: boolean;
 };
+
+export const COMPANION_NOTE =
+  "This program follows a video course; the final project should use what the whole course taught.";
+
+/** The concept list and the tagging rule, as prompt text. */
+export function conceptRules(offers: BriefPromptInput["conceptOffers"]): {
+  block: string;
+  rules: string;
+} {
+  if (offers.length === 0) {
+    return {
+      block: "",
+      rules: "No concepts are offered for this project, so leave `concepts` out of every story.",
+    };
+  }
+  const lines = offers.map(
+    (o) => `- ${o.key}: ${strip(o.name)}${o.courseNumber ? ` (course ${o.courseNumber})` : ""}`,
+  );
+  return {
+    block: [
+      "<concepts>",
+      "Concepts a story can exercise. Use the key (c1, c2...) in `concepts`, never the name:",
+      ...lines,
+      "</concepts>",
+    ].join("\n"),
+    rules:
+      "Tag each story in `concepts` with 1 to 3 keys from the list in <concepts> that the story really exercises. Every required story needs at least one tag. Use only keys from that list. Bonus stories may be untagged.",
+  };
+}
 
 /** The variables the brief prompt needs, ready for `renderPrompt`. */
 export function briefVars(input: BriefPromptInput): Record<string, string | number> {
   const rules = kindGuidance(input.kind, input.depth, input.course.hours);
+  const offered = conceptRules(input.conceptOffers);
   const topicBlock = input.topic
     ? [
         "<topic>",
-        "Concepts the learner studied in this course:",
-        list(input.topic.concepts.slice(0, 40)),
+        // The concept list moves to <concepts> (keys) once any are offered.
+        ...(input.conceptOffers.length > 0
+          ? []
+          : [
+              "Concepts the learner studied in this course:",
+              list(input.topic.concepts.slice(0, 40)),
+            ]),
         "",
         "Modules, in order:",
         list(input.topic.modules.slice(0, 30)),
@@ -110,6 +153,9 @@ export function briefVars(input: BriefPromptInput): Record<string, string | numb
     max_hours: rules.maxHours,
     required_range: rules.requiredRange,
     fit_note: fitNote,
+    concept_block: offered.block,
+    concept_rules: offered.rules,
+    companion_note: input.companion ? COMPANION_NOTE : "",
   };
 }
 

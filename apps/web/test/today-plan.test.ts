@@ -901,6 +901,7 @@ describe("planToday: course projects", () => {
     hasTopic: true,
     lastActiveAt: hoursAgo(5),
     href: "/programs/p1/courses/c1/project",
+    companionFinal: false,
     ...over,
   });
   const busy = {
@@ -1113,6 +1114,134 @@ describe("planToday: course projects", () => {
         planToday(input({ projects: [project({ state, unviewedReview: state === "met" })] })),
         planToday(input({ projects: [project({ state, kind: "capstone", modulesMastered: true })] })),
       ]),
+    );
+    expect(text).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe("planToday: a companion's final project", () => {
+  const final = (over: Partial<TodayProject> = {}): TodayProject => ({
+    courseId: "s4",
+    programId: "cp1",
+    programTitle: "AI Agents",
+    courseTitle: "Shipping agents",
+    kind: "capstone",
+    state: "brief-ready",
+    title: "Research assistant",
+    requiredMet: 0,
+    requiredTotal: 5,
+    unviewedReview: false,
+    modulesMastered: false,
+    hasTopic: true,
+    lastActiveAt: hoursAgo(3),
+    href: "/programs/cp1/courses/s4/project",
+    companionFinal: true,
+    ...over,
+  });
+  const watching: PlanCompanion = {
+    programId: "cp1",
+    programTitle: "AI Agents",
+    nextLesson: {
+      id: "l9",
+      title: "Evals",
+      url: "https://lessons.invalid/agents/evals/",
+      minutes: 9,
+      sectionPosition: 4,
+    },
+    lastActiveAt: hoursAgo(1),
+  };
+
+  it("is a final project step named for the program, labelled Final project", () => {
+    const plan = planToday(input({ projects: [final()] }));
+    expect(plan.steps).toEqual([
+      {
+        kind: "project",
+        kindLabel: "Final project",
+        title: "Work on your final project: Research assistant",
+        detail: "AI Agents. Your brief is ready.",
+        minutes: 30,
+        href: "/programs/cp1/courses/s4/project",
+        actionLabel: "Open project",
+      },
+    ]);
+    expect(plan.subline).toBe("Your final project is ready to work on.");
+  });
+
+  it("is offered before a brief exists, named for the program", () => {
+    const [step] = planToday(input({ projects: [final({ state: "no-brief", title: null })] })).steps;
+    expect(step).toMatchObject({
+      title: "Work on your final project: AI Agents",
+      detail: "AI Agents. Get the project brief to start.",
+    });
+  });
+
+  it("never ranks as blocking, even if it looks mastered", () => {
+    const mastered = final({ modulesMastered: true, state: "not-yet", requiredMet: 2 });
+    expect(pickProject([mastered])).toMatchObject({ slot: "late", review: false });
+    const plan = planToday(input({ topics: [topic()], projects: [mastered] }));
+    expect(kinds(plan.steps)).toEqual(["continue", "project"]);
+    expect(plan.steps[1]?.detail).not.toMatch(/mastered|opens|completes/);
+  });
+
+  it("yields to an ordinary blocking project", () => {
+    const blocking: TodayProject = {
+      ...final(),
+      courseId: "c1",
+      programId: "p1",
+      programTitle: "TypeScript",
+      courseTitle: "Unions",
+      kind: "course",
+      title: "Shape sorter",
+      modulesMastered: true,
+      lastActiveAt: hoursAgo(9),
+      href: "/programs/p1/courses/c1/project",
+      companionFinal: false,
+    };
+    expect(pickProject([final(), blocking])).toMatchObject({
+      project: { courseId: "c1" },
+      slot: "early",
+    });
+  });
+
+  it("stays inside the three-step cap and leaves the watch step outside it", () => {
+    const plan = planToday(
+      input({
+        review: review({ dueCount: 2, estimatedMinutes: 3 }),
+        topics: [topic()],
+        needsWork: [needsWork("Hoisting")],
+        projects: [final()],
+        companions: [watching],
+      }),
+    );
+    expect(kinds(plan.steps)).toEqual(["review", "continue", "refresher", "watch-lesson"]);
+    const roomy = planToday(input({ topics: [topic()], projects: [final()], companions: [watching] }));
+    expect(kinds(roomy.steps)).toEqual(["continue", "project", "watch-lesson"]);
+    expect(roomy.subline).toMatch(/Then work on your final project\. Then watch the next lesson\.$/);
+  });
+
+  it("offers its unopened review with the program name", () => {
+    const [step] = planToday(
+      input({ projects: [final({ state: "met", unviewedReview: true, requiredMet: 5 })] }),
+    ).steps;
+    expect(step).toMatchObject({
+      kindLabel: "Final project",
+      title: "Your project review is ready: Research assistant",
+      detail: "AI Agents. Met: all required stories.",
+    });
+  });
+
+  it("is not offered once Met and opened", () => {
+    expect(planToday(input({ projects: [final({ state: "met" })] })).steps).toEqual([
+      expect.objectContaining({ kind: "add-topic" }),
+    ]);
+  });
+
+  it("writes no dashes", () => {
+    const states = ["no-brief", "brief-ready", "brief-failed", "review-failed", "not-yet", "met"] as const;
+    const text = JSON.stringify(
+      states.map((state) =>
+        planToday(input({ projects: [final({ state, unviewedReview: state === "met" })] })),
+      ),
     );
     expect(text).not.toMatch(/[\u2013\u2014]/);
   });

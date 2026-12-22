@@ -258,7 +258,17 @@ describe.skipIf(!dbUp)("program replans", () => {
       await db
         .insert(assessments)
         .values({ moduleId: fx.seed.module1, attemptNumber: 1, status: "not_yet" });
-      const masteryBefore = await db.select().from(conceptMastery);
+      // Scoped to this fixture's concepts: other test files write mastery in the shared test DB.
+      const fixtureMastery = async () =>
+        (
+          await db
+            .select({ row: conceptMastery })
+            .from(conceptMastery)
+            .innerJoin(concepts, eq(concepts.id, conceptMastery.conceptId))
+            .where(eq(concepts.topicId, fx.seed.topicId))
+            .orderBy(conceptMastery.conceptId)
+        ).map((r) => r.row);
+      const masteryBefore = await fixtureMastery();
       const client = new FakeLlmClient([goodPlan(fx.planned)]);
 
       await runReplan(fx.replanId, { lastAttempt: true }, { db, client, model });
@@ -277,7 +287,7 @@ describe.skipIf(!dbUp)("program replans", () => {
       expect(prompt).not.toContain(fx.first.id);
 
       // Read-only: every mastery row is exactly as it was.
-      const masteryAfter = await db.select().from(conceptMastery);
+      const masteryAfter = await fixtureMastery();
       expect(masteryAfter).toEqual(masteryBefore);
     });
 

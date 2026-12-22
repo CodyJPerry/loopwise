@@ -9,7 +9,7 @@ import {
   IN_MOTION_LIMIT,
   InMotion,
   NextUp,
-  STEP_KIND_LABEL,
+  stepKindLabel,
   revealAt,
   stepMinutes,
   type InMotionItem,
@@ -160,7 +160,7 @@ export default async function TodayPage() {
                   title={<InlineMarkdown text={step.title} links={false} />}
                   detail={
                     <>
-                      <span className="font-semibold">{STEP_KIND_LABEL[step.kind]}</span>
+                      <span className="font-semibold">{stepKindLabel(step)}</span>
                       <span aria-hidden> · </span>
                       <span className="sr-only">. </span>
                       {step.detail}

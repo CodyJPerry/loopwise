@@ -131,6 +131,8 @@ export function courseProjectGate(
 export function projectSummaryFor(
   course: { id: string; programId: string; kind: "core" | "capstone" },
   facts: CourseProjectFacts = NO_FACTS,
+  /** Set for a companion program's final project: the lock reason from its sections. */
+  companion?: { lockedReason: string | null },
 ): ProjectSummary {
   const gate = courseProjectGate(course.kind, facts);
   const { project, latest } = facts;
@@ -148,5 +150,7 @@ export function projectSummaryFor(
     requiredTotal: gate.requiredTotal,
     unviewedReview: latest?.status === "ready" && latest.viewedAt === null,
     href: projectHref(course.programId, course.id),
+    companionFinal: companion !== undefined,
+    lockedReason: companion?.lockedReason ?? null,
   };
 }

@@ -61,9 +61,27 @@ const BRIEF: BriefView = {
   estimatedHours: 3,
   briefMarkdown: "Your challenge is to build a **small** todo API.",
   stories: [
-    { id: "s1", text: "PJ-Add a todo", required: true, checks: ["POST /todos returns 201"] },
-    { id: "s2", text: "PJ-List todos", required: true, checks: ["GET /todos returns a list"] },
-    { id: "s3", text: "PJ-Filter by done", required: false, checks: ["?done=true filters"] },
+    {
+      id: "s1",
+      text: "PJ-Add a todo",
+      required: true,
+      checks: ["POST /todos returns 201"],
+      concepts: [],
+    },
+    {
+      id: "s2",
+      text: "PJ-List todos",
+      required: true,
+      checks: ["GET /todos returns a list"],
+      concepts: [],
+    },
+    {
+      id: "s3",
+      text: "PJ-Filter by done",
+      required: false,
+      checks: ["?done=true filters"],
+      concepts: [],
+    },
   ],
   ideasToTestYourself: ["PJ-Add a due date"],
   assets: {
@@ -137,6 +155,7 @@ const submission = (over: Partial<SubmissionView> = {}): SubmissionView => ({
   },
   error: null,
   viewed: true,
+  evidence: { applied: false, concepts: 0, skipped: null },
   createdAt: new Date("2026-12-21T10:00:00Z"),
   updatedAt: new Date("2026-12-21T10:05:00Z"),
   ...over,
@@ -163,6 +182,7 @@ const view = (over: Partial<ProjectView> = {}): ProjectView => ({
   canRegenerate: true,
   canSubmit: true,
   unavailableReason: null,
+  companionFinal: false,
   ...over,
 });
 
@@ -346,6 +366,110 @@ describe("project page: reviews", () => {
   });
 });
 
+describe("project page: concepts and mastery evidence", () => {
+  const tagged: BriefView = {
+    ...BRIEF,
+    stories: [
+      {
+        ...BRIEF.stories[0]!,
+        concepts: [{ name: "PJ-Route handlers" }, { name: "PJ-Status codes" }],
+      },
+      ...BRIEF.stories.slice(1),
+    ],
+  };
+
+  it("shows an Exercises line of concept names on a tagged story, never the keys", async () => {
+    const html = await render(view({ brief: tagged }));
+    expect(html).toContain("Exercises");
+    expect(html).toContain("PJ-Route handlers");
+    expect(html).toContain("PJ-Status codes");
+    expect(html).not.toMatch(/>c[12]</);
+    expect(html).not.toContain('"c1"');
+    expect(html.match(/Exercises/g)).toHaveLength(1);
+  });
+
+  it("hides the Exercises line when no story names a concept", async () => {
+    expect(await render(view())).not.toContain("Exercises");
+  });
+
+  it("says how many concepts a review updated, singular and plural", async () => {
+    const reviewed = (evidence: SubmissionView["evidence"]) =>
+      render(view({ state: "not-yet", submissions: [submission({ evidence })] }));
+    expect(await reviewed({ applied: true, concepts: 3, skipped: null })).toContain(
+      "Updated mastery for 3 concepts",
+    );
+    expect(await reviewed({ applied: true, concepts: 1, skipped: null })).toContain(
+      "Updated mastery for 1 concept<",
+    );
+  });
+
+  it("explains a same-commit review, and says nothing for an older review", async () => {
+    const same = await render(
+      view({
+        state: "not-yet",
+        submissions: [
+          submission({ evidence: { applied: false, concepts: 0, skipped: "same_commit" } }),
+        ],
+      }),
+    );
+    expect(same).toContain("Same commit as an earlier review, so mastery was not updated again");
+    const older = await render(view({ state: "not-yet", submissions: [submission()] }));
+    expect(older).not.toContain("Updated mastery");
+    expect(older).not.toContain("Same commit");
+  });
+});
+
+describe("project page: a companion final project", () => {
+  const final = (over: Partial<ProjectView> = {}) =>
+    view({ companionFinal: true, kind: "capstone", coursePosition: 7, ...over });
+
+  it("labels it Final project with the program title, not Course n project", async () => {
+    const html = await render(final());
+    expect(html).toContain("Final project: PJ-Program");
+    expect(html).toContain("Final project</");
+    expect(html).not.toContain("Course 7 project");
+    expect(html).not.toContain("Capstone project, course 7");
+  });
+
+  it("shows the locked state with its reason and no press", async () => {
+    const html = await render(
+      final({
+        brief: null,
+        briefStatus: null,
+        state: "no-brief",
+        canRequest: false,
+        canSubmit: false,
+        canRegenerate: false,
+        unavailableReason: "Start Section 7: PJ-Last section first.",
+      }),
+    );
+    expect(html).toContain("Locked for now");
+    expect(html).toContain("Start Section 7: PJ-Last section first.");
+    expect(html).not.toContain("Get the project brief</button>");
+    expect(html).not.toContain("<button");
+  });
+
+  it("never says the project finishes or opens a course", async () => {
+    const before = await render(
+      final({
+        brief: null,
+        briefStatus: null,
+        state: "no-brief",
+        canRequest: true,
+        canSubmit: false,
+      }),
+    );
+    const ready = await render(final());
+    for (const html of [before, ready]) {
+      expect(html).not.toContain("opens the next one");
+      expect(html).not.toContain("open the next course");
+      expect(html).not.toContain("complete the capstone");
+      expect(html).not.toContain("completes the capstone course");
+    }
+    expect(before).toContain("never locks or completes one");
+  });
+});
+
 describe("topic page project card", () => {
   const summary = (state: ProjectState, over: Partial<ProjectSummary> = {}): ProjectSummary => ({
     courseId: COURSE,
@@ -358,6 +482,8 @@ describe("topic page project card", () => {
     requiredTotal: 3,
     unviewedReview: false,
     href: `/programs/${PROGRAM}/courses/${COURSE}/project`,
+    companionFinal: false,
+    lockedReason: null,
     ...over,
   });
   const card = (s: ProjectSummary) =>

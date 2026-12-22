@@ -296,6 +296,12 @@ export const courseProjects = pgTable(
     kind: text("kind").notNull(),
     status: projectStatusEnum("status").notNull().default("generating"),
     brief: jsonb("brief").$type<ProjectBrief>(),
+    /**
+     * The concepts the brief may tag its stories with: short keys (`c1`, `c2`...) to concept ids,
+     * written with the brief and replaced when it is regenerated. Null before a brief exists and
+     * for a course with no topic.
+     */
+    conceptKeys: jsonb("concept_keys").$type<Record<string, string>>(),
     difficulty: projectDifficultyEnum("difficulty"),
     metAt: timestamp("met_at", { withTimezone: true }),
     error: text("error"),
@@ -346,6 +352,12 @@ export const projectSubmissions = pgTable(
     model: text("model"),
     /** When the owner opened the ready review on the project page. */
     viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    /** When this review's evidence was applied to concept mastery; set once, never cleared. */
+    evidenceAppliedAt: timestamp("evidence_applied_at", { withTimezone: true }),
+    /** How many concepts the evidence updated (0 when it was skipped). */
+    evidenceConcepts: integer("evidence_concepts"),
+    /** Why no evidence was applied: "same_commit" or null. */
+    evidenceSkipped: text("evidence_skipped"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

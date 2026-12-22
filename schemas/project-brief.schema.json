@@ -57,6 +57,13 @@
           "minItems": 1,
           "maxItems": 3,
           "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+        },
+        "concepts": {
+          "description": "Keys (c1, c2...) of the offered concepts this story exercises. Omit when no concepts were offered.",
+          "type": "array",
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^c[0-9]{1,2}$" }
         }
       }
     },

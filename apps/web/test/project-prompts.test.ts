@@ -10,6 +10,7 @@ import {
   kindGuidance,
   numberLines,
   reviewVars,
+  COMPANION_NOTE,
 } from "@/server/projects/prompts";
 import { BUNDLE, projectBrief } from "./helpers/projects";
 
@@ -20,7 +21,7 @@ describe("project prompt files", () => {
     expect(PROMPT_VERSIONS["project-system"]).toBe(1);
     for (const stage of ["project-system", "project-brief", "project-review"] as const) {
       const prompt = await loadPrompt(stage);
-      expect(prompt.version).toBe(`${stage}/v1`);
+      expect(prompt.version).toBe(`${stage}/v${PROMPT_VERSIONS[stage]}`);
       expect(prompt.text).not.toMatch(DASHES);
     }
     const brief = await loadPrompt("project-brief");
@@ -37,12 +38,16 @@ describe("project prompt files", () => {
         kind: "capstone",
         course: { title: "Cap", goal: "G", objectives: ["Build it"], hours: 12, whyHere: "Last" },
         topic: null,
+        conceptOffers: [],
         courses: [{ position: 1, title: "One", objectives: ["Learn"] }],
+        companion: false,
       }),
     );
     expect(rendered).not.toMatch(/\{\{/);
     expect(rendered).toContain("Convert my Node API");
     expect(rendered).toContain("<learner>");
+    expect(rendered).toContain("leave `concepts` out of every story");
+    expect(rendered).not.toContain(COMPANION_NOTE);
 
     const review = await loadPrompt("project-review");
     const text = renderPrompt(
@@ -60,6 +65,39 @@ describe("project prompt files", () => {
     expect(text).not.toMatch(/\{\{/);
     expect(text).toContain("Is my btype/b use ok?");
     expect(text).toContain("3 other files were left out");
+  });
+
+  it("brief v2 lists concept keys and carries the companion note in the user message only", async () => {
+    expect(PROMPT_VERSIONS["project-brief"]).toBe(2);
+    const brief = await loadPrompt("project-brief");
+    const system = await loadPrompt("project-system");
+    const input = {
+      programTitle: "Prog",
+      programGoal: "Goal",
+      goalChecks: [],
+      depth: "working" as const,
+      intake: null,
+      courseNumber: 3,
+      courseCount: 3,
+      kind: "capstone" as const,
+      course: { title: "Cap", goal: "G", objectives: [], hours: 12, whyHere: null },
+      topic: { concepts: ["Unions", "Generics"], modules: ["Types"] },
+      conceptOffers: [
+        { key: "c1", name: "Unions", courseNumber: 1 },
+        { key: "c2", name: "Gener<ics>", courseNumber: 2 },
+      ],
+      courses: [],
+      companion: true,
+    };
+    const text = renderPrompt(brief.text, briefVars(input));
+    expect(text).not.toMatch(/\{\{/);
+    expect(text).toContain("- c1: Unions (course 1)");
+    expect(text).toContain("- c2: Generics (course 2)");
+    expect(text).toContain("Every required story needs at least one tag");
+    expect(text).toContain(COMPANION_NOTE);
+    expect(text).not.toContain("Concepts the learner studied in this course");
+    expect(system.text).not.toContain(COMPANION_NOTE);
+    expect(text).not.toMatch(DASHES);
   });
 
   it("the whole prompts folder stays dash free", () => {

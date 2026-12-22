@@ -4,6 +4,7 @@
 // and the model only ever reads the bundle in the prompt. No database access here.
 import {
   checkProjectBrief,
+  projectBriefNotes,
   checkProjectReview,
   dereferenceFor,
   validate,
@@ -44,7 +45,7 @@ export type BriefCallInput = BriefPromptInput & {
 export async function callProjectBrief(
   input: BriefCallInput,
   deps: ProjectCallDeps,
-): Promise<{ brief: ProjectBrief; promptVersion: string; attempts: number }> {
+): Promise<{ brief: ProjectBrief; promptVersion: string; attempts: number; notes: string[] }> {
   const [system, task] = await Promise.all([
     loadPrompt("project-system"),
     loadPrompt("project-brief"),
@@ -52,6 +53,7 @@ export async function callProjectBrief(
   const prompt = renderPrompt(task.text, briefVars(input));
   const promptVersion = versionLabel(system.version, task.version);
   const kind: ProjectKind = input.kind;
+  const conceptKeys = input.conceptOffers.map((o) => o.key);
   const result = await validatedCall<ProjectBrief>(
     {
       stage: "project-brief",
@@ -67,13 +69,20 @@ export async function callProjectBrief(
           kind,
           depth: input.checkDepth,
           courseHours: input.course.hours,
+          conceptKeys,
         });
         return errors.length ? { ok: false, errors } : { ok: true, data: schema.data };
       },
     },
     generationDeps(deps),
   );
-  return { brief: result.data, promptVersion, attempts: result.attempts };
+  // Soft findings (an untagged required story) never fail the brief; the service records them.
+  return {
+    brief: result.data,
+    promptVersion,
+    attempts: result.attempts,
+    notes: projectBriefNotes(result.data, conceptKeys),
+  };
 }
 
 export async function callProjectReview(

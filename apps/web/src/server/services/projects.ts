@@ -10,10 +10,13 @@
 // - The verdict is computed in code (`decideVerdict`): Met iff every required story is met.
 // - A Met review is sticky (`met_at` is written once) and finishes the course in the same
 //   transaction (`syncCourseCompletionForCourse`), which unlocks the next course.
-// - Companion programs have no projects. Locked courses cannot start one.
+// - An ordinary program's courses each have a project. A companion program has exactly one, its
+//   final project, on the last section's course; it gates nothing. Locked courses cannot start one.
 // - Views never carry submitted file contents: the bundle stays on the row, and the manifest view
 //   is paths, sizes and counts. Evidence links are built from the stored commit sha.
-// - Project reviews do not write `concept_mastery`.
+// - A ready review writes concept mastery evidence (services/project-evidence.ts) in the same
+//   transaction, through the practice path: scores only, never FSRS fields, `attempts` or module
+//   state.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { ProjectBrief, ProjectReview } from "contracts";
 import { isSafeWireframeSvg } from "contracts/project";
@@ -28,6 +31,12 @@ import {
   isValidRef,
   parseGithubRepoUrl,
 } from "@/lib/project-verdict";
+import { pickConceptOffers } from "@/lib/project-evidence";
+import {
+  companionFinalProjectState,
+  type CompanionSection,
+  type ProjectKind,
+} from "@/lib/project-view";
 import type {
   BriefView,
   ImprovementView,
@@ -68,6 +77,7 @@ import {
 import type { ProjectDepth } from "@/server/projects/prompts";
 import { fetchRepoBundle, type RepoBundle, type RepoRequest } from "@/server/projects/repo";
 import type { BundleFile, RepoManifest } from "@/server/projects/types";
+import { applyReviewEvidence } from "@/server/services/project-evidence";
 import { handleJobFailure, type JobAttemptInfo } from "@/server/services/generation";
 import { loadProjectFacts } from "@/server/services/project-gate";
 import {
@@ -107,7 +117,7 @@ export class ProjectFieldError extends ServiceError {
 
 export const NOTE_MAX_LENGTH = 500;
 const LIVE_URL_MAX_LENGTH = 500;
-const COMPANION_REASON = "Project challenges are not available for companion programs.";
+const COMPANION_NOT_FINAL = "Companion programs have one final project, after the last section.";
 const IN_FLIGHT_STATUSES = ["queued", "fetching", "reviewing"] as const;
 
 const idSchema = z.uuid();
@@ -135,6 +145,10 @@ type CourseContext = {
   programId: string;
   programTitle: string;
   companion: boolean;
+  /** A companion program's last section, the only one that can hold the final project. */
+  isLastSection: boolean;
+  /** The program's sections in order (for the final project's lock). */
+  sections: CompanionSection[];
 };
 
 /** Course and program facts from the program read (so the gate state matches the program page). */
@@ -153,12 +167,22 @@ async function loadCourseContext(db: Db, courseId: string): Promise<CourseContex
     programId: program.id,
     programTitle: program.title,
     companion: program.companion !== undefined,
+    isLastSection: program.courses[program.courses.length - 1]?.id === courseId,
+    sections: program.courses.map((c) => ({
+      title: c.title,
+      topicId: c.topicId,
+      completedAt: c.completedAt,
+    })),
   };
 }
 
 /** Why a project cannot start for this course right now, or null. */
 function unavailableReason(ctx: CourseContext): string | null {
-  if (ctx.companion) return COMPANION_REASON;
+  if (ctx.companion) {
+    if (!ctx.isLastSection) return COMPANION_NOT_FINAL;
+    const lock = companionFinalProjectState(ctx.sections);
+    return lock.state === "locked" ? lock.reason : null;
+  }
   if (ctx.course.state === "locked") {
     return ctx.course.reasons[0] ?? "Finish the previous course first.";
   }
@@ -167,11 +191,15 @@ function unavailableReason(ctx: CourseContext): string | null {
 
 function requireAvailable(ctx: CourseContext): void {
   const reason = unavailableReason(ctx);
-  if (reason) throw new ServiceError(reason, ctx.companion ? "invalid" : "conflict");
+  if (reason) {
+    const wrongSection = ctx.companion && !ctx.isLastSection;
+    throw new ServiceError(reason, wrongSection ? "invalid" : "conflict");
+  }
 }
 
-const projectKindOf = (course: CourseView): "course" | "capstone" =>
-  course.kind === "capstone" ? "capstone" : "course";
+/** A companion's one project is always its capstone; otherwise the course's own kind. */
+const projectKindOf = (ctx: CourseContext): ProjectKind =>
+  ctx.companion || ctx.course.kind === "capstone" ? "capstone" : "course";
 
 // ─── Views ───────────────────────────────────────────────────────────────────
 
@@ -180,11 +208,41 @@ function wireframeDataUri(svg: string): string | null {
   return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 }
 
-function toBriefView(brief: ProjectBrief): BriefView {
+/** Concept names by key (`c1`...), for the chips on each story. Keys that no longer resolve are dropped. */
+async function conceptNamesByKey(
+  db: Db,
+  conceptKeys: Record<string, string> | null,
+): Promise<Map<string, string>> {
+  if (!conceptKeys) return new Map();
+  const ids = Object.values(conceptKeys);
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: concepts.id, name: concepts.name })
+    .from(concepts)
+    .where(inArray(concepts.id, ids));
+  const nameOf = new Map(rows.map((r) => [r.id, r.name]));
+  const out = new Map<string, string>();
+  for (const [key, id] of Object.entries(conceptKeys)) {
+    const name = nameOf.get(id);
+    if (name) out.set(key, name);
+  }
+  return out;
+}
+
+function toBriefView(brief: ProjectBrief, names: Map<string, string>): BriefView {
   const stories: StoryView[] = [
     ...brief.user_stories.filter((s) => s.required),
     ...brief.user_stories.filter((s) => !s.required),
-  ].map((s) => ({ id: s.id, text: s.text, required: s.required, checks: s.checks }));
+  ].map((s) => ({
+    id: s.id,
+    text: s.text,
+    required: s.required,
+    checks: s.checks,
+    concepts: (s.concepts ?? []).flatMap((key) => {
+      const name = names.get(key);
+      return name ? [{ name }] : [];
+    }),
+  }));
   const assets = brief.assets;
   return {
     title: brief.title,
@@ -295,6 +353,11 @@ function toSubmissionView(row: Omit<SubmissionRow, "bundle">): SubmissionView {
     manifest: row.manifest ? toManifestView(row.manifest) : null,
     error: row.error,
     viewed: row.status !== "ready" || row.viewedAt !== null,
+    evidence: {
+      applied: row.evidenceAppliedAt !== null && row.evidenceSkipped === null,
+      concepts: row.evidenceConcepts ?? 0,
+      skipped: row.evidenceSkipped === "same_commit" ? "same_commit" : null,
+    },
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -320,6 +383,9 @@ const submissionColumns = {
   attempts: projectSubmissions.attempts,
   promptVersion: projectSubmissions.promptVersion,
   model: projectSubmissions.model,
+  evidenceAppliedAt: projectSubmissions.evidenceAppliedAt,
+  evidenceConcepts: projectSubmissions.evidenceConcepts,
+  evidenceSkipped: projectSubmissions.evidenceSkipped,
   viewedAt: projectSubmissions.viewedAt,
   createdAt: projectSubmissions.createdAt,
   updatedAt: projectSubmissions.updatedAt,
@@ -364,10 +430,12 @@ export async function getProjectForCourse(
     courseId,
     courseTitle: ctx.course.title,
     coursePosition: ctx.course.position,
-    kind: projectKindOf(ctx.course),
+    kind: projectKindOf(ctx),
     briefStatus: project?.status ?? null,
     briefError: project?.status === "failed" ? project.error : null,
-    brief: brief ? toBriefView(brief) : null,
+    brief: brief
+      ? toBriefView(brief, await conceptNamesByKey(db, project?.conceptKeys ?? null))
+      : null,
     state,
     metAt: project?.metAt ?? null,
     requiredMet,
@@ -378,14 +446,14 @@ export async function getProjectForCourse(
     canRegenerate: unavailable === null && project?.status === "ready" && submissions.length === 0,
     canSubmit: unavailable === null && project?.status === "ready" && !inFlight,
     unavailableReason: unavailable,
+    companionFinal: ctx.companion && ctx.isLastSection,
   };
 }
 
-/** One summary per course in course order; empty for a companion program. */
+/** One summary per course in course order; a companion program has only its final project. */
 export async function listProjectsForProgram(programId: string): Promise<ProjectSummary[]> {
   requireId(programId, "program");
   const program = await getProgram(programId);
-  if (program.companion !== undefined) return [];
   return program.courses.flatMap((c) => (c.project ? [c.project] : []));
 }
 
@@ -411,15 +479,17 @@ export async function getProjectSummaryForTopic(
  */
 export async function getProjectsForToday(deps: ProjectDeps = {}): Promise<TodayProject[]> {
   const db = deps.db ?? defaultDb;
-  const rows = await db
-    .select({ id: programs.id })
-    .from(programs)
-    .where(sql`${programs.companionUrl} is null`);
+  const rows = await db.select({ id: programs.id }).from(programs);
   const out: TodayProject[] = [];
   for (const { id } of rows) {
     // A program deleted mid-call is skipped, like a topic in getTodayPlanInput.
     const program = await getProgram(id).catch(() => null);
     if (!program) continue;
+    if (program.companion !== undefined) {
+      const final = await companionFinalForToday(db, program);
+      if (final) out.push(final);
+      continue;
+    }
     const candidates = program.courses.filter(
       (c) => c.state !== "completed" && c.state !== "locked" && c.project,
     );
@@ -454,10 +524,43 @@ export async function getProjectsForToday(deps: ProjectDeps = {}): Promise<Today
         modulesMastered,
         lastActiveAt: fact?.latest?.updatedAt ?? fact?.project?.updatedAt ?? program.createdAt,
         href: summary.href,
+        companionFinal: false,
       });
     }
   }
   return out.sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime());
+}
+
+/**
+ * A companion program's final project as a Today item: only once the last section has started and
+ * the project is not Met. `modulesMastered` is always false, so it can never rank as blocking.
+ */
+async function companionFinalForToday(
+  db: Db,
+  program: Awaited<ReturnType<typeof getProgram>>,
+): Promise<TodayProject | null> {
+  const course = program.courses[program.courses.length - 1];
+  const summary = course?.project;
+  if (!course || !summary || summary.state === "met" || summary.lockedReason !== null) return null;
+  const facts = await loadProjectFacts(db, [course.id]);
+  const fact = facts.get(course.id);
+  return {
+    courseId: course.id,
+    programId: program.id,
+    programTitle: program.title,
+    courseTitle: course.title,
+    kind: "capstone",
+    state: summary.state,
+    title: summary.title,
+    requiredMet: summary.requiredMet,
+    requiredTotal: summary.requiredTotal,
+    unviewedReview: summary.unviewedReview,
+    hasTopic: course.topicId !== null,
+    modulesMastered: false,
+    lastActiveAt: fact?.latest?.updatedAt ?? fact?.project?.updatedAt ?? program.createdAt,
+    href: summary.href,
+    companionFinal: true,
+  };
 }
 
 export type BuildingProject = {
@@ -482,6 +585,7 @@ export async function listBuildingProjects(deps: ProjectDeps = {}): Promise<Buil
       kind: courseProjects.kind,
       courseTitle: programCourses.title,
       programTitle: programs.title,
+      companion: sql<boolean>`${programs.companionUrl} is not null`,
       title: sql<string | null>`${courseProjects.brief}->>'title'`,
       updatedAt: courseProjects.updatedAt,
       inFlight: sql<boolean>`exists (
@@ -502,12 +606,16 @@ export async function listBuildingProjects(deps: ProjectDeps = {}): Promise<Buil
     )
     .orderBy(desc(courseProjects.updatedAt));
   return rows.map((r) => {
-    const label = r.kind === "capstone" ? "Capstone project" : "Course project";
+    const label = r.companion
+      ? "Final project"
+      : r.kind === "capstone"
+        ? "Capstone project"
+        : "Course project";
     const generating = r.status === "generating";
     return {
       courseId: r.courseId,
       programId: r.programId,
-      title: r.title ?? `${label}: ${r.courseTitle}`,
+      title: r.title ?? `${label}: ${r.companion ? r.programTitle : r.courseTitle}`,
       href: `/programs/${r.programId}/courses/${r.courseId}/project`,
       phase: "generating" as const,
       detail: generating ? `${label}: writing the brief` : `${label}: reviewing your repo`,
@@ -609,7 +717,7 @@ async function startBrief(
         .values({
           courseId,
           programId: ctx.programId,
-          kind: projectKindOf(ctx.course),
+          kind: projectKindOf(ctx),
           status: "generating",
         })
         .returning({ id: courseProjects.id });
@@ -624,7 +732,7 @@ async function startBrief(
     projectId = project.id;
     await db
       .update(courseProjects)
-      .set({ status: "generating", error: null, brief: null, difficulty: null })
+      .set({ status: "generating", error: null, brief: null, difficulty: null, conceptKeys: null })
       .where(eq(courseProjects.id, projectId));
   }
   await enqueueBrief(db, projectId);
@@ -654,9 +762,22 @@ export async function regenerateProjectBrief(
 
 // ─── Brief job ───────────────────────────────────────────────────────────────
 
-async function briefPromptInput(db: Db, project: ProjectRow): Promise<BriefCallInput> {
+/** Concepts of a topic in the order a brief is offered them: easier first, then by name. */
+async function orderedConcepts(db: Db, topicId: string) {
+  return db
+    .select({ id: concepts.id, name: concepts.name })
+    .from(concepts)
+    .where(eq(concepts.topicId, topicId))
+    .orderBy(concepts.difficulty, concepts.name);
+}
+
+async function briefPromptInput(
+  db: Db,
+  project: ProjectRow,
+): Promise<{ input: BriefCallInput; conceptKeys: Record<string, string> | null }> {
   const [row] = await db
     .select({
+      companionUrl: programs.companionUrl,
       programTitle: programs.title,
       programGoal: programs.goal,
       goalChecks: programs.goalChecks,
@@ -685,11 +806,7 @@ async function briefPromptInput(db: Db, project: ProjectRow): Promise<BriefCallI
 
   let topic: BriefCallInput["topic"] = null;
   if (course.topicId) {
-    const conceptRows = await db
-      .select({ name: concepts.name })
-      .from(concepts)
-      .where(eq(concepts.topicId, course.topicId))
-      .orderBy(concepts.difficulty, concepts.name);
+    const conceptRows = await orderedConcepts(db, course.topicId);
     const moduleRows = await db
       .select({ title: pathModules.title })
       .from(pathModules)
@@ -706,8 +823,28 @@ async function briefPromptInput(db: Db, project: ProjectRow): Promise<BriefCallI
     }
   }
 
+  // Concepts the stories may be tagged with: the course's topic, or for a capstone (ordinary or a
+  // companion's final project) a round robin across every course's topic. None for a topicless course.
+  const isCapstone = project.kind === "capstone";
+  const offerLists = isCapstone
+    ? await Promise.all(
+        courses.map(async (c) => ({
+          courseNumber: c.position,
+          concepts: c.topicId ? await orderedConcepts(db, c.topicId) : [],
+        })),
+      )
+    : [
+        {
+          courseNumber: null,
+          concepts: course.topicId ? await orderedConcepts(db, course.topicId) : [],
+        },
+      ];
+  const offers = pickConceptOffers(offerLists);
+  const conceptKeys =
+    offers.length > 0 ? Object.fromEntries(offers.map((o) => [o.key, o.id])) : null;
+
   const depth = row.depth as ProjectDepth;
-  return {
+  const input: BriefCallInput = {
     programTitle: row.programTitle,
     programGoal: row.programGoal ?? "",
     goalChecks: row.goalChecks ?? [],
@@ -725,15 +862,17 @@ async function briefPromptInput(db: Db, project: ProjectRow): Promise<BriefCallI
       whyHere: course.whyHere,
     },
     topic,
-    courses:
-      project.kind === "capstone"
-        ? courses.map((c) => ({
-            position: c.position,
-            title: c.title,
-            objectives: c.objectives ?? [],
-          }))
-        : [],
+    conceptOffers: offers.map((o) => ({ key: o.key, name: o.name, courseNumber: o.courseNumber })),
+    courses: isCapstone
+      ? courses.map((c) => ({
+          position: c.position,
+          title: c.title,
+          objectives: c.objectives ?? [],
+        }))
+      : [],
+    companion: row.companionUrl !== null,
   };
+  return { input, conceptKeys };
 }
 
 /**
@@ -758,13 +897,15 @@ export async function runProjectBrief(
       .where(eq(courseProjects.id, projectId))
       .then(() => undefined);
   try {
-    const input = await briefPromptInput(db, project);
+    const { input, conceptKeys } = await briefPromptInput(db, project);
     const result = await callProjectBrief(input, callDeps(deps, model, log.record));
+    if (result.notes.length > 0) log.calls.push({ stage: "project-brief", notes: result.notes });
     await db
       .update(courseProjects)
       .set({
         status: "ready",
         brief: result.brief,
+        conceptKeys,
         difficulty: result.brief.difficulty,
         error: null,
         attempts: log.calls,
@@ -1059,6 +1200,11 @@ export async function runProjectReview(
 
     const verdict = decideVerdict(brief.user_stories, result.review.stories);
     const now = clock();
+    const [owner] = await db
+      .select({ companionUrl: programs.companionUrl })
+      .from(programs)
+      .where(eq(programs.id, project.programId));
+    const isCompanionProgram = owner?.companionUrl != null;
     await db.transaction(async (tx: Tx) => {
       const stored = await tx
         .update(projectSubmissions)
@@ -1078,12 +1224,16 @@ export async function runProjectReview(
           and(eq(projectSubmissions.id, submissionId), eq(projectSubmissions.status, "reviewing")),
         )
         .returning({ id: projectSubmissions.id });
-      if (stored.length === 0 || verdict.verdict !== "met") return;
+      if (stored.length === 0) return;
+      // Evidence for every ready review, Met or not (same transaction, applied once).
+      await applyReviewEvidence(tx, submissionId, now);
+      if (verdict.verdict !== "met") return;
       await tx
         .update(courseProjects)
         .set({ metAt: now })
         .where(and(eq(courseProjects.id, project.id), sql`${courseProjects.metAt} is null`));
-      await syncCourseCompletionForCourse(tx, project.courseId, now);
+      // A companion's final project gates nothing, so it never completes a section.
+      if (!isCompanionProgram) await syncCourseCompletionForCourse(tx, project.courseId, now);
     });
   } catch (error) {
     await db

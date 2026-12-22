@@ -615,6 +615,12 @@ export interface ProjectStory {
    * @maxItems 3
    */
   checks: string[];
+  /**
+   * Keys (c1, c2...) of the offered concepts this story exercises. Omit when no concepts were offered.
+   *
+   * @maxItems 3
+   */
+  concepts?: string[];
 }
 
 export interface ProjectAssets {

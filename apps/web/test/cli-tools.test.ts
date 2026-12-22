@@ -86,7 +86,9 @@ describe("buildCliArgs tools", () => {
         kind: "course",
         course: { title: "C", goal: null, objectives: [], hours: null, whyHere: null },
         topic: null,
+        conceptOffers: [],
         courses: [],
+        companion: false,
       },
       deps,
     );

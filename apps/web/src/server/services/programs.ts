@@ -12,7 +12,7 @@
 //   ever touches the planned tail and "a started course is never locked" holds by construction.
 // - A topic belongs to at most one course; nothing here adopts an existing topic.
 // - No model calls and no fetching: starting a course goes through `addLibrarySourcesToTopic`.
-import type { ProjectSummary } from "@/lib/project-view";
+import { companionFinalProjectState, type ProjectSummary } from "@/lib/project-view";
 import { courseProjectGate, loadProjectFacts, projectSummaryFor } from "./project-gate";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -98,7 +98,10 @@ export type CourseView = {
   plannedSourceIds?: string[];
   /** "capstone" for the closing course of a drafted program, else "core". */
   kind?: "core" | "capstone";
-  /** The course project (absent for companion programs and until task 3 fills it). */
+  /**
+   * The course project of an ordinary program's course, or a companion program's final project
+   * (on its last section only). Absent for the other sections of a companion.
+   */
   project?: ProjectSummary;
 };
 
@@ -284,13 +287,20 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
       .where(inArray(learningTopics.id, topicIds));
     for (const r of rows) topicInfo.set(r.id, r);
   }
-  // Projects gate every course of an ordinary program (never a companion's).
-  const ordinaryProgramIds = new Set(
-    programRows.filter((p) => p.companionUrl === null).map((p) => p.id),
+  // Projects gate every course of an ordinary program (never a companion's). A companion program
+  // has one final project, on its last section's course, that gates nothing.
+  const lastCourseOf = new Map<string, string>();
+  for (const c of courseRows) lastCourseOf.set(c.programId, c.id);
+  const companionProgramIds = new Set(
+    programRows.filter((p) => p.companionUrl !== null).map((p) => p.id),
   );
   const projectFacts = await loadProjectFacts(
     db,
-    courseRows.filter((c) => ordinaryProgramIds.has(c.programId)).map((c) => c.id),
+    courseRows
+      .filter(
+        (c) => !companionProgramIds.has(c.programId) || lastCourseOf.get(c.programId) === c.id,
+      )
+      .map((c) => c.id),
   );
   // One read for every topic's latest-path progress, shared with the Topics page.
   const progressByTopic = topicIds.length > 0 ? await listTopicProgress() : new Map();
@@ -380,12 +390,17 @@ async function loadDetails(db: Db, where?: SQL): Promise<ProgramDetail[]> {
         whyHere: row.whyHere,
         plannedSourceIds: row.plannedSourceIds,
         kind: courseKind,
-        ...(isCompanion
+        ...(isCompanion && lastCourseOf.get(program.id) !== row.id
           ? {}
           : {
               project: projectSummaryFor(
-                { id: row.id, programId: row.programId, kind: courseKind },
+                {
+                  id: row.id,
+                  programId: row.programId,
+                  kind: isCompanion ? "capstone" : courseKind,
+                },
                 projectFacts.get(row.id),
+                isCompanion ? companionFinal(rows) : undefined,
               ),
             }),
       });
@@ -449,6 +464,12 @@ function nextUnwatched(courses: CourseView[]): CompanionSummary["nextLesson"] {
 }
 
 type GateInput = Parameters<typeof decideCourseState>[0];
+
+/** The final project's lock (from the last section), for a companion program's last course. */
+function companionFinal(sections: CourseRow[]): { lockedReason: string | null } {
+  const state = companionFinalProjectState(sections);
+  return { lockedReason: state.state === "locked" ? state.reason : null };
+}
 
 /** Lessons of every course of the given companion programs, in order, as views. */
 async function loadLessons(

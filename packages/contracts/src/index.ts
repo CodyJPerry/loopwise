@@ -58,6 +58,8 @@ export {
   PROJECT_LIMITS,
   allowedDifficulties,
   checkProjectBrief,
+  projectBriefNotes,
+  MAX_STORY_CONCEPTS,
   checkProjectReview,
   isSafeWireframeSvg,
   maxProjectHours,

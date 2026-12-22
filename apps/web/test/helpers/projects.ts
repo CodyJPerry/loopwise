@@ -101,6 +101,17 @@ export const projectReview = (
   next_steps: ["Add a test for the 404 path"],
 });
 
+/**
+ * The course brief with concept tags: s1 exercises c1, s2 exercises c1 and c2, s3 exercises c2 and
+ * the Bonus story s4 exercises c3.
+ */
+export const taggedBrief = (): ProjectBrief => {
+  const brief = projectBrief();
+  const tags: Record<string, string[]> = { s1: ["c1"], s2: ["c1", "c2"], s3: ["c2"], s4: ["c3"] };
+  brief.user_stories = brief.user_stories.map((s) => ({ ...s, concepts: tags[s.id] ?? [] }));
+  return brief;
+};
+
 /** Inserts a ready project (with a brief) for a course. */
 export async function insertProject(
   db: Db,
@@ -109,6 +120,8 @@ export async function insertProject(
     kind?: "course" | "capstone";
     brief?: ProjectBrief;
     status?: "generating" | "ready" | "failed";
+    /** Concept keys the brief was written with (`{ c1: conceptId }`). */
+    conceptKeys?: Record<string, string> | null;
   } = {},
 ) {
   const [course] = await db
@@ -125,6 +138,7 @@ export async function insertProject(
       kind: opts.kind ?? "course",
       status,
       brief: status === "ready" ? brief : null,
+      conceptKeys: status === "ready" ? (opts.conceptKeys ?? null) : null,
       difficulty: status === "ready" ? brief.difficulty : null,
       error: status === "failed" ? "Brief failed" : null,
     })

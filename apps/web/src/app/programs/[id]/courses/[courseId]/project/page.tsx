@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Clock, RotateCcw, Sparkles } from "lucide-react";
+import { Clock, Lock, RotateCcw, Sparkles } from "lucide-react";
 import { Breadcrumbs, LEARN_CRUMB } from "@/components/breadcrumbs";
 import { LessonBody } from "@/components/lesson/lesson-body";
 import { renderLessonMarkdown } from "@/components/lesson/render";
@@ -8,7 +8,7 @@ import { Placeholder, Section } from "@/components/page-section";
 import { DraftAutoRefresh } from "@/components/programs/draft-progress";
 import { DifficultyBadge } from "@/components/projects/difficulty-badge";
 import { ProjectAssets, Wireframe } from "@/components/projects/project-assets";
-import { kindLabel } from "@/components/projects/project-labels";
+import { projectPageLabels } from "@/components/projects/project-labels";
 import { ProjectPress } from "@/components/projects/project-press";
 import { ProjectReview } from "@/components/projects/project-review";
 import { ProjectStories } from "@/components/projects/project-stories";
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { id, courseId } = await params;
   try {
     const view = await loadProject(id, courseId);
-    return { title: view.brief?.title ?? `${kindLabel(view.kind)}: ${view.courseTitle}` };
+    return { title: view.brief?.title ?? projectPageLabels(view).eyebrow };
   } catch {
     return { title: "Project" };
   }
@@ -90,7 +90,7 @@ export default async function ProjectPage({
   }
 
   const baseHref = projectHref(view.programId, view.courseId);
-  const label = `${kindLabel(view.kind)}, course ${view.coursePosition}`;
+  const labels = projectPageLabels(view);
   const latest = view.submissions[0];
 
   return (
@@ -103,7 +103,7 @@ export default async function ProjectPage({
             items={[
               LEARN_CRUMB,
               { label: view.programTitle, href: `/programs/${view.programId}` },
-              { label: `Course ${view.coursePosition} project` },
+              { label: labels.crumb },
             ]}
           />
           <p
@@ -113,10 +113,11 @@ export default async function ProjectPage({
                 : "font-mono text-xs tracking-wide text-teal-ink"
             }
           >
-            {label}: {view.courseTitle}
+            {labels.eyebrow}
           </p>
           <h1 className="text-[2.25rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance sm:text-[3rem]">
-            {brief?.title ?? `Build something with ${view.courseTitle}`}
+            {brief?.title ??
+              `Build something with ${view.companionFinal ? view.programTitle : view.courseTitle}`}
           </h1>
           {brief ? (
             <>
@@ -146,7 +147,9 @@ export default async function ProjectPage({
         ) : null}
       </header>
 
-      {view.unavailableReason && !brief ? (
+      {view.companionFinal && view.unavailableReason && !brief ? (
+        <FinalProjectLocked reason={view.unavailableReason} />
+      ) : view.unavailableReason && !brief ? (
         <Placeholder>{view.unavailableReason}</Placeholder>
       ) : !brief ? (
         <BriefMissing view={view} />
@@ -284,10 +287,7 @@ function BriefMissing({ view }: { view: ProjectView }) {
       <h2 className="text-xl font-extrabold tracking-[-0.02em]">Get the project brief</h2>
       <p className="text-[0.9375rem] text-muted-foreground">
         Claude writes a challenge for this course: a short brief, the user stories your solution
-        must meet, sample data, a starter README and tests you run yourself.{" "}
-        {view.kind === "capstone"
-          ? "Meeting every required story completes the capstone course."
-          : "Meeting every required story finishes the course and opens the next one."}
+        must meet, sample data, a starter README and tests you run yourself. {completionNote(view)}
       </p>
       {view.canRequest ? (
         <ProjectPress
@@ -302,6 +302,44 @@ function BriefMissing({ view }: { view: ProjectView }) {
           {view.unavailableReason ?? "A brief cannot be requested right now."}
         </p>
       )}
+    </section>
+  );
+}
+
+/** What meeting the stories does. A companion final project gates nothing, so it says so. */
+function completionNote(view: ProjectView): string {
+  if (view.companionFinal) {
+    return "It puts the whole course to work. Your sections finish on their lessons, so this project never locks or completes one.";
+  }
+  return view.kind === "capstone"
+    ? "Meeting every required story completes the capstone course."
+    : "Meeting every required story finishes the course and opens the next one.";
+}
+
+function submitNote(view: ProjectView): string {
+  if (view.companionFinal) return "The review shows which stories you met.";
+  return view.kind === "capstone"
+    ? "Every required story must be met to complete the capstone."
+    : "Every required story must be met to open the next course.";
+}
+
+function FinalProjectLocked({ reason }: { reason: string }) {
+  return (
+    <section
+      aria-labelledby="final-locked-heading"
+      className="max-w-[44rem] space-y-2 rounded-2xl border border-dashed border-border bg-muted/40 p-5 sm:p-7"
+    >
+      <h2
+        id="final-locked-heading"
+        className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em]"
+      >
+        <Lock aria-hidden className="size-5 text-ink-muted" />
+        Locked for now
+      </h2>
+      <p className="text-[0.9375rem] font-semibold">{reason}</p>
+      <p className="text-sm text-muted-foreground">
+        The final project opens once you start the last section. You can get its brief then.
+      </p>
     </section>
   );
 }
@@ -321,11 +359,7 @@ function SubmitPanel({ view, latest }: { view: ProjectView; latest: SubmissionVi
           ? "Met. You can still improve it and ask for another review."
           : latest
             ? "Push your changes, then submit again for a fresh review."
-            : `When your solution meets the stories, hand in its repo. ${
-                view.kind === "capstone"
-                  ? "Every required story must be met to complete the capstone."
-                  : "Every required story must be met to open the next course."
-              }`}
+            : `When your solution meets the stories, hand in its repo. ${submitNote(view)}`}
       </p>
       {view.canSubmit ? (
         <SubmitForm

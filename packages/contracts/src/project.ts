@@ -118,7 +118,15 @@ export type BriefCheckContext = {
   depth: ProjectDepth;
   /** The course's planned hours; null when unknown (the hours rule is skipped). */
   courseHours: number | null;
+  /**
+   * The concept keys (`c1`...) the prompt offered. Omit or pass an empty list when none were
+   * offered: any tag is then an error, because there is nothing it could refer to.
+   */
+  conceptKeys?: string[];
 };
+
+/** Most concepts one story may name (the schema enforces the same limit). */
+export const MAX_STORY_CONCEPTS = 3;
 
 /** Rules for a project brief beyond its JSON Schema. */
 export function checkProjectBrief(brief: ProjectBrief, ctx: BriefCheckContext): string[] {
@@ -179,7 +187,46 @@ export function checkProjectBrief(brief: ProjectBrief, ctx: BriefCheckContext): 
     );
   }
 
+  errors.push(...conceptTagErrors(brief, ctx.conceptKeys ?? []));
+
   return [...errors, ...dashErrors(brief)];
+}
+
+/** Hard errors for the concept tags on stories (the retry feeds these back to the model). */
+function conceptTagErrors(brief: ProjectBrief, offered: string[]): string[] {
+  const errors: string[] = [];
+  const known = new Set(offered);
+  for (const story of brief.user_stories) {
+    const tags = story.concepts ?? [];
+    if (tags.length > MAX_STORY_CONCEPTS) {
+      errors.push(`story ${story.id} names ${tags.length} concepts; at most ${MAX_STORY_CONCEPTS}`);
+    }
+    for (const tag of tags) {
+      if (known.size === 0) {
+        errors.push(
+          `story ${story.id} names concept ${tag}, but no concepts were offered; leave concepts out`,
+        );
+      } else if (!known.has(tag)) {
+        errors.push(
+          `story ${story.id} names concept ${tag}, which is not one of: ${offered.join(", ")}`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * Soft findings that never fail a brief: when concepts were offered, a required story with no tag
+ * cannot feed mastery evidence. The caller records these in the project's `attempts`.
+ */
+export function projectBriefNotes(brief: ProjectBrief, conceptKeys: string[]): string[] {
+  if (conceptKeys.length === 0) return [];
+  return brief.user_stories
+    .filter((story) => story.required && (story.concepts ?? []).length === 0)
+    .map(
+      (story) => `required story ${story.id} has no concept tag, so it adds no mastery evidence`,
+    );
 }
 
 export type ReviewCheckContext = {

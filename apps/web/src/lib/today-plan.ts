@@ -149,6 +149,8 @@ export type TodayStep = {
    * lesson to mark watched from Today.
    */
   watch?: { lessonId: string; lessonTitle: string };
+  /** Overrides the step kind's label ("Final project" for a companion's final project). */
+  kindLabel?: string;
 };
 
 export type TodayPlan = {
@@ -389,22 +391,30 @@ const mostRecent = (projects: TodayProject[]): TodayProject | null =>
   projects.toSorted((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime())[0] ?? null;
 
 /**
- * Every module is mastered and only the project keeps the course from completing. A course with
+ * Every module is mastered and only the project keeps the course from completing. A companion's
+ * final project never blocks (the companion gate ignores it). A course with
  * no topic counts as mastered, so it blocks only once the owner started its project (a brief was
  * asked for); a plain unstarted course is the start-course step's job.
  */
 const isBlocking = (p: TodayProject): boolean =>
+  !p.companionFinal &&
   p.modulesMastered &&
   p.state !== "met" &&
   !PROJECT_WAITING.has(p.state) &&
   (p.hasTopic || p.state !== "no-brief");
 
-/** Has a brief to work on (or a failed press to retry), and is not Met yet. */
+/**
+ * Has a brief to work on (or a failed press to retry), and is not Met yet. A companion's final
+ * project also counts before its brief: it never blocks, so this is the only way Today offers it.
+ */
 const isWorkable = (p: TodayProject): boolean =>
+  (p.companionFinal && p.state === "no-brief") ||
   p.state === "brief-ready" ||
   p.state === "not-yet" ||
   p.state === "brief-failed" ||
   p.state === "review-failed";
+
+export const FINAL_PROJECT_LABEL = "Final project";
 
 export type ProjectPick = { project: TodayProject; slot: "early" | "late"; review: boolean };
 
@@ -426,11 +436,17 @@ export function pickProject(projects: TodayProject[]): ProjectPick | null {
 }
 
 function projectStep({ project: p, slot, review }: ProjectPick): TodayStep {
-  const name = p.title ?? p.courseTitle;
-  const where = `${p.programTitle} · ${p.courseTitle}`;
+  const final = p.companionFinal;
+  const name = p.title ?? (final ? p.programTitle : p.courseTitle);
+  // A companion's final project belongs to the whole program, not its last section.
+  const where = final ? p.programTitle : `${p.programTitle} · ${p.courseTitle}`;
   const capstone = p.kind === "capstone";
   const stories = `${p.requiredMet} of ${plural(p.requiredTotal, "required story", "required stories")} met`;
-  const base = { kind: "project" as const, href: p.href };
+  const base = {
+    kind: "project" as const,
+    href: p.href,
+    ...(final ? { kindLabel: FINAL_PROJECT_LABEL } : {}),
+  };
   if (review) {
     return {
       ...base,
@@ -443,9 +459,14 @@ function projectStep({ project: p, slot, review }: ProjectPick): TodayStep {
       actionLabel: "Open review",
     };
   }
-  const title = capstone ? `Work on your capstone: ${name}` : `Build your course project: ${name}`;
+  const title = final
+    ? `Work on your final project: ${name}`
+    : capstone
+      ? `Work on your capstone: ${name}`
+      : `Build your course project: ${name}`;
+  // A companion final project never takes the early slot (it gates nothing).
   const why =
-    slot === "early"
+    slot === "early" && !final
       ? capstone
         ? "Every module is mastered; the capstone is what completes the program."
         : "Every module is mastered; the project is what opens the next course."
@@ -605,9 +626,10 @@ function sublineWithoutWatch(
   if (project.review) {
     return base === null ? "Your project review is ready." : `${base} Then open your project review.`;
   }
+  const what = project.project.companionFinal ? "your final project" : "your project";
   return base === null
-    ? "Your project is ready to work on."
-    : `${base} Then work on your project.`;
+    ? `${what.charAt(0).toUpperCase()}${what.slice(1)} is ready to work on.`
+    : `${base} Then work on ${what}.`;
 }
 
 /** Program drafts and plan checks come after starting a course. */

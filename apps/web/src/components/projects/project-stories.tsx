@@ -32,6 +32,19 @@ function StoryItem({ story, result }: { story: StoryView; result?: StoryResultVi
             </span>
           ) : null}
         </div>
+        {story.concepts.length > 0 ? (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-ink-muted">Exercises</span>
+            {story.concepts.map((concept, index) => (
+              <span
+                key={`${concept.name}-${index}`}
+                className="rounded-full bg-teal-soft px-2 py-0.5 text-xs font-semibold text-teal-ink"
+              >
+                {concept.name}
+              </span>
+            ))}
+          </p>
+        ) : null}
         {story.checks.length > 0 ? (
           <ul className="mt-1 space-y-0.5 text-sm text-muted-foreground">
             {story.checks.map((check) => (

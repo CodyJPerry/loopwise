@@ -39,7 +39,7 @@ export const PROMPT_VERSIONS = {
   "program-replan": 1,
   // Project challenges: their own system prompt (brief and review share it byte for byte).
   "project-system": 1,
-  "project-brief": 1,
+  "project-brief": 2,
   "project-review": 1,
 } as const;
 

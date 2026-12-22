@@ -3,6 +3,8 @@ services:
     image: postgres:17
     container_name: loopwise-postgres
     restart: unless-stopped
+    # Logs every write statement, so a stray writer (a test hitting this database) can be traced.
+    command: ["postgres", "-c", "log_statement=mod"]
     environment:
       POSTGRES_USER: loopwise
       POSTGRES_PASSWORD: loopwise

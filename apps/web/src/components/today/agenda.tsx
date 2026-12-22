@@ -21,6 +21,10 @@ export const STEP_KIND_LABEL: Record<TodayStepKind, string> = {
   "add-topic": "Learn",
 };
 
+/** The step's own label if it has one ("Final project"), else its kind's. */
+export const stepKindLabel = (step: Pick<TodayStep, "kind" | "kindLabel">): string =>
+  step.kindLabel ?? STEP_KIND_LABEL[step.kind];
+
 /**
  * "About 6 min" for a step that takes time; null for one that is only waiting, and for a review,
  * whose detail line already opens with its own estimate.
@@ -58,7 +62,7 @@ export function NextUp({ step, title, actionSlot }: NextUpProps) {
       />
       <div className="relative flex flex-col gap-3">
         <p className="text-[0.8125rem] font-semibold tracking-[0.04em] text-primary uppercase">
-          Next up <span aria-hidden>·</span> {STEP_KIND_LABEL[step.kind]}
+          Next up <span aria-hidden>·</span> {stepKindLabel(step)}
         </p>
         <h2
           id="next-up-heading"

@@ -51,6 +51,23 @@ export const STORY_TONE: Record<StoryStatus, string> = {
 export const kindLabel = (kind: ProjectKind) =>
   kind === "capstone" ? "Capstone project" : "Course project";
 
+/** Header labels for a project page: the breadcrumb leaf and the eyebrow. */
+export function projectPageLabels(view: {
+  kind: ProjectKind;
+  companionFinal: boolean;
+  coursePosition: number;
+  courseTitle: string;
+  programTitle: string;
+}): { crumb: string; eyebrow: string } {
+  if (view.companionFinal) {
+    return { crumb: "Final project", eyebrow: `Final project: ${view.programTitle}` };
+  }
+  return {
+    crumb: `Course ${view.coursePosition} project`,
+    eyebrow: `${kindLabel(view.kind)}, course ${view.coursePosition}: ${view.courseTitle}`,
+  };
+}
+
 /** "Met: all required stories" or "Not Yet: 2 of 3 required stories met". */
 export function verdictText(verdict: "met" | "not_yet", met: number, total: number): string {
   return verdict === "met"
