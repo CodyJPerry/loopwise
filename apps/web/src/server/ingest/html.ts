@@ -50,7 +50,9 @@ function createTurndown(): TurndownService {
 function collectHeadingIds(document: Document): Map<string, string[]> {
   const ids = new Map<string, string[]>();
   for (const heading of document.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    const id = heading.id || heading.querySelector("[id]")?.id || heading.closest("[id]")?.id;
+    // Only the heading's own id (or one inside it): a wrapping tab or section id such as "tab-1"
+    // would deep link to the container and was once shown as the passage name.
+    const id = heading.id || heading.querySelector("[id]")?.id;
     const key = normalizeHeadingKey(heading.textContent ?? "");
     if (!id || !key) continue;
     ids.set(key, [...(ids.get(key) ?? []), id]);

@@ -1,3 +1,4 @@
+import { passageName } from "@/lib/anchor-label";
 import type { Metadata } from "next";
 import { ExternalLink } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -102,9 +103,9 @@ export default async function SourcePage(props: SourcePageProps) {
                 <a
                   href={`#chunk-${chunk.position}`}
                   className="passage-mark hover:underline"
-                  aria-label={`Link to passage ${chunk.anchorLabel}`}
+                  aria-label={`Link to passage ${passageName(chunk.anchorLabel, chunk.position)}`}
                 >
-                  {chunk.anchorLabel}
+                  {passageName(chunk.anchorLabel, chunk.position)}
                 </a>
                 <RichMarkdown text={chunk.text} lang={lang} className="passage-text" />
                 {linksSomewhereNew ? (
@@ -114,7 +115,7 @@ export default async function SourcePage(props: SourcePageProps) {
                     rel="noreferrer"
                     className="mt-3 inline-block max-w-full text-[0.8125rem] font-semibold break-all text-muted-foreground hover:text-primary focus-visible:text-primary"
                   >
-                    Open original at {chunk.anchorLabel}
+                    Open original at {passageName(chunk.anchorLabel, chunk.position)}
                     <ExternalLink aria-hidden className="ml-1 inline size-3.5 -translate-y-px" />
                   </a>
                 ) : null}

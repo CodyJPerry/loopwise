@@ -111,7 +111,7 @@ describe("markdownToPieces", () => {
   it("anchors text before the first heading by paragraph and then by heading", () => {
     const pieces = markdownToPieces(md);
     expect(pieces[0]!.anchor).toEqual({ kind: "paragraph", label: "¶ 1", value: "1" });
-    expect(pieces[1]!.anchor).toEqual({ kind: "heading", label: "#setup", value: "setup" });
+    expect(pieces[1]!.anchor).toEqual({ kind: "heading", label: "Setup", value: "setup" });
   });
 
   it("keeps a code fence with its blank lines in one block", () => {
@@ -128,6 +128,28 @@ describe("markdownToPieces", () => {
     const headingIds = new Map([["setup", ["install-guide"]]]);
     const pieces = markdownToPieces(md, { headingIds });
     expect(pieces[1]!.anchor.value).toBe("install-guide");
+  });
+
+  it("names a passage by its heading text, never by the id used for the deep link", () => {
+    const headingIds = new Map([["setup", ["tab-1"]]]);
+    const [, setup] = markdownToPieces(md, { headingIds });
+    expect(setup!.anchor).toEqual({ kind: "heading", label: "Setup", value: "tab-1" });
+  });
+
+  it("falls back to the passage number for a heading that is only an id-like token", () => {
+    const pieces = markdownToPieces(
+      "# tab-1\n\nBody one.\n\n## section_2\n\nBody two.\n\n## Real name\n\nBody three.",
+    );
+    expect(pieces.map((p) => p.anchor.label)).toEqual(["¶ 1", "¶ 2", "Real name"]);
+  });
+
+  it("cleans markdown from the label and shortens a very long heading", () => {
+    const [piece] = markdownToPieces(
+      `## The \`let\` and **const** keywords ${"x".repeat(120)}\n\nBody.`,
+    );
+    expect(piece!.anchor.label.startsWith("The let and const keywords")).toBe(true);
+    expect(piece!.anchor.label.length).toBeLessThanOrEqual(80);
+    expect(piece!.anchor.label.endsWith("…")).toBe(true);
   });
 
   it("never splits a section's heading from its text when the section is small", () => {

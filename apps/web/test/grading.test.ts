@@ -89,7 +89,7 @@ describe("gradeWrittenAnswer", () => {
     expect(result.reread).toEqual({ chunkId: "uuid-a", label: "#closure" });
     expect(result.score).toBe(0.5);
     expect(records).toMatchObject([
-      { stage: "grading", promptVersion: "grading/v2", validationOk: true },
+      { stage: "grading", promptVersion: "grading/v3", validationOk: true },
     ]);
     const request = client.requests[0]!;
     expect(request.model).toBe("sonnet-test");
@@ -202,7 +202,7 @@ describe("gradeCodeExplanation", () => {
       { client, record: async (r) => void records.push(r) },
     );
     expect(result.score).toBe(0.9);
-    expect(records).toMatchObject([{ stage: "grading", promptVersion: "grading/v2" }]);
+    expect(records).toMatchObject([{ stage: "grading", promptVersion: "grading/v3" }]);
     const prompt = client.requests[0]!.prompt;
     expect(prompt).toContain("## Reference solution\n\n```javascript\n");
     expect(prompt).toContain("SECRET_SOLUTION");

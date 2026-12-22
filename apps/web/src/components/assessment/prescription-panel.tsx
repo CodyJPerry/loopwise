@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { displayAnchor } from "@/lib/anchor-label";
 import { Check } from "lucide-react";
 import { StatusPill } from "@/components/coach/status-pill";
 import { buttonVariants } from "@/components/ui/button";
@@ -131,7 +132,7 @@ export function PrescriptionPanel({
                         href={`/sources/${r.sourceId}#chunk-${r.position}`}
                         className="text-sm font-semibold text-primary hover:text-primary-hover hover:underline"
                       >
-                        {r.label}
+                        {displayAnchor(r.label)}
                       </Link>
                     ))}
                   </p>

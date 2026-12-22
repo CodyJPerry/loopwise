@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { displayAnchor } from "@/lib/anchor-label";
 import { StatusPill } from "@/components/coach/status-pill";
 import { buttonVariants } from "@/components/ui/button";
 import { RefresherRequest } from "@/components/module/refresher-request";
@@ -65,7 +66,7 @@ export function RefresherBlock({
                 href={`/sources/${c.reread.sourceId}#chunk-${c.reread.position}`}
                 className={link}
               >
-                Re-read {c.reread.label}
+                Re-read {displayAnchor(c.reread.label)}
               </Link>
             ) : (
               <a href={`/topics/${topicId}#concept-${c.slug}`} className={link}>

@@ -1,3 +1,4 @@
+import { displayAnchor } from "@/lib/anchor-label";
 import { ThemeWord } from "@/components/theme-word";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -167,7 +168,7 @@ function LastNotYet({ notYet }: { notYet: AssessmentView | null }) {
           href={`/sources/${reread.sourceId}#chunk-${reread.position}`}
           className="inline-block text-sm font-semibold text-ink-panel-link hover:underline"
         >
-          Re-read {reread.label}
+          Re-read {displayAnchor(reread.label)}
         </Link>
       ) : null}
     </section>
@@ -266,7 +267,8 @@ export default async function ModulePage(props: ModulePageProps) {
               <div className="space-y-5">
                 <ReadinessChecklist concepts={progress.concepts} rules={rules} />
                 <p className="text-xs text-muted-foreground">
-                  The <ThemeWord light="dark" dark="light" /> tick is {rules.scoreThreshold.toFixed(2)}. Each concept also needs
+                  The <ThemeWord light="dark" dark="light" /> tick is{" "}
+                  {rules.scoreThreshold.toFixed(2)}. Each concept also needs
                   {rules.requireWritten ? " a written answer and" : ""} answers on{" "}
                   {plural(rules.minDays, "separate day")}.
                 </p>

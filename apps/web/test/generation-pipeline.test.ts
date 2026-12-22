@@ -195,7 +195,7 @@ describe.skipIf(!dbUp)("generation pipeline (fake client)", () => {
       ["quiz", "fake-model", true, 1],
     ]);
     expect(rows[0]).toMatchObject({
-      promptVersion: "system/v2+concept-map/v1",
+      promptVersion: "system/v3+concept-map/v2",
       cacheReadTokens: 5,
     });
     expect(rows[2]!.moduleId).not.toBeNull();

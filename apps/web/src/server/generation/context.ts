@@ -119,9 +119,9 @@ export function conceptCountText(depth: Depth): string {
     case "skim":
       return "between 5 and 10 concepts: the core ideas only.";
     case "learn":
-      return "between 10 and 25 concepts: the full map of what the source teaches.";
+      return "between 10 and 25 concepts: the full map of what the subject covers.";
     case "master":
-      return "as many as the source supports: the full map plus edge cases and subtleties.";
+      return "as many as the subject warrants: the full map plus edge cases and subtleties.";
   }
 }
 

@@ -383,7 +383,7 @@ describe.skipIf(!dbUp)("predict_output through the stages (real Postgres)", () =
       .orderBy(asc(generations.createdAt));
     expect(logged.slice(-2).map((r) => r.validationOk)).toEqual([false, true]);
     expect(logged.at(-1)!.promptVersion).toBe(
-      "system/v2+practice-targeted/v4+code-challenges/v1+predict-output/v1",
+      "system/v3+practice-targeted/v4+code-challenges/v1+predict-output/v1",
     );
 
     const [stored] = await db

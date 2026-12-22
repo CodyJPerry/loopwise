@@ -208,7 +208,7 @@ describe.skipIf(!dbUp)("code challenge generation", () => {
       expect.arrayContaining([expect.stringMatching(/reference solution fails example 1/)]),
     );
     expect(last[1]!.promptVersion).toBe(
-      "system/v2+practice-targeted/v4+code-challenges/v1+predict-output/v1",
+      "system/v3+practice-targeted/v4+code-challenges/v1+predict-output/v1",
     );
 
     // Stored with its code object; the learner view drops the solution, tests and test names.

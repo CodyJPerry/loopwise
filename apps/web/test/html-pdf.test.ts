@@ -37,6 +37,20 @@ describe("htmlToMarkdown", () => {
     expect(anchors).toContain("common-mistakes");
   });
 
+  it("ignores the id of a wrapping tab or section, so no container id becomes an anchor", () => {
+    const tabbed = htmlToMarkdown(
+      `<html><body><main><div id="tab-1"><h2>Getting started with variables</h2><p>${"A variable names a value. ".repeat(12)}</p></div><div id="tab-2"><h2 id="loops">Loops</h2><p>${"A loop repeats work. ".repeat(12)}</p></div></main></body></html>`,
+      "https://docs.example.com/tour",
+    );
+    expect(tabbed.headingIds.has("getting started with variables")).toBe(false);
+    expect(tabbed.headingIds.get("loops")).toEqual(["loops"]);
+    const labels = markdownToPieces(tabbed.markdown, { headingIds: tabbed.headingIds }).map(
+      (p) => p.anchor.label,
+    );
+    expect(labels).toContain("Getting started with variables");
+    expect(labels.join(" ")).not.toContain("tab-");
+  });
+
   it("reads the page title", () => {
     expect(page.title).toMatch(/Understanding Closures/);
   });

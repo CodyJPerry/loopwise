@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { displayAnchor } from "@/lib/anchor-label";
 import { CodeBlock, plainCodeLines } from "@/components/code/code-block";
 import { RichTextView } from "@/components/rich-text";
 import { PredictComparison } from "@/components/quiz/predict-output";
@@ -285,7 +286,7 @@ export function AttemptResultView({ item, result, tryNumber }: AttemptResultView
             href={`/sources/${result.reread.sourceId}#chunk-${result.reread.position}`}
             className="font-semibold text-primary hover:underline"
           >
-            {result.reread.label}
+            {displayAnchor(result.reread.label)}
           </Link>
         </p>
       ) : null}

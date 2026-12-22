@@ -1,4 +1,5 @@
 // Markdown and plain text to pieces: split by headings, then by paragraphs.
+import { isIdLikeLabel } from "@/lib/anchor-label";
 import type { Anchor, Piece } from "./chunk";
 
 type Block = { kind: "heading"; level: number; text: string } | { kind: "body"; text: string };
@@ -53,6 +54,24 @@ export function splitPlainParagraphs(text: string): string[] {
   return paragraphs.map((p) => p.trim()).filter(Boolean);
 }
 
+const MAX_LABEL_CHARS = 80;
+
+/**
+ * The readable name of a passage that starts at a heading: the heading's own words. A heading
+ * that is empty or only an id-like token (for example "tab-1") is not readable, so the passage
+ * is named by its number instead. The deep-link value (a real element id or a slug) is kept
+ * separately in `anchor.value` and never shown as the label.
+ */
+export function headingLabel(headingText: string, passageNumber: number): string {
+  if (isIdLikeLabel(headingText)) return `¶ ${passageNumber}`;
+  const text = headingText
+    .replace(/[*_`#>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text || isIdLikeLabel(text)) return `¶ ${passageNumber}`;
+  return text.length > MAX_LABEL_CHARS ? `${text.slice(0, MAX_LABEL_CHARS - 1).trimEnd()}…` : text;
+}
+
 export type MarkdownOptions = {
   /** Real element ids by heading text, from the original HTML page (queue per duplicate). */
   headingIds?: Map<string, string[]>;
@@ -80,7 +99,7 @@ export function markdownToPieces(markdown: string, options: MarkdownOptions = {}
       usedSlugs.set(base, seen + 1);
       const value = realId || seen === 0 ? base : `${base}-${seen + 1}`;
       current = {
-        anchor: { kind: "heading", label: `#${value}`, value },
+        anchor: { kind: "heading", label: headingLabel(block.text, pieces.length + 1), value },
         lines: [`${"#".repeat(block.level)} ${block.text}`],
       };
       continue;

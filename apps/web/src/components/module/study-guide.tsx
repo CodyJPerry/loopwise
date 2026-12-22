@@ -1,3 +1,4 @@
+import { displayAnchor } from "@/lib/anchor-label";
 import Link from "next/link";
 import { CitationChip, type SourceLegend } from "@/components/concepts/citation-chip";
 import { RichMarkdown } from "@/components/rich-markdown";
@@ -147,10 +148,12 @@ export function StudyGuide({
                     href={`/sources/${item.citation.sourceId}#chunk-${item.citation.position}`}
                     className="shrink-0 font-semibold text-primary hover:text-primary-hover hover:underline"
                   >
-                    {item.label}
+                    {displayAnchor(item.label)}
                   </Link>
                 ) : (
-                  <span className="shrink-0 font-semibold text-muted-foreground">{item.label}</span>
+                  <span className="shrink-0 font-semibold text-muted-foreground">
+                    {displayAnchor(item.label)}
+                  </span>
                 )}
                 <span className="text-muted-foreground">
                   <RichMarkdown text={item.why} lang={lang} inline />

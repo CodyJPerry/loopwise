@@ -103,7 +103,7 @@ describe.skipIf(!dbUp)("lessons stage (real Postgres, fake client)", () => {
     expect(row).toMatchObject({
       status: "ready",
       error: null,
-      promptVersion: "system/v2+lessons/v1",
+      promptVersion: "system/v3+lessons/v2",
     });
 
     const rows = await db

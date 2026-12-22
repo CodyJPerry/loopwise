@@ -7,17 +7,21 @@ import path from "node:path";
 
 export const PROMPT_VERSIONS = {
   // v2: fenced code blocks with a language tag in every text field (code challenges milestone).
-  system: 2,
-  "concept-map": 1,
-  "concept-map-merge": 1,
-  "learning-path": 1,
+  // v3: teacher persona. The sources are evidence, not the subject; never narrate a source.
+  system: 3,
+  // v2 (concept map, merge, learning path): model the subject, never the source's structure.
+  "concept-map": 2,
+  "concept-map-merge": 2,
+  "learning-path": 2,
   // v2: code_challenge items (shared rules in code-challenges/v1).
   // v3: predict_output items (shared rules in predict-output/v1).
   // v4: question-type rules (multiple_choice, multi_select) and the lesson outline.
   quiz: 4,
   // v2: code challenges (the learner's code and test results next to the explanation).
-  grading: 2,
-  "study-guide": 1,
+  // v3: mentor voice in feedback; never narrates the source.
+  grading: 3,
+  // v2: written about the subject, not "the source says".
+  "study-guide": 2,
   // v3 (both): predict_output slot.
   // v4 (both): question-type rules (multiple_choice, multi_select); practice also gets the lesson
   // outline.
@@ -25,7 +29,8 @@ export const PROMPT_VERSIONS = {
   "practice-targeted": 4,
   "code-challenges": 1,
   "predict-output": 1,
-  lessons: 1,
+  // v2: patient-expert arc (why, idea, example, mistake, try it); sections may mix sourced and own material.
+  lessons: 2,
   // Program drafting (one-off calls, not the topic envelope, so they have their own system prompt).
   "program-system": 1,
   "program-research": 1,
