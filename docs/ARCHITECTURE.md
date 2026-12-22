@@ -451,6 +451,83 @@ learner know this now", and gates modules. Review answers "when should this come
   every move, removal and addition). The program page shows the done-when checks, each course's
   objectives and hours, and `components/programs/replan-card.tsx`.
 
+## Project challenges
+
+- **Tables (migration 0011, additive).** `program_courses.kind` (`core` or `capstone`, default
+  `core`), backfilled for drafted programs by matching the draft's capstone course title;
+  `acceptDraft` writes it from now on. `course_projects`: one per course (`course_id` unique,
+  cascade), `program_id`, `kind` (`course` or `capstone`), `status` (`project_status`: generating,
+  ready, failed), `brief` jsonb, `difficulty` (`project_difficulty`: newbie to guru), `met_at`
+  (sticky, the first Met review), `error`, `attempts`, `prompt_version`, `model`.
+  `project_submissions`: `repo_owner`, `repo_name`, `ref`, `commit_sha`, `is_private`, `live_url`
+  (https, never fetched), `note`, `status` (`submission_status`: queued, fetching, reviewing,
+  ready, failed), `manifest` and `bundle` jsonb (the record of what was sent), `review` jsonb,
+  `verdict` (`met` or `not_yet`), `required_met`, `required_total`, `viewed_at`, with a partial
+  unique index on `project_id` while queued, fetching or reviewing (one submission in flight).
+- **Shapes.** `schemas/project-brief.schema.json` and `project-review.schema.json`, separate from
+  the topic envelope and the drafting schemas. `packages/contracts/src/project.ts` holds
+  `checkProjectBrief` (story ids `s<n>`, required and Bonus counts by kind, difficulty by kind and
+  depth, hours against the course, plain filenames, a safe wireframe, no dashes),
+  `checkProjectReview` (one result per story, `met` cites evidence, paths and line ranges inside
+  the sent bundle, at most 5 improvements) and `isSafeWireframeSvg`; `contracts/project` is the
+  client-safe export.
+- **Calls.** `server/projects/calls.ts` runs the brief (generation model) and the review
+  (`CLAUDE_MODEL_REVIEW`) through `validatedCall` with one retry, sharing
+  `prompts/project-system/v1.md`, and passes no tools (`--tools ""`; `cli-tools.test.ts` checks
+  it). `server/projects/prompts.ts` builds the blocks: the bundle goes in as
+  `<file path lines>` elements with numbered lines, marked as data.
+- **Repo fetch** (`server/projects/repo.ts`). Accepts only `https://github.com/<owner>/<repo>`
+  (optional `/tree/<branch>`), with owner, repo and ref checked by regex. `gh api` checks access and
+  size (refuses over `PROJECT_REPO_MAX_MB`), resolves the commit once and downloads the tarball at
+  that sha into a fresh temp dir; the system `tar` extracts it; a walk with `lstat` skips
+  symlinks and re-checks every path stays inside the dir; the dir is removed in `finally`. Only
+  `gh` and `tar` run, through `execFile` with argument arrays, no shell, a timeout and a minimal
+  env (`GH_PROMPT_DISABLED`, `GIT_TERMINAL_PROMPT=0`, `NO_COLOR`, plus HOME and PATH for the
+  keyring login; `LOOPWISE_GH_PATH`). Selection skips noise directories, lockfiles, binaries,
+  minified files and files over 100 KB; drops secrets files by name; redacts secret-looking values
+  to `[redacted]`; takes README, then manifests and config, source, tests and the rest, up to
+  `PROJECT_REVIEW_MAX_FILES` and `PROJECT_REVIEW_MAX_BYTES`. The manifest lists sent paths and
+  sizes plus skipped counts by reason and the redaction count, never a value. Nothing from the
+  repo is executed. The executor is injectable for tests.
+- **Service** (`services/projects.ts`). `requestProjectBrief`, `retryProjectBrief`,
+  `regenerateProjectBrief` (only while no submission exists) refuse companions, locked courses and
+  a brief in flight, and enqueue `generate-project-brief`; the job writes the brief only while the
+  row is `generating`. `submitProject` validates the address, refuses a second in-flight
+  submission, inserts `queued` and enqueues `review-project-submission`; `runProjectReview` fetches,
+  stores the manifest and bundle, reviews, and in one transaction writes the review, the verdict
+  from `decideVerdict` (`lib/project-verdict.ts`: Met iff every required story is `met`), the
+  counts, `met_at` once, and calls `syncCourseCompletionForCourse`. `retrySubmission` and
+  `markReviewViewed` (the project page calls it when it renders a ready review). Views never carry
+  file contents; evidence links come from `githubBlobUrl` at the stored sha. Reviews never write
+  `concept_mastery`.
+- **Gate.** `decideCourseState` takes `project` (`CourseProjectGate`): for every course of an
+  ordinary program a Met review is also required, a fully mastered course without one stays
+  in-progress with `projectGateReason`, and a course with no topic completes on a Met review
+  alone. Companions pass none and keep their rule; `completed_at` stays sticky.
+  `syncCourseCompletion` (assessment Pass), `healCompletion` (reads) and the new
+  `syncCourseCompletionForCourse` (review finish) apply the same rule. `services/project-gate.ts`
+  reads the gate facts and card summaries in a fixed number of queries, so `programs.ts` has no
+  cycle with `projects.ts`.
+- **Jobs.** Queues `generate-project-brief { projectId }` and `review-project-submission
+  { submissionId }`. The startup sweep (`sweepOrphanedProjectJobs`) cancels their active jobs and
+  fails rows left `generating`, `queued`, `fetching` or `reviewing` with "Interrupted; try again",
+  never re-queueing.
+- **Reads for the UI.** `getProgram` gives each course `kind` and a `project` summary
+  (`ProjectSummary`: kind, state, title, difficulty, stories met, unviewed review, href).
+  `getProjectsForToday` gives `TodayProject` rows (with `modulesMastered` and `hasTopic`);
+  `pickProject` in `planToday` makes at most one `project` step: a blocking project (every module
+  mastered, not Met) right after review, its own unopened review standing in for it; otherwise an
+  unopened review or a project to work on after the plan check, inside the three-step cap. Today's
+  start-course step and `listStartableCourses` skip a ready course once its project row exists
+  (the project step covers it); the program page still offers Start on that course. Learn's
+  Being built lists briefs being written and reviews running (`kind: "project"`, href only).
+- **UI.** `/programs/[id]/courses/[courseId]/project` (not a focus route; `components/projects/*`):
+  header with difficulty, the brief through `renderLessonMarkdown`, stories, asset tabs (Copy via
+  `CodeBlock`, Download via a client Blob), the wireframe as an `<img>` data URI only, the submit
+  form (`submitKeepingValues`), the review with evidence links and "What was sent", and the
+  history. The program page shows `components/programs/course-project.tsx` on each course card,
+  and the topic page shows `ProjectCard`.
+
 ## Lessons and the reading gate
 
 Each unlocked module gets 2 to 6 Claude-written lessons before any testing. It is one lazy stage per

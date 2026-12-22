@@ -109,6 +109,44 @@ A program used to need the owner to invent its goal and type every course. Now C
 Every Claude call here starts from an owner press: Draft my program, Try again, Redraft this
 course and Check the plan. Nothing runs on its own.
 
+## Project challenges
+
+Every course of an ordinary program ends in something you build, in the Frontend Mentor style.
+Companion programs have no projects.
+
+- **The brief.** On an unlocked course, **Get the project brief** asks Claude for a challenge: a
+  title, a one-line pitch, a difficulty (Newbie, Junior, Intermediate, Advanced, Guru), skill tags
+  and hours, a short brief ("Your challenge is to build..."), "Your users should be able to:"
+  with required and **Bonus** stories, and ideas to test yourself. Each course gets a small
+  Newbie or Junior project; the capstone gets a full challenge sized to the program's depth, built
+  on your own project when the intake named one.
+- **Assets.** A spec with sample data, a starter README with the stories as a checklist, a simple
+  wireframe for projects with a UI, and acceptance tests you run on your own machine. Each file
+  has Copy and Download.
+- **Submit.** Build it in your own GitHub repo (private is fine) and press **Submit for review**
+  with the repo address, an optional branch, an optional live URL and a note on what you want
+  feedback on. Loopwise copies the repo with your own `gh` login, drops secrets files and noise,
+  redacts secret-looking values, and sends the source to Claude. The page says so before the
+  press, and the review shows exactly what was sent.
+- **Review.** Each story comes back Met, Partly, Not yet or Cannot tell, with links to the files
+  and lines on GitHub at the reviewed commit, plus strengths, improvements with code suggestions
+  and next steps. **Met** means every required story is met (Bonus stories never count);
+  otherwise the verdict is **Not Yet** and you can improve the solution and resubmit. The live URL
+  is linked, never visited.
+- **The gate.** A course is completed only when its modules are mastered and its project is Met,
+  so the next course stays locked until then. A course you never started reading can be completed
+  by its project alone. Courses completed before projects existed stay completed.
+- **Where it shows.** The program page shows each course's project (the capstone highlighted),
+  its difficulty and status; the topic page has a Course project card; Today offers the project
+  that is keeping the next course locked right after review, and otherwise a ready review or a
+  project to work on (a course whose project has started is no longer offered as a course to
+  start there, though its program page still has Start); Learn's Being built shows briefs being
+  written and reviews running.
+
+Every brief and review starts from an owner press (Get the project brief, Try again, Regenerate
+brief while nothing is submitted, Submit for review). Nothing runs on its own, and nothing from
+your repo is ever run.
+
 ## Out of scope (for now)
 
 - Multi-user, sharing, social features

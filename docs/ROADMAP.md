@@ -127,6 +127,17 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Today steps for a ready draft and a ready plan check; Learn's Being built lists drafts
 - [ ] Next: one-click transcript import for companions (above)
 - [ ] Then: the coverage check (learning programs, milestone 4), using the stored course objectives
+- [x] Followed by project challenges (milestone 4h)
+
+### Milestone 4h: project challenges, Frontend Mentor style (2026-12-21)
+
+- [x] Capstone kind persisted at accept and backfilled for earlier drafted programs
+- [x] Get the project brief (one call): pitch, difficulty, skills, hours, brief, required and Bonus stories, ideas to test yourself, and assets (spec and sample data, starter README, a safe SVG wireframe for UI projects, acceptance tests), with Copy and Download
+- [x] Submit for review: a GitHub repo (private works through the owner's `gh` login), optional branch, live URL and note; the server copies, filters and redacts it and records what was sent
+- [x] Review (one call, no tools): every story Met, Partly, Not yet or Cannot tell with evidence linked at the reviewed commit, strengths, improvements and next steps; the verdict is computed in code; improve and resubmit
+- [x] Gate: every course of an ordinary program needs its project Met to complete; the next course stays locked until then
+- [x] Program page project blocks (capstone highlighted), topic page Course project card, a Today `project` step, and Learn's Being built for briefs and reviews in flight
+- [ ] Follow-ups: concept mastery evidence from reviews (needs the owner's `compute.ts` decision); an owner override for `cannot_tell`; projects for companion programs; live-site checks; marking a course as capstone in hand-made programs; a project step in `pnpm smoke`; a 44 px target for the program card's "Open topic" link
 
 ### Learning programs (eight milestones, decided 2026-12-19)
 
@@ -137,7 +148,7 @@ Exit: you've learned something real with it, and the schemas are stable.
 5. [ ] Hours-based plan: total hours from the modules, weeks at the weekly goal, and Today picking steps from the current course
 6. [ ] Shared concepts across courses: one concept and one mastery score across courses, prerequisites that span courses, no duplicate reviews
 7. [ ] Placement check: skip a course's modules by passing their assessments up front
-8. [ ] Capstones: a project per course in the code sandbox, graded with a rubric
+8. [x] Capstones (milestone 4h, as project challenges): a project per course and a capstone, reviewed story by story from the owner's GitHub repo rather than run in the code sandbox
 
 ### Milestone 5: more sources
 

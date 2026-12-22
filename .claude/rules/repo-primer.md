@@ -50,6 +50,14 @@ Source -> `ingest-source` job (extract, chunk) -> Generate (concept map, then le
 | `apps/web/src/lib/plan-check.ts`           | Pure `decidePlanCheck`: what the program page's Plan check panel shows |
 | `apps/web/src/components/programs/draft-*.tsx`, `draft-edit.ts`, `replan-card.tsx` | Wizard, draft review (pure prerequisite renumbering), plan check card |
 | `apps/web/src/app/programs/drafts/[id]/`   | Draft progress and review page                                  |
+| `apps/web/src/server/services/projects.ts` | Project challenges: brief, submit, review, retry, viewed, Today and Learn reads |
+| `apps/web/src/server/services/project-gate.ts` | Project gate facts and card summaries for `programs.ts` (no cycle) |
+| `apps/web/src/server/projects/`            | `repo.ts` (gh fetch, filter, redact, manifest), `calls.ts` (brief and review, no tools), prompt blocks |
+| `packages/contracts/src/project.ts`        | `checkProjectBrief`, `checkProjectReview`, `isSafeWireframeSvg` (client-safe as `contracts/project`) |
+| `apps/web/src/lib/project-verdict.ts`, `lib/project-view.ts` | Pure verdict, project state, GitHub URL parse and blob links; view types |
+| `apps/web/src/app/programs/[id]/courses/[courseId]/project/` | Project page (not a focus route) |
+| `apps/web/src/components/projects/`        | Brief, stories, asset tabs, wireframe, submit form, review, history, difficulty badge, topic card |
+| `apps/web/src/components/programs/course-project.tsx` | Program page course card project block |
 | `apps/web/src/lib/course-state.ts`         | Pure course gate (`decideCourseState`), depths, `topicDepthFor` |
 | `apps/web/data/starter-packs/`             | Starter pack JSON (suggested sources per subject)               |
 | `.github/workflows/ci.yml`                 | CI: Postgres 17, migrate, typecheck, lint, test (no smoke)      |
@@ -106,7 +114,7 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 
 **Required for full functionality:** `DATABASE_URL`, `LOOPWISE_CAPTURE_TOKEN` (from `pnpm setup`), a logged-in `claude` CLI.
 
-**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `CLAUDE_RESEARCH_TIMEOUT_MS` (900000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000), `STUDY_WEEKLY_GOAL_HOURS` (3), `STUDY_GAP_MINUTES` (10), `STUDY_LEAD_IN_MINUTES` (2).
+**Optional:** `REVIEW_SESSION_SIZE` (10), `REVIEW_DAILY_LIMIT` (30), `REVIEW_REUSE_MIN_DAYS` (3), `REVIEW_LAPSE_MISSES` (2), `FSRS_REQUEST_RETENTION` (0.9), `FSRS_MAXIMUM_INTERVAL_DAYS` (365), `CODE_EXPLANATION_MIN_WORDS` (15), `LOOPWISE_RUNNER_DIR` (override where `packages/runner` is), `MASTERY_SCORE_THRESHOLD` (0.8), `MASTERY_MIN_DAYS` (2), `MASTERY_REQUIRE_WRITTEN` (true), `ASSESSMENT_PASS_MEAN` (0.8), `ASSESSMENT_PASS_CONCEPT_FLOOR` (0.6), `ASSESSMENT_RETAKE_COOLDOWN_HOURS` (24), `LOOPWISE_TIMEZONE` (machine zone), `APP_NAME`, `CLAUDE_MODEL_GENERATION` (claude-opus-5-5), `CLAUDE_MODEL_GRADING` (claude-sonnet-5-5), `CLAUDE_CLI_PATH`, `CLAUDE_TIMEOUT_MS` (600000), `CLAUDE_RESEARCH_TIMEOUT_MS` (900000), `CLAUDE_MODEL_REVIEW` (claude-opus-5-5), `LOOPWISE_GH_PATH` (gh), `PROJECT_REPO_MAX_MB` (50), `PROJECT_REVIEW_MAX_FILES` (200), `PROJECT_REVIEW_MAX_BYTES` (400000), `GENERATION_CONCURRENCY` (1), `LOOPWISE_PORT` (3737), `LONG_SOURCE_TOKEN_THRESHOLD` (100000), `STUDY_WEEKLY_GOAL_HOURS` (3), `STUDY_GAP_MINUTES` (10), `STUDY_LEAD_IN_MINUTES` (2).
 
 ## Common Gotchas
 
@@ -171,6 +179,14 @@ pnpm --filter contracts schemas:capture    # regenerate precompiled capture vali
 - The worker's startup sweep fails draft rows left `researching` or `drafting` and replan rows left `running` ("Interrupted; try again"), never re-queueing them. A seeded in-flight fixture turns `failed` after every worker restart; re-seed it if you need that state.
 - `BuildingItem` drafts carry `kind: "draft"`, `draftId` and an href to `/programs/drafts/<id>`, and no `topicId`. Build links and React keys from `href`, never `topicId`.
 - `program_replans` has one non-failed check per completed course (unique index); a failed one can be requested again. `listReadyReplans` (Today) skips checks with no changes; the program page's `listReplans` returns them.
+- Projects: the server fetches submitted repos with the owner's `gh` login (`server/projects/repo.ts`: `execFile`, no shell, temp dir removed in `finally`, symlinks skipped, nothing executed). Claude never gets GitHub or any tools for briefs or reviews; `cli-tools.test.ts` still allows tools only in `server/drafting/calls.ts`.
+- Secrets files are dropped by name and secret-looking values become `[redacted]` before a bundle is stored or sent. The manifest holds paths, sizes and counts, never a value, and project views never carry file contents.
+- The project verdict is computed in code (`decideVerdict`: Met iff every required story is `met`), never taken from the model. Bonus stories never count; `cannot_tell` is not met.
+- Every course of an ordinary program needs its project Met to complete (`decideCourseState` with `project`; `syncCourseCompletion`, `healCompletion` and `syncCourseCompletionForCourse` apply it). Companions are excluded, a topicless course completes on a Met review alone, and `completed_at` stays sticky. Tests that complete a course by mastery need `seedMetProject` from `test/helpers/projects.ts`.
+- Wireframes render only as an `<img>` data URI (`wireframeDataUri`), after `isSafeWireframeSvg`; never inline SVG or `dangerouslySetInnerHTML`. Evidence links come only from `githubBlobUrl`.
+- Every brief and review is owner-pressed (Get the project brief, Try again, Regenerate brief while nothing is submitted, Submit for review). Never enqueue one from a page view, a course start or a Pass, and never press them in a browser check: seed `PJ-` rows through `test/helpers/projects.ts`.
+- The startup sweep fails project rows left `generating`, `queued`, `fetching` or `reviewing` ("Interrupted; try again") and never re-queues them; one submission per project can be in flight (partial unique index).
+- Today's `project` step: at most one (`pickProject`). A blocking project (every module mastered, not Met, and not a topicless course with no brief) ranks right after review; otherwise an unopened review or a workable project comes after the plan check, inside the cap. Today's start-course step and `listStartableCourses` skip a ready course once its project row exists; the program page still offers Start. Learn `project` items carry only `href`.
 
 ## Workflows
 
