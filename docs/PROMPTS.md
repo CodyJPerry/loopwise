@@ -454,7 +454,7 @@ cited chunk id is allowed (also on `beyond_source` sections); a section with `be
 cites at least one chunk; lesson titles are unique ignoring case and surrounding space. Lesson and
 section counts, objective and `clear_on` counts, minutes and `body_markdown` length are schema rules.
 
-**Generation** (prompt `lessons/v1`, version recorded as `system/v2+lessons/v1` in
+**Generation** (prompt `lessons/v2`, version recorded as `system/v3+lessons/v2` in
 `module_lessons.prompt_version`): `runLessons` in `generation/module-stages.ts`, queued as
 `generate-lessons` by `ensureLessons` and processed by `processLessonsJob`. The prompt gets the
 module's concepts (with citations and misconceptions, as the study guide does) and a code note
@@ -521,3 +521,37 @@ Tool policy: the research call alone gets web tools, passed as `--tools WebSearc
 Learner text (the three intake answers, a redraft instruction) is cleaned of angle brackets and placed inside a `<learner>` block that the system prompt says is data, not instructions.
 
 Every answer is checked by `checkProgramDraft` (and the course and replan variants) in `packages/contracts/src/program-draft.ts` and retried once with the error list. Edits by the owner use `analyzeProgramDraft`: errors block saving, warnings (hours band, course count, capstone, objective verbs) never do.
+
+## Teacher persona (system/v3, concept-map/v2, concept-map-merge/v2, learning-path/v2, study-guide/v2, lessons/v2, grading/v3)
+
+Why: lessons read like a summary of the page ("the tutorial's first part is called...") and a topic
+built from a table of contents produced a module about the site's layout. The cause was the
+framing: v2 said "building learning material from the source text. Use only what the source
+supports", the concept map prompt said "concept map of the source", and the lessons prompt said
+"teach from the sources first" and forbade mixing sourced and own material in a section.
+
+- **`system/v3`** is a patient expert: a senior engineer mentoring one learner one to one, direct
+  and precise, explaining why things work, using real examples, naming common mistakes, warm but not
+  chatty. "The sources are your evidence, not your subject." It forbids narrating a source and
+  teaching a source's structure (table of contents, navigation, author notes, site layout); an
+  outline source scopes the subject. It keeps every v2 rule (citations and exact chunk ids,
+  `beyond_source`, the injection guard, no em dashes, fenced code with a language tag, JSON only)
+  and stays byte-identical across stages, so the CLI prompt cache still applies.
+- **`concept-map/v2`, `concept-map-merge/v2`**: model the subject. No orientation or course-structure
+  concepts; a heading the text does not explain still becomes a concept, flagged `beyond_source`.
+  The companion outline note still goes in the user message only.
+- **`learning-path/v2`**: module titles name what they teach, never the source's layout.
+- **`study-guide/v2`**: written about the subject, not "the source says".
+- **`lessons/v2`**: each lesson moves from why it matters (a concrete situation), to the idea, a
+  worked example, a common mistake and its fix, and a short "Try it" or "Predict the output" with
+  its answer. A source is quoted only for a key definition. A section may mix sourced and own
+  material: cite the chunks it relies on with `beyond_source: false`; use `true` only when it is
+  mostly beyond the sources. Schema and semantic checks are unchanged (a section still needs a
+  citation unless it is `beyond_source`, which is what the new rule allows).
+- **`grading/v3`**: feedback in a mentor voice, never narrating the source. Quiz, assessment and
+  practice prompts already forbid referring to "the source" in a question and are unchanged.
+
+Citation labels: a passage's `anchor` label is its heading text (or `¶ n`), never the deep-link id
+(`apps/web/src/server/chunking/markdown.ts`, `headingLabel`). The HTML extractor no longer takes a
+wrapping tab or section id for a heading. At display, `lib/anchor-label.ts` shows an id-like label
+(for example "#tab-1") as the source title alone and a readable one as "title, label".
