@@ -556,9 +556,10 @@ Citation labels: a passage's `anchor` label is its heading text (or `¶ n`), nev
 wrapping tab or section id for a heading. At display, `lib/anchor-label.ts` shows an id-like label
 (for example "#tab-1") as the source title alone and a readable one as "title, label".
 
-## Project challenges (project-system/v1, project-brief/v1, project-review/v1)
+## Project challenges (project-system/v1, project-brief/v2, project-review/v1)
 
-Frontend Mentor style project briefs and code reviews for the courses of ordinary programs. Two
+Frontend Mentor style project briefs and code reviews for the courses of ordinary programs, and
+for the one Final project of a companion program. Two
 calls, both owner-pressed, with their own schemas (`schemas/project-brief.schema.json`,
 `schemas/project-review.schema.json`) and their own system prompt (not the topic envelope, not the
 drafting prompts). They run through `validatedCall` (Ajv, the semantic checks in
@@ -584,6 +585,29 @@ the repo with `gh` and the model only reads the bundle in the prompt. `cli-tools
   course project, 6 to 10 for a capstone, 1 to 3 Bonus; difficulty by kind and depth (course:
   newbie or junior; capstone: overview junior, working intermediate, deep advanced or guru); a course
   project takes at most 30 percent of its course's hours, a capstone at most the course's hours.
+  v1 is kept in `prompts/project-brief/v1.md` for history.
+- **`project-brief/v2`** (current): v1 plus concept tags and the companion note.
+  - `{{concept_block}}`: a `<concepts>` block listing short keys with names (`- c3: Event
+    delegation`, with `(course n)` on a capstone), built by the service. A course project offers
+    its topic's concepts, ordered by difficulty then name; a capstone takes concepts round-robin
+    per course in course order; at most 40. When keys are offered, the `<topic>` block keeps its
+    module list but drops its plain concept list, so the concepts appear once.
+  - `{{concept_rules}}`: each story's `concepts` holds 1 to 3 offered keys it really exercises,
+    every required story needs at least one, Bonus stories may be untagged. With no keys offered
+    (a topicless course) it says to leave `concepts` out of every story.
+  - Schema: an optional story field `concepts` (`^c[0-9]{1,2}$`, at most 3, unique), optional so
+    stored v1 briefs stay valid. `checkProjectBrief` with `conceptKeys`: a key that was not offered,
+    or any tag when none were offered, is a hard error (the one retry fixes it); an untagged
+    required story is a soft note (`projectBriefNotes`) recorded in `attempts`, never a failure.
+    The service stores the key map in `course_projects.concept_keys` with the brief; the model
+    never sees a concept id, and views resolve keys to concept names, so a key never reaches the
+    client.
+  - `{{companion_note}}`: for a companion final project only, "This program follows a video
+    course; the final project should use what the whole course taught." It is in the brief user
+    message only; `project-system/v1` and the `--json-schema` are byte-identical across briefs.
+  - Effect seen in the quality run: the offered keys strongly steer the brief's content, more
+    than the course objectives. That is intended (a project practises the course's concepts),
+    so a brief must come from the course's own topic.
 - **`project-review/v1`**: inputs are the brief (stories with ids and checks), the acceptance tests
   and the learner's note and live URL (text only, never fetched), and the bundle as
   `<file path="..." lines="n">` elements with numbered lines (a closing tag inside code is escaped).
@@ -592,7 +616,9 @@ the repo with `gh` and the model only reads the bundle in the prompt. `cli-tools
   (`checkProjectReview`): every story reviewed once, a `met` story cites evidence, every path is a
   file that was sent and every line range is inside it. The verdict is never the model's: it is
   Met iff every required story is `met` (`lib/project-verdict.ts`). The model uses `cannot_tell`
-  when static code cannot show a story, and that counts as not met.
+  when static code cannot show a story, and that counts as not met. The review prompt is unchanged
+  by concept tags: the evidence per concept is derived in code from the per-story results
+  (`lib/project-evidence.ts`), never asked of the model.
 - **Cache note:** these calls use a different schema and system prompt from the topic envelope, so
   they never share the topic stages' CLI cache, and that is fine: a brief or a review is a one-off.
 - **Model:** reviews use `CLAUDE_MODEL_REVIEW` (default `claude-opus-5-5`); briefs use the

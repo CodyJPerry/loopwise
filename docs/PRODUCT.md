@@ -71,7 +71,9 @@ outline, with no login and no Claude call:
 - starting a section makes it an ordinary topic whose source is that section's outline. Generate
   then builds the concept map, path and lessons from the lesson titles and descriptions plus
   Claude's general knowledge, marked as beyond the source;
-- Today suggests the next lesson to watch, and then the section to study once it is ready.
+- Today suggests the next lesson to watch, and then the section to study once it is ready;
+- one **Final project** after the last section (see Project challenges), offered once that
+  section has started. It is optional: sections complete on lessons and topics alone.
 
 Only the public outline is stored, locally; the videos stay on the course site. Importing lesson
 transcripts (one click, through the extension) is a later milestone.
@@ -112,12 +114,14 @@ course and Check the plan. Nothing runs on its own.
 ## Project challenges
 
 Every course of an ordinary program ends in something you build, in the Frontend Mentor style.
-Companion programs have no projects.
+A companion program has one **Final project** instead, after its last section.
 
 - **The brief.** On an unlocked course, **Get the project brief** asks Claude for a challenge: a
   title, a one-line pitch, a difficulty (Newbie, Junior, Intermediate, Advanced, Guru), skill tags
   and hours, a short brief ("Your challenge is to build..."), "Your users should be able to:"
-  with required and **Bonus** stories, and ideas to test yourself. Each course gets a small
+  with required and **Bonus** stories, and ideas to test yourself. Each story shows the course
+  concepts it exercises as an "Exercises" line of chips, so you know what you are practising
+  before you build. Each course gets a small
   Newbie or Junior project; the capstone gets a full challenge sized to the program's depth, built
   on your own project when the intake named one.
 - **Assets.** A spec with sample data, a starter README with the stories as a checklist, a simple
@@ -133,6 +137,14 @@ Companion programs have no projects.
   and next steps. **Met** means every required story is met (Bonus stories never count);
   otherwise the verdict is **Not Yet** and you can improve the solution and resubmit. The live URL
   is linked, never visited.
+- **Mastery evidence.** A ready review also counts toward the mastery of the concepts its
+  required stories exercise (Met 1, Partly 0.5, Not yet 0, averaged per concept; Cannot tell
+  and Bonus stories never count), once per review, like a practice answer. The review says
+  "Updated mastery for N concepts". Resubmitting a commit whose earlier review already updated
+  mastery adds nothing ("Same commit as an earlier review, so mastery was not updated again"); if
+  that earlier review updated nothing, the new one still counts. This moves concept scores and can clear
+  Needs work, but it never unlocks a module, never moves a review schedule and never changes the
+  Met verdict: modules still need their assessment Pass.
 - **The gate.** A course is completed only when its modules are mastered and its project is Met,
   so the next course stays locked until then. A course you never started reading can be completed
   by its project alone. Courses completed before projects existed stay completed.
@@ -142,6 +154,12 @@ Companion programs have no projects.
   project to work on (a course whose project has started is no longer offered as a course to
   start there, though its program page still has Start); Learn's Being built shows briefs being
   written and reviews running.
+- **Companion final project.** A companion program gets exactly one project, a capstone-sized
+  **Final project** shown after the last section. It is locked ("Start Section n: title first.")
+  until the last section has started, then works like any project: brief, submit, review and
+  mastery evidence. It never gates anything: no section, the program or Today waits on it. Today
+  offers it as an ordinary step (even before its brief exists, since it never blocks), inside
+  the three-step cap, after the plan check, with the watch-lesson steps still after it.
 
 Every brief and review starts from an owner press (Get the project brief, Try again, Regenerate
 brief while nothing is submitted, Submit for review). Nothing runs on its own, and nothing from

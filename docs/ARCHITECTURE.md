@@ -464,10 +464,17 @@ learner know this now", and gates modules. Review answers "when should this come
   ready, failed), `manifest` and `bundle` jsonb (the record of what was sent), `review` jsonb,
   `verdict` (`met` or `not_yet`), `required_met`, `required_total`, `viewed_at`, with a partial
   unique index on `project_id` while queued, fetching or reviewing (one submission in flight).
+- **Tables (migration 0012, additive, nullable).** `course_projects.concept_keys` jsonb
+  (`{ "c1": "<concept uuid>", ... }`, the keys the current brief was written with, stored in the
+  same update as the brief and replaced on regenerate); `project_submissions.evidence_applied_at`,
+  `evidence_concepts` (how many concepts it updated) and `evidence_skipped` (`same_commit`).
 - **Shapes.** `schemas/project-brief.schema.json` and `project-review.schema.json`, separate from
   the topic envelope and the drafting schemas. `packages/contracts/src/project.ts` holds
   `checkProjectBrief` (story ids `s<n>`, required and Bonus counts by kind, difficulty by kind and
-  depth, hours against the course, plain filenames, a safe wireframe, no dashes),
+  depth, hours against the course, plain filenames, a safe wireframe, no dashes, and with
+  `conceptKeys` every story tag one of the offered keys, a hard error, as is any tag when none
+  were offered; `projectBriefNotes` reports an untagged required story as a soft note recorded in
+  `attempts`, never a failure),
   `checkProjectReview` (one result per story, `met` cites evidence, paths and line ranges inside
   the sent bundle, at most 5 improvements) and `isSafeWireframeSvg`; `contracts/project` is the
   client-safe export.
@@ -475,7 +482,12 @@ learner know this now", and gates modules. Review answers "when should this come
   (`CLAUDE_MODEL_REVIEW`) through `validatedCall` with one retry, sharing
   `prompts/project-system/v1.md`, and passes no tools (`--tools ""`; `cli-tools.test.ts` checks
   it). `server/projects/prompts.ts` builds the blocks: the bundle goes in as
-  `<file path lines>` elements with numbered lines, marked as data.
+  `<file path lines>` elements with numbered lines, marked as data. The brief prompt (v2) gets a
+  `<concepts>` block of short keys (`c1`..`c40`) with names: a course project offers its topic's
+  concepts, ordered by difficulty then name; a capstone (ordinary or companion) takes them
+  round-robin per course in course order so each course is represented; a topicless course offers
+  none, so its stories carry no tags. A companion final brief adds `companion_note` to the brief
+  user message only; the system prompt and `--json-schema` stay byte-identical.
 - **Repo fetch** (`server/projects/repo.ts`). Accepts only `https://github.com/<owner>/<repo>`
   (optional `/tree/<branch>`), with owner, repo and ref checked by regex. `gh api` checks access and
   size (refuses over `PROJECT_REPO_MAX_MB`), resolves the commit once and downloads the tarball at
@@ -490,16 +502,42 @@ learner know this now", and gates modules. Review answers "when should this come
   sizes plus skipped counts by reason and the redaction count, never a value. Nothing from the
   repo is executed. The executor is injectable for tests.
 - **Service** (`services/projects.ts`). `requestProjectBrief`, `retryProjectBrief`,
-  `regenerateProjectBrief` (only while no submission exists) refuse companions, locked courses and
-  a brief in flight, and enqueue `generate-project-brief`; the job writes the brief only while the
+  `regenerateProjectBrief` (only while no submission exists) refuse any companion section but the
+  last ("Companion programs have one final project, after the last section."), a companion final
+  project before its last section has started, locked courses and a brief in flight, and enqueue `generate-project-brief`; the job writes the brief only while the
   row is `generating`. `submitProject` validates the address, refuses a second in-flight
   submission, inserts `queued` and enqueues `review-project-submission`; `runProjectReview` fetches,
   stores the manifest and bundle, reviews, and in one transaction writes the review, the verdict
   from `decideVerdict` (`lib/project-verdict.ts`: Met iff every required story is `met`), the
-  counts, `met_at` once, and calls `syncCourseCompletionForCourse`. `retrySubmission` and
+  counts, then `applyReviewEvidence` (every ready review, Met or not), and on Met `met_at` once
+  and `syncCourseCompletionForCourse`. `retrySubmission` and
   `markReviewViewed` (the project page calls it when it renders a ready review). Views never carry
-  file contents; evidence links come from `githubBlobUrl` at the stored sha. Reviews never write
-  `concept_mastery`.
+  file contents; evidence links come from `githubBlobUrl` at the stored sha.
+- **Mastery evidence** (`services/project-evidence.ts`, pure mapping in `lib/project-evidence.ts`).
+  Inside the review transaction, `applyReviewEvidence` locks the submission row (`FOR UPDATE`) and
+  does nothing if `evidence_applied_at` is set (`already_applied`). If another submission of the
+  same project and `commit_sha` already produced evidence for at least one concept
+  (`evidence_concepts > 0` and `evidence_skipped` null), it records `evidence_concepts = 0` and
+  `evidence_skipped = 'same_commit'`. An earlier review of that commit that scored nothing (for
+  example every story `cannot_tell`, or no tagged stories) does not block a later one. Otherwise `storyConceptScores` scores each REQUIRED, tagged
+  story (`met` 1, `partly` 0.5, `not_yet` 0; `cannot_tell`, Bonus and untagged stories skipped) and
+  averages per concept, so a concept tagged by three stories gets one attempt; keys that map to a
+  deleted concept are dropped. Each concept goes through `applyAttemptToMastery` (the owner's
+  `computeMastery`, unchanged), which already skips `reps` and `last_reviewed_at` for enrolled
+  concepts and never writes `due_at`, `stability` or `difficulty`. It writes no `attempts` rows, so
+  module gates, assessments, `MASTERY_REQUIRE_WRITTEN` and the min-days rule never see it. A failed
+  review applies nothing; its retry applies once when ready. Views: `StoryView.concepts`
+  (names only, resolved from `concept_keys` and still existing concepts; the `c1` keys never
+  reach a view or the client) and
+  `SubmissionView.evidence` (`{ applied, concepts, skipped }`).
+- **Companion final project.** One `course_projects` row, `kind = 'capstone'`, on the LAST
+  section's `program_courses` row, so the `course_id` unique index holds and no course row is added
+  (a new row would have changed the companion gate, section numbering and the
+  `updatePlannedCourses` refusal). `companionFinalProjectState(sections)` in `lib/project-view.ts`
+  is `available` once the last section has a topic or `completed_at`, else `locked` with "Start
+  Section n: title first." It is never a gating fact: companions stay out of `decideCourseState`'s
+  `project` input, `syncCourseCompletion` and `healCompletion`, and `course-state.ts` is unchanged.
+  `ProjectSummary` and `ProjectView` carry `companionFinal` (and the summary `lockedReason`).
 - **Gate.** `decideCourseState` takes `project` (`CourseProjectGate`): for every course of an
   ordinary program a Met review is also required, a fully mastered course without one stays
   in-progress with `projectGateReason`, and a course with no topic completes on a Met review
@@ -514,10 +552,16 @@ learner know this now", and gates modules. Review answers "when should this come
   never re-queueing.
 - **Reads for the UI.** `getProgram` gives each course `kind` and a `project` summary
   (`ProjectSummary`: kind, state, title, difficulty, stories met, unviewed review, href).
-  `getProjectsForToday` gives `TodayProject` rows (with `modulesMastered` and `hasTopic`);
+  `getProjectsForToday` gives `TodayProject` rows (with `modulesMastered`, `hasTopic` and
+  `companionFinal`; a companion final project comes only once available, with `modulesMastered`
+  false);
   `pickProject` in `planToday` makes at most one `project` step: a blocking project (every module
   mastered, not Met) right after review, its own unopened review standing in for it; otherwise an
-  unopened review or a project to work on after the plan check, inside the three-step cap. Today's
+  unopened review or a project to work on after the plan check, inside the three-step cap. A
+  companion final project is never blocking (`isBlocking` also checks `companionFinal`), counts as
+  workable even with no brief, and its step carries `kindLabel: "Final project"`, the title "Work on
+  your final project: X" and the program title alone as its place; watch-lesson steps stay after
+  the cap. Today's
   start-course step and `listStartableCourses` skip a ready course once its project row exists
   (the project step covers it); the program page still offers Start on that course. Learn's
   Being built lists briefs being written and reviews running (`kind: "project"`, href only).
@@ -526,7 +570,11 @@ learner know this now", and gates modules. Review answers "when should this come
   `CodeBlock`, Download via a client Blob), the wireframe as an `<img>` data URI only, the submit
   form (`submitKeepingValues`), the review with evidence links and "What was sent", and the
   history. The program page shows `components/programs/course-project.tsx` on each course card,
-  and the topic page shows `ProjectCard`.
+  and the topic page shows `ProjectCard`. Stories show an "Exercises" line of concept chips; a
+  ready review shows its evidence line. On a companion program page, `ProgramCourses` adds a
+  Final project row after the last section (`companionFinalProject(courses)`), continuing the
+  section path: the locked reason in a lock strip, or `CourseProject` with `showKind={false}`;
+  `awaitsProject` ignores it, so no section reads "Project to finish".
 
 ## Lessons and the reading gate
 
@@ -557,6 +605,31 @@ generation model.
   only, never the system prompt or the assessment.
 - **Rendering.** Lesson markdown is rendered on the server (`lib/lesson-markdown.ts`, code through
   `server/highlight.ts`, no raw HTML).
+
+## Tests and the test database
+
+- **Separate database.** `apps/web` tests run only against `loopwise_test` on the same Postgres
+  server. `test/db-url.ts` works out the URL: `TEST_DATABASE_URL` if set, else `DATABASE_URL` (or
+  the default) with the database name turned into `<name>_test`. `vitest.config.ts` sets
+  `test.env.DATABASE_URL` to it, so every worker reads it before any import of `server/db/client`,
+  and pg-boss queues in tests land in that database's `pgboss` schema.
+- **Bootstrap.** The vitest `globalSetup` (`test/global-setup.ts`) connects to the `postgres`
+  maintenance database, creates the test database if missing (the name must match
+  `^[a-z0-9_]+_test$` before it is used as an identifier) and applies the Drizzle migrations.
+- **Guard.** `server/db/guard.ts` `assertSafeTestDatabase(url)` throws `Refusing to run tests
+  against "<name>": tests need a database whose name ends in _test`. `server/db/client.ts` calls it
+  whenever `process.env.VITEST` is set; `test/test-db-guard.test.ts` proves it. The same guard
+  stops any vitest-based script from writing to the dev database, so seed browser-check fixtures
+  there with id-scoped SQL instead.
+- **CI** uses `POSTGRES_DB: loopwise_test` and points `DATABASE_URL` at it; the migrate step and the
+  global setup then find it present and current.
+- **Shared within a run.** Test files still run in parallel against one test database, so tests
+  scope their assertions and cleanup to their own fixture ids (because of other test files, no
+  longer because of the owner's data).
+- **Out of scope.** `pnpm dev`, the worker and `pnpm smoke` use the dev database on purpose. The
+  packages (`contracts`, `runner`, `course-sites`, `extension`) have no database.
+- **Statement log.** `docker-compose.yml` runs Postgres with `log_statement=mod`, so every INSERT,
+  UPDATE, DELETE and DDL statement is in the container log (`docker compose logs postgres`).
 
 ## Claude API usage
 

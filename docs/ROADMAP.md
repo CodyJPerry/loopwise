@@ -137,7 +137,14 @@ Exit: you've learned something real with it, and the schemas are stable.
 - [x] Review (one call, no tools): every story Met, Partly, Not yet or Cannot tell with evidence linked at the reviewed commit, strengths, improvements and next steps; the verdict is computed in code; improve and resubmit
 - [x] Gate: every course of an ordinary program needs its project Met to complete; the next course stays locked until then
 - [x] Program page project blocks (capstone highlighted), topic page Course project card, a Today `project` step, and Learn's Being built for briefs and reviews in flight
-- [ ] Follow-ups: concept mastery evidence from reviews (needs the owner's `compute.ts` decision); an owner override for `cannot_tell`; projects for companion programs; live-site checks; marking a course as capstone in hand-made programs; a project step in `pnpm smoke`; a 44 px target for the program card's "Open topic" link
+- [ ] Follow-ups: an owner override for `cannot_tell`; live-site checks; marking a course as capstone in hand-made programs; a project step in `pnpm smoke`; a 44 px target for the program card's "Open topic" link (concept mastery evidence and companion projects shipped in milestone 4i)
+
+### Milestone 4i: test database, mastery evidence and companion final projects (2026-12-22)
+
+- [x] Test database isolation: `apps/web` tests run only against `loopwise_test`, created and migrated by a vitest global setup; a guard refuses any non-`_test` database under Vitest; CI uses `loopwise_test`; the dev Postgres logs every write (`log_statement=mod`)
+- [x] Mastery evidence from project reviews: briefs tag each story with the concepts it exercises (shown as "Exercises" chips); a ready review applies one averaged attempt per tagged concept through `applyAttemptToMastery`, once per submission and not again for a commit whose earlier review already updated mastery, without moving FSRS schedules or unlocking modules
+- [x] Companion final projects: one capstone-style Final project after a companion's last section, available once that section starts, with the full brief, submit and review flow, shown on the program page, Today (never blocking) and Learn, and never gating anything
+- [ ] Follow-up: prove the Met path with a topic whose concepts match a real repo (the quality-run review was Not Yet because the fixture topic's concepts did not match the repo)
 
 ### Learning programs (eight milestones, decided 2026-12-19)
 
