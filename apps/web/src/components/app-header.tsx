@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { LogoMark } from "@/components/brand/logo-mark";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { isFocusRoute } from "@/lib/focus-route";
 import { cn } from "@/lib/utils";
@@ -40,8 +41,9 @@ export function AppHeader({ appName }: { appName: string }) {
     <header className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 pt-6 pb-2 sm:px-8 lg:px-16 lg:pt-10">
       <Link
         href="/"
-        className="rounded-md text-lg font-extrabold tracking-[-0.02em] lowercase hover:text-foreground"
+        className="flex items-center gap-2.5 rounded-md text-lg font-extrabold tracking-[-0.02em] lowercase hover:text-foreground"
       >
+        <LogoMark />
         {appName}
       </Link>
       {/*
