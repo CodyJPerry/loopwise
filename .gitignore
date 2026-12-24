@@ -29,3 +29,9 @@ storage/
 
 # Real course pages saved for probes and tests: never committed
 apps/web/test/fixtures/private/
+
+# Claude Code tooling stays local; only the repo primer is shared
+.claude/*
+!.claude/rules/
+.claude/rules/*
+!.claude/rules/repo-primer.md
