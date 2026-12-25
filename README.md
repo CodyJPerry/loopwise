@@ -18,7 +18,7 @@ It is a **local, single-user app**: no accounts, no hosted backend, nothing leav
 
 ## See it in action
 
-<!-- Video: drag loopwise.mp4 onto the line below in GitHub's editor. -->
+https://github.com/user-attachments/assets/32dc8f42-8121-4727-8e6f-8a7a31f5b791
 
 | Graded feedback | Concept map | Mastery |
 | --- | --- | --- |
