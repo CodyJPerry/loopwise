@@ -16,7 +16,15 @@ Loopwise turns a learning source (a link, a file, pasted text, a subject, or a p
 
 It is a **local, single-user app**: no accounts, no hosted backend, nothing leaves your machine except the calls to Claude. Claude runs through your **logged-in Claude Code CLI**, so generation and grading use your Claude subscription, not an API key.
 
-<!-- Screenshots: add Today, a module page and a project review here once captured. -->
+## See it in action
+
+<!-- Video: drag loopwise.mp4 onto the line below in GitHub's editor. -->
+
+| Graded feedback | Concept map | Mastery |
+| --- | --- | --- |
+| ![Quiz feedback](docs/media/quiz-feedback.png) | ![Concept map](docs/media/concept-map.png) | ![Mastery](docs/media/mastery.png) |
+
+Shown with sample data.
 
 ## Contents
 
